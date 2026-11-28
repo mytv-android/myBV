@@ -37,6 +37,7 @@ import com.github.mytv.bv.player.entity.PlayerLongPressAction
 import com.github.mytv.bv.player.entity.Resolution
 import com.github.mytv.bv.player.entity.VideoCodec
 import com.github.mytv.bv.player.entity.VideoRenderMode
+import com.github.mytv.bv.player.playback.deviceDefaultsToSurfaceRecreateCompat
 import io.github.oshai.kotlinlogging.KotlinLogging
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -545,6 +546,20 @@ object Prefs {
         }
 
     /**
+     * 「换面重建解码器」：Surface 变化即释放并重建视频解码器，
+     * 规避部分 SoC 硬解不支持运行期 setOutputSurface 的黑屏 / 播放失败。
+     * 没设置过时按设备解码器自动判定默认值，见 [deviceDefaultsToSurfaceRecreateCompat]；
+     * 只在新播放器创建时读取。
+     */
+    var surfaceRecreateCompat: Boolean
+        get() = runBlocking {
+            dsm.getPreferenceFlow(PrefKeys.prefSurfaceRecreateCompatRequest).first()
+        }
+        set(value) = runBlocking {
+            dsm.editPreference(PrefKeys.prefSurfaceRecreateCompatKey, value)
+        }
+
+    /**
      * 播放器自身的音量（0..1），默认 1（满音量）。
      * 与系统音量相互独立：改它不动系统媒体音量，只作用于 App 内播放内核。
      * 新播放器创建时读取；播放过程中在播放菜单里调节会立即生效并回写这里。
@@ -798,6 +813,7 @@ object PrefKeys {
     val prefEnableFfmpegAudioRenderer = booleanPreferencesKey("enable_ffmpeg_audio_renderer")
     val prefPlayerAudioBalanceLevelKey = intPreferencesKey("player_audio_balance_level")
     val prefPlayerSkipSilenceKey = booleanPreferencesKey("player_skip_silence")
+    val prefSurfaceRecreateCompatKey = booleanPreferencesKey("surface_recreate_compat")
     val prefPlayerVolumeKey = floatPreferencesKey("player_volume")
     val prefShortsDanmakuEnabledKey = intPreferencesKey("shorts_danmaku_enabled")
     val prefShortsDanmakuAreaKey = intPreferencesKey("shorts_danmaku_area")
@@ -898,6 +914,9 @@ object PrefKeys {
     val prefPlayerAudioBalanceLevelRequest =
         PreferenceRequest(prefPlayerAudioBalanceLevelKey, AudioBalanceLevel.Off.ordinal)
     val prefPlayerSkipSilenceRequest = PreferenceRequest(prefPlayerSkipSilenceKey, false)
+    // 没设置过时按设备解码器自动判定：命中已知问题解码器 / 厂商缺陷机型默认开启，其余关闭
+    val prefSurfaceRecreateCompatRequest =
+        PreferenceRequest(prefSurfaceRecreateCompatKey, deviceDefaultsToSurfaceRecreateCompat)
     val prefPlayerVolumeRequest = PreferenceRequest(prefPlayerVolumeKey, 1f)
     val prefShortsDanmakuEnabledRequest = PreferenceRequest(prefShortsDanmakuEnabledKey, -1)
     val prefShortsDanmakuAreaRequest = PreferenceRequest(prefShortsDanmakuAreaKey, -1)

@@ -69,6 +69,7 @@ internal fun PlaySettings(container: SettingsContainer) {
             audioBalance = Prefs.playerAudioBalanceLevel,
             ffmpegAudio = Prefs.enableFfmpegAudioRenderer,
             skipSilence = Prefs.playerSkipSilence,
+            surfaceRecreateCompat = Prefs.surfaceRecreateCompat,
             skipPgcIntroOutro = Prefs.skipPgcIntroOutro,
             skipSponsorSegments = Prefs.skipSponsorSegments,
             showPlayerLogs = Prefs.showPlayerLogs,
@@ -88,6 +89,7 @@ internal fun PlaySettings(container: SettingsContainer) {
     var audioBalance by remember { mutableStateOf(initial.audioBalance) }
     var ffmpegAudio by remember { mutableStateOf(initial.ffmpegAudio) }
     var skipSilence by remember { mutableStateOf(initial.skipSilence) }
+    var surfaceRecreateCompat by remember { mutableStateOf(initial.surfaceRecreateCompat) }
     var skipPgcIntroOutro by remember { mutableStateOf(initial.skipPgcIntroOutro) }
     var skipSponsorSegments by remember { mutableStateOf(initial.skipSponsorSegments) }
     var showPlayerLogs by remember { mutableStateOf(initial.showPlayerLogs) }
@@ -226,6 +228,19 @@ internal fun PlaySettings(container: SettingsContainer) {
             },
         )
         SettingSwitchRow(
+            title = stringResource(R.string.settings_play_surface_recreate_compat),
+            subtitle = if (surfaceRecreateCompat) {
+                stringResource(R.string.settings_play_surface_recreate_compat_on)
+            } else {
+                stringResource(R.string.settings_play_surface_recreate_compat_off)
+            },
+            checked = surfaceRecreateCompat,
+            onCheckedChange = {
+                surfaceRecreateCompat = it
+                PreferenceWrites.enqueue { Prefs.surfaceRecreateCompat = it }
+            },
+        )
+        SettingSwitchRow(
             title = stringResource(R.string.settings_play_skip_pgc_intro_outro),
             subtitle = stringResource(R.string.settings_play_skip_pgc_intro_outro_desc),
             checked = skipPgcIntroOutro,
@@ -297,6 +312,7 @@ private data class PlayPreferences(
     val audioBalance: AudioBalanceLevel,
     val ffmpegAudio: Boolean,
     val skipSilence: Boolean,
+    val surfaceRecreateCompat: Boolean,
     val skipPgcIntroOutro: Boolean,
     val skipSponsorSegments: Boolean,
     val showPlayerLogs: Boolean,

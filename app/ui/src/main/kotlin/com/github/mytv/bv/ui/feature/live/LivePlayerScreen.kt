@@ -145,6 +145,8 @@ fun LivePlayerScreen(nav: NavController, route: LivePlayerRoute) {
                 enableFfmpegAudioRenderer = Prefs.enableFfmpegAudioRenderer,
                 // 播放器自身的音量，与系统音量独立
                 volume = Prefs.playerVolume,
+                // 换面重建解码器：命中问题解码器的机型默认开启，规避换面黑屏 / 播放失败
+                surfaceRecreateCompat = Prefs.surfaceRecreateCompat,
             )
         )
     }

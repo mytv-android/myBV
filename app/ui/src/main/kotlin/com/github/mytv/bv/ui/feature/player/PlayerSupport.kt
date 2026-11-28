@@ -35,7 +35,9 @@ internal fun createVideoPlayer(context: Context): AbstractVideoPlayer {
         enableSkipSilence = Prefs.playerSkipSilence,
         audioBalanceLevel = Prefs.playerAudioBalanceLevel,
         // 播放器自身的音量，与系统音量独立
-        volume = Prefs.playerVolume
+        volume = Prefs.playerVolume,
+        // 换面重建解码器：命中问题解码器的机型默认开启，规避换面黑屏 / 播放失败
+        surfaceRecreateCompat = Prefs.surfaceRecreateCompat
     )
     return when (Prefs.playerType) {
         PlayerType.Media3 -> ExoPlayerFactory().create(context, options)

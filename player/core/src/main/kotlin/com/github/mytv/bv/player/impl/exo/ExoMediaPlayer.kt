@@ -18,6 +18,8 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.Renderer
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
+import androidx.media3.exoplayer.mediacodec.MediaCodecAdapter
+import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.MergingMediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
@@ -28,6 +30,8 @@ import androidx.media3.exoplayer.hls.playlist.HlsPlaylist
 import androidx.media3.exoplayer.hls.playlist.HlsPlaylistParserFactory
 import androidx.media3.exoplayer.hls.playlist.DefaultHlsPlaylistParserFactory
 import androidx.media3.exoplayer.upstream.ParsingLoadable
+import androidx.media3.exoplayer.video.MediaCodecVideoRenderer
+import androidx.media3.exoplayer.video.VideoRendererEventListener
 import com.github.mytv.bv.player.AbstractVideoPlayer
 import com.github.mytv.bv.player.PlayerHttpClient
 import com.github.mytv.bv.player.VideoPlayerOptions
@@ -35,6 +39,7 @@ import com.github.mytv.bv.player.audio.VolumeBalanceAudioProcessor
 import com.github.mytv.bv.player.cdn.FrequentBufferingDetector
 import com.github.mytv.bv.player.entity.AudioBalanceLevel
 import com.github.mytv.bv.player.entity.AudioLoudness
+import com.github.mytv.bv.player.playback.SurfaceRecreateCompatHolder
 import com.github.mytv.bv.util.formatHourMinSec
 import io.github.oshai.kotlinlogging.KotlinLogging
 import java.io.ByteArrayInputStream
@@ -152,6 +157,9 @@ class ExoMediaPlayer(
 
     @OptIn(UnstableApi::class)
     override fun initPlayer() {
+        // 「换面重建解码器」开关写入进程级镜像，渲染器在解码器初始化时同步读取。
+        // 与跳过静音 / FFmpeg 音频等选项一致：只在新建播放器时读一次。
+        SurfaceRecreateCompatHolder.enabled.value = options.surfaceRecreateCompat
         val renderersFactory = BvRenderersFactory(context, volumeBalanceProcessor).apply {
             setExtensionRendererMode(
                 when (options.enableFfmpegAudioRenderer) {
@@ -644,6 +652,82 @@ private class BvRenderersFactory(
         volumeBalanceProcessor?.let { builder.setAudioProcessors(arrayOf(it)) }
         return builder.build()
     }
+
+    /**
+     * 用带换面 workaround 的视频渲染器子类替换默认的 [MediaCodecVideoRenderer]。
+     *
+     * [DefaultRenderersFactory] 把 [MediaCodecVideoRenderer] 作为第一个渲染器加入 [out]，
+     * 之后才插入扩展视频渲染器（FFmpeg 等，且都不是 [MediaCodecVideoRenderer] 子类），
+     * 所以先交给 super 建好整条链，再把唯一那个 [MediaCodecVideoRenderer] 换成子类，
+     * 扩展渲染器与其余逻辑原样不动。用 [getCodecAdapterFactory] 保持与默认一致的解码适配器工厂。
+     */
+    override fun buildVideoRenderers(
+        context: Context,
+        extensionRendererMode: Int,
+        mediaCodecSelector: MediaCodecSelector,
+        enableDecoderFallback: Boolean,
+        eventHandler: Handler?,
+        eventListener: VideoRendererEventListener,
+        allowedJoiningTimeMs: Long,
+        out: ArrayList<Renderer>,
+    ) {
+        super.buildVideoRenderers(
+            context,
+            extensionRendererMode,
+            mediaCodecSelector,
+            enableDecoderFallback,
+            eventHandler,
+            eventListener,
+            allowedJoiningTimeMs,
+            out,
+        )
+        val index = out.indexOfFirst { it is MediaCodecVideoRenderer }
+        if (index >= 0) {
+            out[index] = SurfaceRecreateMediaCodecVideoRenderer(
+                context = context,
+                codecAdapterFactory = codecAdapterFactory,
+                mediaCodecSelector = mediaCodecSelector,
+                allowedJoiningTimeMs = allowedJoiningTimeMs,
+                enableDecoderFallback = enableDecoderFallback,
+                eventHandler = eventHandler,
+                eventListener = eventListener,
+                maxDroppedFramesToNotify = DefaultRenderersFactory.MAX_DROPPED_VIDEO_FRAME_COUNT_TO_NOTIFY,
+            )
+        }
+    }
+}
+
+/**
+ * 「换面重建解码器」用的视频渲染器：开关开启时让
+ * [MediaCodecVideoRenderer.codecNeedsSetOutputSurfaceWorkaround] 恒为 true，
+ * Surface 变化即释放并重建解码器，不在播放中给在役解码器换面。
+ *
+ * 关闭时退回 super 的判定，行为与 media3 原生完全一致。开关只在这里按整机语义生效，
+ * 不再按解码器名分支（名单只用于算出厂默认值，见 VideoSurfaceCompatibility.decoderHasKnownSurfaceSwitchIssue）。
+ */
+@OptIn(UnstableApi::class)
+private class SurfaceRecreateMediaCodecVideoRenderer(
+    context: Context,
+    codecAdapterFactory: MediaCodecAdapter.Factory,
+    mediaCodecSelector: MediaCodecSelector,
+    allowedJoiningTimeMs: Long,
+    enableDecoderFallback: Boolean,
+    eventHandler: Handler?,
+    eventListener: VideoRendererEventListener,
+    maxDroppedFramesToNotify: Int,
+) : MediaCodecVideoRenderer(
+    context,
+    codecAdapterFactory,
+    mediaCodecSelector,
+    allowedJoiningTimeMs,
+    enableDecoderFallback,
+    eventHandler,
+    eventListener,
+    maxDroppedFramesToNotify,
+) {
+    override fun codecNeedsSetOutputSurfaceWorkaround(codecName: String): Boolean =
+        SurfaceRecreateCompatHolder.enabled.value ||
+            super.codecNeedsSetOutputSurfaceWorkaround(codecName)
 }
 
 /**

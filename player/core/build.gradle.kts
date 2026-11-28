@@ -64,6 +64,7 @@ dependencies {
     implementation(androidx.media3.exoplayer)
     implementation(androidx.media3.exoplayer.hls)
     implementation(androidx.media3.ui)
+    implementation(libs.kotlinx.coroutines)
     implementation(libs.logging)
     implementation(libs.material)
     implementation(project(":libs:ffmpegDecoder"))
