@@ -9,6 +9,7 @@
     <!-- 直播间播放页 -->
     <string name="live_player_back">返回</string>
     <string name="live_player_refresh">刷新</string>
+    <string name="live_player_share">分享</string>
     <string name="live_player_fullscreen">全屏</string>
     <string name="live_player_retry">重试</string>
     <string name="live_player_load_failed">加载直播间失败：%1$s</string>

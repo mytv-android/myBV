@@ -65,6 +65,8 @@ internal fun TouchDetailHost(
     onPlayerLoadNewVideo: (VideoListItemData) -> Unit,
     onExit: () -> Unit,
     onEmbeddedMore: () -> Unit,
+    onShare: (() -> Unit)? = null,
+    onDownload: (() -> Unit)? = null,
     tabletopPanes: FoldPanes?,
     phone: @Composable (playerSlot: @Composable (Modifier) -> Unit) -> Unit,
     tablet: @Composable (playerSlot: @Composable (Modifier) -> Unit) -> Unit,
@@ -193,6 +195,8 @@ internal fun TouchDetailHost(
     val latestExit by rememberUpdatedState(exitFullscreen)
     val latestOnExit by rememberUpdatedState(onExit)
     val latestMore by rememberUpdatedState(onEmbeddedMore)
+    val latestShare by rememberUpdatedState(onShare)
+    val latestDownload by rememberUpdatedState(onDownload)
     val latestBeforePlay by rememberUpdatedState(onBeforePlay)
     val latestLoadNew by rememberUpdatedState(onPlayerLoadNewVideo)
 
@@ -210,6 +214,8 @@ internal fun TouchDetailHost(
                 onExitFullScreen = { latestExit() },
                 onExit = { latestOnExit() },
                 onEmbeddedMore = { latestMore() },
+                onShare = { latestShare?.invoke() },
+                onDownload = { latestDownload?.invoke() },
                 onBeforePlay = { latestBeforePlay(it) },
                 onLoadNewVideo = { latestLoadNew(it) },
             )
@@ -251,6 +257,8 @@ private fun DetailEmbeddedPlayer(
     onExitFullScreen: () -> Unit,
     onExit: () -> Unit,
     onEmbeddedMore: () -> Unit,
+    onShare: (() -> Unit)? = null,
+    onDownload: (() -> Unit)? = null,
     onBeforePlay: (PlayRequest) -> Unit,
     onLoadNewVideo: (VideoListItemData) -> Unit,
 ) {
@@ -330,6 +338,8 @@ private fun DetailEmbeddedPlayer(
         onExitFullScreen = onExitFullScreen,
         ownerName = args.ownerName,
         onEmbeddedMore = onEmbeddedMore,
+        onShare = onShare,
+        onDownload = onDownload,
         onLoadNewVideo = onLoadNewVideo,
     )
 }

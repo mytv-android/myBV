@@ -99,6 +99,7 @@ import com.github.mytv.bv.ui.designsystem.focus.toBvKey
 import com.github.mytv.bv.ui.designsystem.theme.BvType
 import com.github.mytv.bv.ui.feature.me.formatCount
 import com.github.mytv.bv.ui.feature.player.findActivity
+import com.github.mytv.bv.ui.feature.video.shareVideo
 import com.github.mytv.bv.ui.navigation.LivePlayerRoute
 import com.github.mytv.bv.util.Prefs
 import com.github.mytv.bv.ui.PreferenceWrites
@@ -571,6 +572,14 @@ fun LivePlayerScreen(nav: NavController, route: LivePlayerRoute) {
                         onRefresh = { vm.refreshStream() },
                         onOpenMenu = { menuOpen = true },
                         onToggleBars = { barsVisible = !barsVisible },
+                        // 直播间没有「下载」可言（直播流不是文件），只给分享
+                        onShare = {
+                            shareVideo(
+                                context = context,
+                                title = vm.roomInfo?.title.orEmpty(),
+                                url = "https://live.bilibili.com/${route.roomId}",
+                            )
+                        },
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .fillMaxWidth(),
@@ -736,6 +745,7 @@ private fun LiveTouchBottomBar(
     onRefresh: () -> Unit,
     onOpenMenu: () -> Unit,
     onToggleBars: () -> Unit,
+    onShare: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Row(
@@ -747,6 +757,11 @@ private fun LiveTouchBottomBar(
             icon = painterResource(R.drawable.ic_refresh_24),
             contentDescription = stringResource(R.string.live_player_refresh),
             onClick = onRefresh,
+        )
+        BvIconButton(
+            icon = painterResource(R.drawable.ic_share_24),
+            contentDescription = stringResource(R.string.live_player_share),
+            onClick = onShare,
         )
         BvChip(text = liveQualityLabel(vm), selected = false, onClick = onOpenMenu)
         BvChip(text = liveLineLabel(vm), selected = false, onClick = onOpenMenu)

@@ -223,6 +223,7 @@ internal fun shareVideo(context: Context, title: String, url: String) {
 
 internal const val VideoUrlPrefix = "https://www.bilibili.com/video/"
 internal const val EpisodeUrlPrefix = "https://www.bilibili.com/bangumi/play/ep"
+internal const val SeasonUrlPrefix = "https://www.bilibili.com/bangumi/play/ss"
 
 /** 把 [VideoActionEvent] 显示为 Toast（点赞成功不提示，按钮本身已变化）。 */
 internal fun Context.showActionEvent(event: VideoActionEvent) {

@@ -120,6 +120,8 @@ import kotlin.math.roundToInt
  * @param ownerName UP 主名字，电视左上角副标题「{视频标题} · {UP}」用
  * @param onOpenComments 电视控制栏「评论」按钮；为 null 时不显示该按钮
  * @param onEmbeddedMore 触摸端内嵌控制层右上角「更多」按钮；为 null 时不显示
+ * @param onShare 触摸端「更多」面板的「分享」按钮；为 null 时不显示
+ * @param onDownload 触摸端「更多」面板的「下载」按钮；为 null 时不显示
  * @param showRemoteControlHint 电视端：在播放器上方显示遥控器操作提示（是否只显示一次由调用方决定）
  * @param onRemoteControlHintDismiss 遥控器操作提示被关闭
  * @param reduceMotion 「减少动效」：形状变形直接跳到终态
@@ -163,6 +165,10 @@ fun BvPlayerScreen(
     ownerName: String = "",
     onOpenComments: (() -> Unit)? = null,
     onEmbeddedMore: (() -> Unit)? = null,
+    /** 触摸端「更多」面板的「分享」；为 null 时不显示该行。电视端忽略 */
+    onShare: (() -> Unit)? = null,
+    /** 触摸端「更多」面板的「下载」；为 null 时不显示该行。电视端忽略 */
+    onDownload: (() -> Unit)? = null,
     showRemoteControlHint: Boolean = false,
     onRemoteControlHintDismiss: () -> Unit = {},
     reduceMotion: Boolean = false,
@@ -770,6 +776,8 @@ fun BvPlayerScreen(
                     onEnterFullScreen = onEnterFullScreen,
                     onExitFullScreen = onExitFullScreen,
                     onEmbeddedMore = onEmbeddedMore,
+                    onShare = onShare,
+                    onDownload = onDownload,
                     content = videoSurface,
                     zoomState = if (zoomEnabled) videoZoomState else null,
                 )

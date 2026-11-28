@@ -277,11 +277,12 @@ internal fun EpisodeSheet(
     }
 }
 
-/** 内嵌播放器右上角「更多」：稍后再看、分享。 */
+/** 内嵌播放器右上角「更多」：稍后再看、分享、下载。 */
 @Composable
 internal fun DetailMoreSheet(
     vm: VideoActionsViewModel,
     onShare: () -> Unit,
+    onDownload: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -310,6 +311,14 @@ internal fun DetailMoreSheet(
                 icon = painterResource(R.drawable.ic_share_outlined_24),
                 onClick = {
                     onShare()
+                    onDismiss()
+                },
+            )
+            BvListItem(
+                title = stringResource(R.string.video_detail_download),
+                icon = painterResource(R.drawable.ic_download_outlined_24),
+                onClick = {
+                    onDownload()
                     onDismiss()
                 },
             )

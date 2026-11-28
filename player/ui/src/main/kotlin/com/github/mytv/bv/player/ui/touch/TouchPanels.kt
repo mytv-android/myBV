@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -30,6 +31,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
@@ -41,8 +43,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Painter
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
@@ -86,6 +90,10 @@ internal fun TouchSidePanel(
     panel: TouchPanel,
     menuState: PlayerMenuState,
     onPlayNewVideo: (VideoListItem) -> Unit,
+    onShare: (() -> Unit)? = null,
+    onDownload: (() -> Unit)? = null,
+    /** 点击分享 / 下载后收起面板；由 [TouchController] 提供 */
+    onLeavePanel: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
@@ -114,7 +122,7 @@ internal fun TouchSidePanel(
                         TouchPanel.Speed -> SpeedPanel(menuState)
                         TouchPanel.Danmaku -> DanmakuPanel(menuState)
                         TouchPanel.Subtitle -> SubtitlePanel(menuState)
-                        TouchPanel.More -> MorePanel(menuState)
+                        TouchPanel.More -> MorePanel(menuState, onShare, onDownload, onLeavePanel)
                         else -> {}
                     }
                 }
@@ -479,10 +487,55 @@ private fun SubtitlePanel(menuState: PlayerMenuState) {
 
 // ------------------------------------------------------------------ 更多（旧 MoreMenu + 画面比例）
 
+/** 更多面板里的动作行（分享 / 下载）：图标 + 名称，整行可点。 */
 @Composable
-private fun MorePanel(menuState: PlayerMenuState) {
+private fun MoreActionRow(
+    icon: Painter,
+    text: String,
+    onClick: () -> Unit,
+) {
+    PlayerListItem(modifier = Modifier.fillMaxWidth(), onClick = onClick) {
+        // 行内已经有文字标签，图标不再单独描述一遍
+        Icon(
+            painter = icon,
+            contentDescription = null,
+            modifier = Modifier.size(20.dp),
+        )
+        Text(text = text, style = PlayerType.BodyBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+private fun MorePanel(
+    menuState: PlayerMenuState,
+    onShare: (() -> Unit)?,
+    onDownload: (() -> Unit)?,
+    /** 点击会离开播放器的动作后先收起面板，避免系统选择器 / 下载弹窗盖在开着侧的面板上 */
+    onLeavePanel: () -> Unit,
+) {
     val context = LocalContext.current
     PanelTitle(stringResource(R.string.player_ui_panel_more))
+    // 分享 / 下载是离开播放器或拉起系统界面的动作，放在面板最上面
+    if (onShare != null || onDownload != null) {
+        PanelSection(stringResource(R.string.player_ui_section_share_download)) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                if (onShare != null) {
+                    MoreActionRow(
+                        icon = painterResource(R.drawable.ic_share_24),
+                        text = stringResource(R.string.player_ui_action_share),
+                        onClick = { onLeavePanel(); onShare() },
+                    )
+                }
+                if (onDownload != null) {
+                    MoreActionRow(
+                        icon = painterResource(R.drawable.ic_download_24),
+                        text = stringResource(R.string.player_ui_action_download),
+                        onClick = { onLeavePanel(); onDownload() },
+                    )
+                }
+            }
+        }
+    }
     PanelSection(stringResource(R.string.player_ui_section_play_mode)) {
         ChipFlow {
             PlayMode.entries.forEach { mode ->

@@ -196,6 +196,12 @@ class VideoPlayerV3ViewModel(
     var currentCid by mutableLongStateOf(0L)
     private var currentEpid = 0
 
+    /** 当前在播的 aid；分享链接与下载用（播放中切集会跟着变） */
+    val playingAid: Long get() = currentAid
+
+    /** 当前在播的 epid；非 PGC 为 0 */
+    val playingEpid: Int get() = currentEpid
+
     // ---------------------------------------------------------------- 互动视频（stein gate）
 
     /** 当前播放的是互动视频（节点图上下文已加载且 aid 匹配，避免残留上下文污染普通视频） */

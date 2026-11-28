@@ -100,6 +100,8 @@ internal fun TouchController(
     onEnterFullScreen: () -> Unit,
     onExitFullScreen: () -> Unit,
     onEmbeddedMore: (() -> Unit)?,
+    onShare: (() -> Unit)? = null,
+    onDownload: (() -> Unit)? = null,
     content: @Composable BoxScope.() -> Unit,
     zoomState: VideoZoomState? = null,
 ) {
@@ -424,6 +426,10 @@ internal fun TouchController(
                     panel = lastPanel,
                     menuState = menuState,
                     onPlayNewVideo = controller.playNewVideo,
+                    onShare = onShare,
+                    onDownload = onDownload,
+                    // 分享 / 下载会拉起系统界面：先收面板，别让它盖在选择器或下载弹窗上
+                    onLeavePanel = { closePanel(); poke() },
                 )
             }
         }

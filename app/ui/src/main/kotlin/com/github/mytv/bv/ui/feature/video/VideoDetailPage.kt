@@ -16,6 +16,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import dev.aaa1115910.biliapi.repositories.VideoDetailRepository
 import com.github.mytv.bv.appui.R
+import com.github.mytv.bv.download.VideoDownloader
 import com.github.mytv.bv.player.entity.VideoListItemData
 import com.github.mytv.bv.ui.designsystem.adaptive.DeviceLayout
 import com.github.mytv.bv.ui.designsystem.adaptive.LocalDeviceProfile
@@ -24,10 +25,12 @@ import com.github.mytv.bv.ui.designsystem.component.FullPageLoading
 import com.github.mytv.bv.ui.designsystem.component.PageMessage
 import com.github.mytv.bv.ui.designsystem.theme.CoverTheme
 import com.github.mytv.bv.ui.feature.player.PlayRequest
+import com.github.mytv.bv.ui.feature.player.VideoDownloadDialog
 import com.github.mytv.bv.viewmodel.CommentViewModel
 import com.github.mytv.bv.viewmodel.VideoPlayerV3ViewModel
 import com.github.mytv.bv.viewmodel.video.VideoActionsViewModel
 import kotlinx.coroutines.launch
+import org.koin.compose.koinInject
 
 /**
  * 视频详情与番剧详情共用的页面骨架：CoverTheme、加载 / 失败占位、三种布局分派、
@@ -67,6 +70,7 @@ internal fun DetailPage(
     val profile = LocalDeviceProfile.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val downloader: VideoDownloader = koinInject()
     // 折叠分区：竖向分隔把画面与评论分成左右逻辑页；横向分隔把画面放上半屏、控制放下半屏
     val foldPanes = rememberFoldPanes()
     val verticalPanes = foldPanes?.takeIf { it.vertical && it.isUsable(360.dp) }
@@ -74,12 +78,22 @@ internal fun DetailPage(
     val dialogs = remember { DetailDialogs() }
     val pictures = rememberCommentPictures()
     var showReplies by remember { mutableStateOf(false) }
+    var showDownload by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(actionsVm) {
         actionsVm.events.collect { event -> context.showActionEvent(event) }
     }
 
     val onShare: () -> Unit = { shareVideo(context, shareTitle, shareUrl) }
+    val noQualityText = stringResource(R.string.video_detail_download_no_quality)
+    val onDownload: () -> Unit = {
+        // 清晰度列表为空时没有可选档位，直接提示，别弹一个空列表
+        if (playerVm.availableQuality.isEmpty()) {
+            Toast.makeText(context, noQualityText, Toast.LENGTH_SHORT).show()
+        } else {
+            showDownload = true
+        }
+    }
     val sendDanmakuUnsupported = stringResource(R.string.video_detail_send_danmaku_unsupported)
     val callbacks = remember(handlers, dialogs, commentVm, scope, pictures, context, sendDanmakuUnsupported) {
         DetailCallbacks(
@@ -176,6 +190,8 @@ internal fun DetailPage(
                         onPlayerLoadNewVideo = onPlayerLoadNewVideo,
                         onExit = handlers.onBack,
                         onEmbeddedMore = { dialogs.more = true },
+                        onShare = onShare,
+                        onDownload = onDownload,
                         tabletopPanes = tabletopPanes,
                         phone = { slot ->
                             VideoDetailPhone(
@@ -248,7 +264,47 @@ internal fun DetailPage(
                 }
             }
             if (dialogs.more) {
-                DetailMoreSheet(actionsVm, onShare = onShare, onDismiss = { dialogs.more = false })
+                DetailMoreSheet(
+                    actionsVm,
+                    onShare = onShare,
+                    onDownload = onDownload,
+                    onDismiss = { dialogs.more = false },
+                )
+            }
+            if (showDownload) {
+                VideoDownloadDialog(
+                    qualities = playerVm.availableQuality,
+                    currentQuality = playerVm.currentQuality,
+                    onConfirm = { quality ->
+                        showDownload = false
+                        scope.launch {
+                            val result = downloader.download(
+                                context = context,
+                                request = VideoDownloader.Request(
+                                    aid = playerVm.playingAid,
+                                    cid = playerVm.currentCid,
+                                    epid = playerVm.playingEpid.takeIf { it != 0 },
+                                    title = playerVm.title,
+                                    partTitle = playerVm.partTitle,
+                                    quality = quality,
+                                    // 港台番剧必须跟着播放时的区域，否则解析到大陆 CDN 会 403
+                                    proxyArea = playerVm.proxyArea,
+                                ),
+                            )
+                            val text = when (result) {
+                                is VideoDownloader.Result.Started ->
+                                    context.getString(R.string.video_detail_download_started)
+                                // 下载器给的是可操作原因（需要购买 / 没有流 / 系统服务不可用）
+                                is VideoDownloader.Result.Failed ->
+                                    result.message.ifBlank {
+                                        context.getString(R.string.video_detail_download_failed)
+                                    }
+                            }
+                            Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
+                        }
+                    },
+                    onDismiss = { showDownload = false },
+                )
             }
             if (showReplies) {
                 RepliesSheet(

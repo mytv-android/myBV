@@ -41,6 +41,12 @@
     <string name="video_detail_to_view">稍后再看</string>
     <string name="video_detail_share">分享</string>
     <string name="video_detail_share_to">分享到</string>
+    <string name="video_detail_download">下载</string>
+    <string name="video_detail_download_title">选择清晰度</string>
+    <string name="video_detail_download_note">视频与音频会分成两个文件，保存到「下载/myBV」</string>
+    <string name="video_detail_download_started">已开始下载</string>
+    <string name="video_detail_download_failed">下载启动失败</string>
+    <string name="video_detail_download_no_quality">清晰度信息还没加载好，稍后再试</string>
     <string name="video_detail_up">UP 主</string>
     <string name="video_detail_more">更多</string>
     <string name="video_detail_back">返回</string>
