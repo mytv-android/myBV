@@ -660,13 +660,17 @@ private class BvRenderersFactory(
      * 之后才插入扩展视频渲染器（FFmpeg 等，且都不是 [MediaCodecVideoRenderer] 子类），
      * 所以先交给 super 建好整条链，再把唯一那个 [MediaCodecVideoRenderer] 换成子类，
      * 扩展渲染器与其余逻辑原样不动。用 [getCodecAdapterFactory] 保持与默认一致的解码适配器工厂。
+     *
+     * `eventHandler` 必须声明成非空：media3 的 [DefaultRenderersFactory.buildVideoRenderers]
+     * 这个参数是非空的，声明成 `Handler?` 会「overrides nothing」，连 super 调用也过不去。
+     * （[MediaCodecVideoRenderer] 的构造器反而收可空的 handler，往下传没问题。）
      */
     override fun buildVideoRenderers(
         context: Context,
         extensionRendererMode: Int,
         mediaCodecSelector: MediaCodecSelector,
         enableDecoderFallback: Boolean,
-        eventHandler: Handler?,
+        eventHandler: Handler,
         eventListener: VideoRendererEventListener,
         allowedJoiningTimeMs: Long,
         out: ArrayList<Renderer>,
