@@ -24,7 +24,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.lifecycle.viewModelScope
 import dev.aaa1115910.biliapi.entity.ugc.UgcItem
 import dev.aaa1115910.biliapi.entity.ugc.UgcTypeV2
-import dev.aaa1115910.biliapi.entity.ugc.region.UgcFeedPage
 import dev.aaa1115910.biliapi.entity.user.DynamicVideo
 import dev.aaa1115910.biliapi.http.BiliHttpApi
 import dev.aaa1115910.biliapi.repositories.AuthRepository
@@ -77,10 +76,15 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
+
+/** 下拉刷新等待在途加载结束的上限（毫秒），与 PGC 下拉刷新一致。 */
+private const val REGION_REFRESH_WAIT_MS = 15_000L
 
 /** 首页分区页的 31 个分区（顺序同旧电视版 UgcTopNavItem），默认选第一个「动画」。 */
 internal val HomeRegions: List<UgcTypeV2> = listOf(
@@ -328,11 +332,25 @@ internal class HomeState(
     /** 同 UgcViewModel.reloadAll()，但在主线程执行，并且不先清空列表（新数据到达时才替换）。 */
     fun refreshRegion(vm: UgcViewModel, onDone: () -> Unit) {
         vm.viewModelScope.launch {
-            vm.nextPage = UgcFeedPage()
+            // 首次加载（含重试）进行中就别再并发刷新：两个 loadUgcRegionData/loadMore 同跑会
+            // 互相 clear()/addAll 同一个列表、把 nextPage 推乱，导致丢条目 / 重复 / 跳页。
+            // 但手势不能白丢：等这一波结束（有上限）后再刷，与 PGC 下拉刷新一致。
+            if (vm.updating) {
+                withTimeoutOrNull(REGION_REFRESH_WAIT_MS) {
+                    snapshotFlow { vm.updating }.first { !it }
+                }
+                // 超时仍占用中就放弃这次下拉，避免和无上限的加载死等；但要让人知道手势没白丢
+                if (vm.updating) {
+                    Toast.makeText(context, R.string.home_region_refresh_busy, Toast.LENGTH_SHORT).show()
+                    onDone()
+                    return@launch
+                }
+            }
             vm.hasMore = true
-            vm.showCarousel = true
-            vm.loadUgcRegionData()
-            vm.loadMore()
+            // 从第一页重新取、整体替换列表。这里不提前改 nextPage：刷新失败时
+            // loadUgcRegionData 会回滚页码并保留旧列表，下一次翻页才不会把第 1 页重复追加。
+            // 首载失败就不再取第二页，同 initUgcRegionData
+            if (vm.loadUgcRegionData(fromFirstPage = true)) vm.loadMore()
             onDone()
         }
     }

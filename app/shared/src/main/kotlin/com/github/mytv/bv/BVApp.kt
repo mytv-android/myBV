@@ -268,7 +268,10 @@ class BVApp : Application(), Configuration.Provider {
 
     private fun warmUpApi() {
         CoroutineScope(Dispatchers.IO).launch {
-            // 无网络或接口报错时保持静默，不能影响启动；
+            // 各预热互不阻塞，不要排在前面串行等：client 预热里那一次真实请求（暖连接池/DNS/TLS）
+            // 可能耗到整个请求超时，若先等它，分区首载就会在 buvid/cookie 还没就绪时打出去。
+            // 无网络或接口报错时保持静默，不能影响启动。
+            launch { runCatching { BiliHttpApi.warmUpClient() } }
             // cookie 维护涉及多次网络请求，单独并发，避免拖慢后面的预热
             launch { runCatching { WebCookieManager.initialize() } }
             launch {
@@ -292,7 +295,6 @@ class BVApp : Application(), Configuration.Provider {
                     BiliHttpApi.getAccountMine(Prefs.accessToken.takeIf { it.isNotBlank() })
                 }
             }
-            BiliHttpApi.warmUpClient()
             PlayerHttpClient.preheat(this@BVApp)
         }
     }

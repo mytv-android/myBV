@@ -646,6 +646,9 @@ private fun TvFeaturedIndicator(
  * 内容行：Row(start 96, end 48) 标题 15sp +（第一行）提示；
  * TvRowPivot { LazyRow(contentPadding start 102 / end 48 / top 12 / bottom 16, spacedBy 18, focusRestorer + focusGroup) }，
  * VideoCard(width 180, showMeta = false)。
+ *
+ * 列表为空时：加载中显示 LoadingIndicator；传了 [onRetry] 且 [failed]（首载彻底失败）时显示
+ * 「加载失败 + 重试」而不是让整行消失，重试中（[retryPending]）按钮留在树上以保住焦点，数据到达后把焦点还给本行。
  */
 @Composable
 private fun <T> TvVideoRow(
@@ -659,11 +662,36 @@ private fun <T> TvVideoRow(
     requester: FocusRequester,
     onFocused: () -> Unit,
     hint: String? = null,
+    failed: Boolean = false,
+    onRetry: (() -> Unit)? = null,
 ) {
-    if (cards.isEmpty() && !loading) return
+    // 重试相关的两个本地状态：retryPending=用户点了重试、正在重载；focusLeft=重载期间用户把焦点移走了。
+    var retryPending by remember { mutableStateOf(false) }
+    var focusLeft by remember { mutableStateOf(false) }
+    // 空 + 空闲 + 没失败 + 没在重试 → 整行隐藏（保持旧行为）
+    if (cards.isEmpty() && !loading && !failed && !retryPending) return
+    // 重试落定：成功拿到数据就把焦点交还本行（requester 挂在下面的 LazyRow 上），但用户已经走到别处就不抢；
+    // 重试结束仍空且没失败（成功但 0 条）则退出重试态，让行正常隐藏。
+    LaunchedEffect(cards.isNotEmpty(), loading, retryPending) {
+        if (!retryPending) return@LaunchedEffect
+        when {
+            cards.isNotEmpty() -> {
+                retryPending = false
+                // 等一帧让 LazyRow 的子项落地再抢焦点；focusLeft 也要等这一帧之后再看——
+                // 落定时整块空态被 LazyRow 替换，按钮节点 dispose 派发的焦点事件可能晚于这里到达。
+                withFrameNanos { }
+                if (!focusLeft) requester.tryFocus()
+            }
+            !loading && !failed -> retryPending = false
+        }
+    }
     val rowState = rememberLazyListState()
     rowState.LoadMoreEffect { if (cards.isNotEmpty()) onLoadMore() }
-    Column(Modifier.onFocusChanged { if (it.hasFocus) onFocused() }) {
+    val retry = onRetry
+    // 重载期间焦点离开本行就记住，落定时不再把焦点拽回来
+    Column(Modifier.onFocusChanged {
+        if (it.hasFocus) onFocused() else if (retryPending) focusLeft = true
+    }) {
         Row(
             Modifier
                 .fillMaxWidth()
@@ -682,13 +710,53 @@ private fun <T> TvVideoRow(
             }
         }
         if (cards.isEmpty()) {
-            Box(
-                Modifier
-                    .padding(start = 102.dp, top = 12.dp, bottom = 16.dp)
-                    .height(156.dp),
-                contentAlignment = Alignment.CenterStart,
-            ) {
-                LoadingIndicator()
+            when {
+                // 彻底失败、或用户点了重试正在重载：两种情况共用同一个 Row 和同一个 BvButton，
+                // 只换行里的内容（文案 ↔ 转圈）。按钮节点不能在两个 when 分支之间被 dispose 重建，
+                // 否则焦点被清掉、Column 的 onFocusChanged(false) 还会把 focusLeft 永久置 true，
+                // 重试成功后 requester.tryFocus() 就被跳过——整个首页没有一个焦点，方向键失灵。
+                retry != null && (failed || retryPending) -> {
+                    Row(
+                        Modifier
+                            .padding(start = 102.dp, top = 12.dp, bottom = 16.dp)
+                            .height(156.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
+                        if (retryPending && !failed) {
+                            LoadingIndicator()
+                        } else {
+                            Text(
+                                stringResource(R.string.ds_load_failed),
+                                style = BvType.Label,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        BvButton(
+                            text = stringResource(R.string.ds_retry),
+                            // 重载期间再点是空操作，别又起一轮 reloadAll
+                            onClick = {
+                                if (!retryPending) {
+                                    retryPending = true
+                                    focusLeft = false
+                                    retry()
+                                }
+                            },
+                            style = BvButtonStyle.Tonal,
+                        )
+                    }
+                }
+                // 普通加载中（首载）
+                else -> {
+                    Box(
+                        Modifier
+                            .padding(start = 102.dp, top = 12.dp, bottom = 16.dp)
+                            .height(156.dp),
+                        contentAlignment = Alignment.CenterStart,
+                    ) {
+                        LoadingIndicator()
+                    }
+                }
             }
         } else {
             TvRowPivot {
@@ -745,6 +813,8 @@ private fun TvRegionRow(
         onLoadMore = { state.loadMoreRegion(vm) },
         requester = requester,
         onFocused = onFocused,
+        failed = vm.loadFailed,
+        onRetry = { vm.reloadAll() },
     )
 }
 
