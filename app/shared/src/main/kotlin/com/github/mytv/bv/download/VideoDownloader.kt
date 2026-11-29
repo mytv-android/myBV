@@ -257,6 +257,27 @@ class VideoDownloader(
     }
 
     /**
+     * 下载用的请求头，逐字对齐播放器（见 `PlayerSupport.createVideoPlayer` 的 `VideoPlayerOptions`）。
+     *
+     * 实测（2026-11，UGC 视频流与音频流各取一条 DASH 地址）：
+     * - 不带请求头 → 403；只带 UA → 403；只带 Referer → 403；**UA + Referer 同时带 → 200**；
+     * - 再带上 `SESSDATA` Cookie 结果不变，说明 CDN 这一跳只校验证书式的 UA / Referer，
+     *   不认登录态（登录态只在 playurl 接口那一跳有用，用来换取高清晰度）。
+     * 所以这里**不转发 Cookie**：把用户的 SESSDATA 写进 DownloadManager 的系统数据库
+     * （重启后仍存在）换不来任何好处，纯属扩大泄露面。
+     *
+     * Referer 只在 Web 接口下带：App 接口的播放器同样不带（`referer = null`），
+     * 多发一个来源头对已按 App 侧规则签名的地址没有意义，对齐即可。
+     */
+    private fun requestHeaders(context: Context): Map<String, String> {
+        val headers = mutableMapOf("User-Agent" to userAgent(context))
+        if (Prefs.apiType == ApiType.Web) {
+            headers["Referer"] = context.getString(R.string.video_player_referer)
+        }
+        return headers
+    }
+
+    /**
      * 入队单个文件，返回系统分配的下载 id；入队被拒时抛异常，由调用方决定是否整体失败
      *
      * 注意：往公共「下载」目录写文件在 Android 9 及以下需要 WRITE_EXTERNAL_STORAGE 权限，
@@ -272,9 +293,7 @@ class VideoDownloader(
         val downloadRequest = DownloadManager.Request(Uri.parse(url)).apply {
             setTitle(fileName)
             setDescription(description)
-            // B 站 CDN 会校验 Referer 与 UA，缺一个就可能 403
-            addRequestHeader("Referer", context.getString(R.string.video_player_referer))
-            addRequestHeader("User-Agent", userAgent(context))
+            requestHeaders(context).forEach { (name, value) -> addRequestHeader(name, value) }
             setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
             setAllowedOverMetered(true)
             // 漫游流量按 MB 计价，4K / Hi-Res 一集上 GB，不替用户做这个决定
