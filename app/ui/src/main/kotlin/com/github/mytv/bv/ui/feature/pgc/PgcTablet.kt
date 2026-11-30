@@ -99,7 +99,7 @@ private fun PgcFlat(nav: NavController, state: PgcUiState) {
     val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 24.dp
 
     var shownTab by rememberSaveable { mutableIntStateOf(state.tab) }
-    var lastModuleCount by rememberSaveable { mutableIntStateOf(-1) }
+    var lastModuleCount by remember { mutableIntStateOf(-1) }
     LaunchedEffect(state.tab) {
         if (shownTab != state.tab) {
             shownTab = state.tab
@@ -107,7 +107,14 @@ private fun PgcFlat(nav: NavController, state: PgcUiState) {
         }
     }
     LaunchedEffect(state.tab, feed.modules.size) {
-        if (lastModuleCount == 0 && feed.modules.isNotEmpty()) gridState.scrollToItem(0)
+        val firstVisibleKey = gridState.layoutInfo.visibleItemsInfo.firstOrNull()?.key
+        if (lastModuleCount == 0 && feed.modules.isNotEmpty() &&
+            !gridState.isScrollInProgress &&
+            gridState.firstVisibleItemScrollOffset == 0 &&
+            (gridState.firstVisibleItemIndex <= feed.modules.size || firstVisibleKey == "hotHeader")
+        ) {
+            gridState.scrollToItem(0)
+        }
         lastModuleCount = feed.modules.size
     }
     gridState.LoadMoreEffect { if (feed.hot.isNotEmpty()) feed.loadMore() }
@@ -263,7 +270,7 @@ private fun PgcFold(nav: NavController, state: PgcUiState, panes: FoldPanes) {
         LocalBottomBarPadding.current + 16.dp
 
     var shownTab by rememberSaveable { mutableIntStateOf(state.tab) }
-    var lastModuleCount by rememberSaveable { mutableIntStateOf(-1) }
+    var lastModuleCount by remember { mutableIntStateOf(-1) }
     LaunchedEffect(state.tab) {
         if (shownTab != state.tab) {
             shownTab = state.tab
@@ -271,7 +278,14 @@ private fun PgcFold(nav: NavController, state: PgcUiState, panes: FoldPanes) {
         }
     }
     LaunchedEffect(state.tab, feed.modules.size) {
-        if (lastModuleCount == 0 && feed.modules.isNotEmpty()) gridState.scrollToItem(0)
+        val firstVisibleKey = gridState.layoutInfo.visibleItemsInfo.firstOrNull()?.key
+        if (lastModuleCount == 0 && feed.modules.isNotEmpty() &&
+            !gridState.isScrollInProgress &&
+            gridState.firstVisibleItemScrollOffset == 0 &&
+            (gridState.firstVisibleItemIndex <= feed.modules.size || firstVisibleKey == "hotHeader")
+        ) {
+            gridState.scrollToItem(0)
+        }
         lastModuleCount = feed.modules.size
     }
     gridState.LoadMoreEffect { if (feed.hot.isNotEmpty()) feed.loadMore() }

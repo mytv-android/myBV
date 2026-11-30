@@ -115,9 +115,10 @@ internal fun PgcTv(nav: NavController, state: PgcUiState) {
     var entryPending by remember { mutableStateOf(true) }
     var focusInInfo by remember { mutableStateOf(false) }
     var focusInCarousel by remember { mutableStateOf(false) }
+    var focusInRows by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
     var shownType by rememberSaveable { mutableIntStateOf(type.ordinal) }
-    var lastModuleCount by rememberSaveable { mutableIntStateOf(-1) }
+    var lastModuleCount by remember { mutableIntStateOf(-1) }
 
     // 切分类时丢掉上一个分类的滚动锚点；否则新板块插在「热门」前面时，
     // LazyColumn 会按 key 保住「热门」，用户仍先看到热门行而不是板块。
@@ -128,9 +129,17 @@ internal fun PgcTv(nav: NavController, state: PgcUiState) {
         }
     }
     // 首屏推荐流常比 ssr 板块先到：热门先成为首项，板块随后插到它上面。
-    // 只在板块从无到有时回顶部，不干扰用户已经在列表里滚动。
+    // 只有用户仍停在列表顶部、且焦点不在海报行时才回顶；晚到数据不能把
+    // 正在滚动/聚焦的位置冲掉，也不能在从详情返回后覆盖恢复的滚动位置。
     LaunchedEffect(type, feed.modules.size) {
-        if (lastModuleCount == 0 && feed.modules.isNotEmpty()) listState.scrollToItem(0)
+        val firstVisibleKey = listState.layoutInfo.visibleItemsInfo.firstOrNull()?.key
+        if (lastModuleCount == 0 && feed.modules.isNotEmpty() &&
+            !focusInRows && !listState.isScrollInProgress &&
+            listState.firstVisibleItemScrollOffset == 0 &&
+            (listState.firstVisibleItemIndex <= feed.modules.size || firstVisibleKey == "hot")
+        ) {
+            listState.scrollToItem(0)
+        }
         lastModuleCount = feed.modules.size
     }
 
@@ -240,6 +249,7 @@ internal fun PgcTv(nav: NavController, state: PgcUiState) {
                     Modifier
                         .fillMaxSize()
                         .padding(top = TvRowsTop)
+                        .onFocusChanged { focusInRows = it.hasFocus },
                 ) {
                     TvPgcRows(nav, state, names[state.tab], listState)
                 }
