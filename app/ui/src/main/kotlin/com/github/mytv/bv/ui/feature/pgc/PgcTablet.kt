@@ -101,7 +101,7 @@ private fun PgcFlat(nav: NavController, state: PgcUiState) {
     // 首次进入和切分类都等首页 SSR 结束、首屏内容进入网格后回顶一次；
     // 从详情返回时 shownTab 已恢复，pending 为 false，保留原来的浏览位置。
     var shownTab by rememberSaveable { mutableIntStateOf(-1) }
-    var pendingScrollToTop by rememberSaveable { mutableStateOf(false) }
+    var pendingScrollToTop by rememberSaveable { mutableStateOf(true) }
     LaunchedEffect(state.tab) {
         if (shownTab != state.tab) {
             shownTab = state.tab
@@ -279,7 +279,7 @@ private fun PgcFold(nav: NavController, state: PgcUiState, panes: FoldPanes) {
     // 首次进入和切分类都等首页 SSR 结束、首屏内容进入网格后回顶一次；
     // 从详情返回时 shownTab 已恢复，pending 为 false，保留原来的浏览位置。
     var shownTab by rememberSaveable { mutableIntStateOf(-1) }
-    var pendingScrollToTop by rememberSaveable { mutableStateOf(false) }
+    var pendingScrollToTop by rememberSaveable { mutableStateOf(true) }
     LaunchedEffect(state.tab) {
         if (shownTab != state.tab) {
             shownTab = state.tab

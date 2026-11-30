@@ -118,7 +118,7 @@ internal fun PgcTv(nav: NavController, state: PgcUiState) {
     var focusInRows by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
     var shownType by rememberSaveable { mutableIntStateOf(-1) }
-    var pendingScrollToTop by rememberSaveable { mutableStateOf(false) }
+    var pendingScrollToTop by rememberSaveable { mutableStateOf(true) }
 
     // 首次进入和切分类都等首页 SSR 结束、首屏内容进入 LazyColumn 后回顶一次。
     // 从详情返回时 shownType 已恢复，pending 为 false，保留原来的浏览位置。
