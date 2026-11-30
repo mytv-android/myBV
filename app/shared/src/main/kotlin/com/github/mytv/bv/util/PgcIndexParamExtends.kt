@@ -61,9 +61,12 @@ fun PgcIndexParam.getDisplayName(context: Context) = when (this) {
 }
 
 /**
- * 取枚举在 [arrays] 里对应的中文名。数组下标就是枚举 ordinal，所以数组必须和枚举等长：
- * 少了会越界（打开筛选对话框直接崩），多了会让后面的项全部错位。
- * 这里不抛异常，越界时显示空白 chip：至少筛选对话框还打得开、其他行还能用。
+ * 取枚举在 [arrayId] 指向的数组里对应的中文名。数组下标就是枚举 ordinal，所以数组必须和枚举等长：
+ * 少一项会让后面的项全部错位（曾经 year / release_date 各少 2 项，缺 2026、2025），
+ * 多一项则最后几项永远取不到。
+ *
+ * 这里不抛异常，越界时返回空字符串：那一项会渲染成一个看得见、点得动、没字的 chip，
+ * 比其他行还是能用要强（直接崩的话整个筛选对话框都打不开）。
  */
 private fun fromStringArray(
     context: Context,
