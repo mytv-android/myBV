@@ -34,6 +34,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -64,6 +65,7 @@ import com.github.mytv.bv.ui.designsystem.component.RankBadge
 import com.github.mytv.bv.ui.designsystem.component.SectionHeader
 import com.github.mytv.bv.ui.designsystem.focus.bvFocus
 import com.github.mytv.bv.ui.designsystem.theme.BvType
+import com.github.mytv.bv.ui.feature.timeline.tryRequestFocus
 import com.github.mytv.bv.util.PartitionUtil
 import kotlinx.coroutines.launch
 
@@ -480,7 +482,14 @@ private fun SearchFilterGroups(
 @Composable
 internal fun SearchFilterDialog(state: SearchUiState, onDismiss: () -> Unit) {
     val firstRequester = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { firstRequester.requestFocus() } }
+    // 对话框窗口可能要几帧后才拿到焦点，立即 requestFocus 会失败：失败时一个 chip 都没有焦点，
+    // 方向键没有起点（同 PgcIndexFilterDialog）。电视搜索输入页现在也直接开这个对话框，更容易踩到
+    LaunchedEffect(Unit) {
+        repeat(10) {
+            withFrameNanos { }
+            if (firstRequester.tryRequestFocus()) return@LaunchedEffect
+        }
+    }
     SearchDialogFrame(onDismiss) {
         Text(stringResource(R.string.search_filter_title), style = BvType.PanelTitle)
         SearchFilterGroups(state, firstRequester)
