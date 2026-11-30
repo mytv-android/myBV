@@ -170,6 +170,14 @@ internal fun PgcTv(nav: NavController, state: PgcUiState) {
                             selectOnFocus = true,
                         )
                     }
+                    // 索引放在顶栏而不是只放在信息区：电影 / 电视剧 / 纪录片 / 综艺的
+                    // 分类（地区、风格、年份、付费）只能从索引页进，信息区轮播没加载出来时也该能进
+                    BvChip(
+                        text = stringResource(R.string.pgc_index),
+                        selected = false,
+                        onClick = { nav.navigate(PgcIndexRoute(state.type.ordinal)) },
+                        icon = painterResource(R.drawable.ic_tune_24),
+                    )
                 }
                 PgcTvClock()
             }
@@ -405,6 +413,8 @@ private fun TvPgcRows(nav: NavController, state: PgcUiState, tabName: String, li
                         posters = feed.hot,
                         onOpen = { nav.openSeason(it.seasonId) },
                         onLoadMore = feed::loadMore,
+                        action = stringResource(R.string.pgc_index_full),
+                        onAction = { nav.navigate(PgcIndexRoute(state.type.ordinal)) },
                     )
                 }
             }
@@ -429,12 +439,16 @@ private fun TvPosterRow(
     posters: List<PgcItem>,
     onOpen: (PgcItem) -> Unit,
     onLoadMore: (() -> Unit)? = null,
+    action: String? = null,
+    onAction: (() -> Unit)? = null,
 ) {
     val rowState = rememberLazyListState()
     if (onLoadMore != null) rowState.LoadMoreEffect { if (posters.isNotEmpty()) onLoadMore() }
     Column {
         SectionHeader(
             title = title,
+            action = action,
+            onAction = onAction,
             modifier = Modifier.padding(start = 96.dp, end = 48.dp),
         )
         TvRowPivot {

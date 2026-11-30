@@ -1370,7 +1370,7 @@ Box
 │   └─ FilledTonalButton「🎤 按住遥控器语音键说话」（左对齐，图标用 Mic），点击启动语音识别
 ├─ 中列 at (left 430, top 27) width 190：Eyebrow「联想」(padding 4×12 下 8) + BvListItem × N（13sp Medium，可聚焦）
 ├─ 右列 at (left 650, top 27) width 262 Column(spacedBy 12)：Eyebrow「热搜」+ 6 行(RankBadge + 词)
-└─ 结果行 at (left 430, top 330)：SectionHeader「“{关键词}”的结果」15sp + TvRowPivot { LazyRow(spacedBy 16, padding top 12 bottom 12, end 48) VideoCard(width 180, showMeta = false) }
+└─ 结果行 at (left 430, top 330)：SectionHeader「“{关键词}”的结果」15sp + Row(spacedBy 8)(FilledTonalButton「筛选」(ic_tune_24) + FilledTonalButton「全屏结果」) + TvRowPivot { LazyRow(spacedBy 16, padding top 12 bottom 12, end 48) VideoCard(width 180, showMeta = false) }
      输入变化 500ms 防抖后刷新结果；按 ↓ 进入结果行；在结果行按确认进入详情；按菜单键打开「完整结果」页（同平板布局的电视版：4 列网格 + 顶部分类标签）
 ```
 电视键盘输入的是拼音首字母，B 站接口支持拼音联想，直接把字母串作为关键词。
@@ -1382,7 +1382,8 @@ Box
 **手机：**
 ```
 Column
-├─ Row(padding(top = statusBar + 6, start 20, end 16, bottom 6), SpaceBetween)：「影视」BvType.PageTitle + 搜索 IconButton
+├─ Row(padding(top = statusBar + 6, start 20, end 16, bottom 6), SpaceBetween)：「影视」BvType.PageTitle + Row(spacedBy 4)(索引 IconButton(ic_tune_24) + 搜索 IconButton)
+│    索引 → PgcIndexRoute(type.ordinal)：电影 / 电视剧 / 纪录片 / 综艺没有时间表，分类（地区、风格、上映时间、付费）只能从索引页进
 ├─ LazyRow(padding 水平 16, spacedBy 8) BvChip：番剧(选中) 国创 电影 电视剧 纪录片 综艺
 └─ LazyColumn(bottom 留导航栏)
     ├─ 海报轮播 padding(top 14, 水平 16) 高 290：HorizontalMultiBrowseCarousel(preferredItemWidth = 220.dp, itemSpacing = 8.dp, minSmallItemWidth = 34.dp, maxSmallItemWidth = 90.dp)
@@ -1392,7 +1393,7 @@ Column
     │    今天 = 背景 primary、文字 onPrimary、圆角 16；其他 = 背景 surfaceContainerHigh、全圆角；点击切换下方列表（选中项变为圆角 16 的 primary，fastSpatialSpec）
     ├─ 当日更新列表 Column(padding 12×16, spacedBy 10)，每项 Row(spacedBy 12, CenterVertically)：
     │    时间「23:00」width 44 Bold primary 等宽 | 海报 44×58 圆角 10 | Column(weight 1)(标题 14sp Bold + Meta「第 N 话」) | FilledTonalButton「追番」高 32 内边距 12 12sp（已追显示「已追」）
-    └─ 各分区 feed 行（沿用 PgcScaffold 的 feed 数据）：SectionHeader + LazyRow PosterCard(width 112)
+    └─ 各分区 feed 行（沿用 PgcScaffold 的 feed 数据）：SectionHeader「热门{分类}」+「索引 ›」→ PgcIndexRoute(type.ordinal) + LazyRow PosterCard(width 112)
 ```
 切换顶部标签时，换成对应 ViewModel 的数据；电影/电视剧/纪录片/综艺没有时间表，隐藏时间表区块。
 
@@ -1405,7 +1406,7 @@ Row
     ├─ Row(spacedBy 20, 高 320)：
     │   ├─ 横幅 weight 1 圆角 28：横图 Crop + CinemaScrim + 左下(28,24) Column(spacedBy 8)：Eyebrow「本季热播 · {评分} 分」白 + 标题 BvType.HeroTablet 白 + Row(spacedBy 10)(Button「▶ 看第 N 话」+ FilledTonalButton「+ 追番」)
     │   └─ 侧卡 width 300 圆角 28 background surfaceContainer padding 18 Column(spacedBy 12)：SectionHeader「今天更新」+「周X」，3 行（海报 44×58 + 标题 13sp Bold + Meta「HH:mm 更新」）
-    ├─ SectionHeader「热门番剧」
+    ├─ SectionHeader「热门番剧」+「索引 ›」→ PgcIndexRoute(type.ordinal)
     └─ 6 列网格 PosterCard
 ```
 
@@ -1414,12 +1415,13 @@ Row
 Box
 ├─ TvBackdrop(精选横图)
 ├─ TvRail（选中「影视」）
-├─ 顶栏 (left 96, top 24, right 48)：BvChip × 6（聚焦即选中）+ 时钟
+├─ 顶栏 (left 96, top 24, right 48)：Row(SpaceBetween)(BvChip × 6（聚焦即选中）+ BvChip「索引」(ic_tune_24) → PgcIndexRoute(type.ordinal) + 时钟)
+│    索引同时放在信息区的「时间表 / 索引 / 我的追番」chip 行里；顶栏这个不依赖轮播是否加载出来，电影 / 电视剧 / 纪录片 / 综艺的分类只能从索引页进
 ├─ 信息区 at (left 96, top 78) width 420 Column(spacedBy 10)：
 │   Eyebrow「本季热播 · 评分 {x}」｜ 标题 BvType.Display 2 行 ｜ Meta 12sp「更新至第 N 话 · 每周五 23:00 · {风格标签}」
 │   Row(spacedBy 12, top 6)：Button「▶ 看第 N 话」高 52（初始焦点）+ FilledTonalButton「+ 追番」高 52
 │   Row(spacedBy 8, top 4)：BvChip「时间表」「索引」「我的追番」（可聚焦，确认进入对应页面）
-└─ 行 at (left 96, top 318) TvColumnPivot { LazyColumn }：SectionHeader「热门番剧」+ TvRowPivot { LazyRow(spacedBy 16, padding top 12, end 48) PosterCard(width 112) }，下面接各 feed 行
+└─ 行 at (left 96, top 318) TvColumnPivot { LazyColumn }：SectionHeader「热门番剧」+「索引 ›」→ PgcIndexRoute(type.ordinal) + TvRowPivot { LazyRow(spacedBy 16, padding top 12, end 48) PosterCard(width 112) }，下面接各 feed 行
 ```
 
 ### 9.7 动态（`dynPhone` / `dynTablet` / `dynTv`）

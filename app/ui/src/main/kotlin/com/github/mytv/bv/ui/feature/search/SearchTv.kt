@@ -142,6 +142,7 @@ internal fun SearchTv(nav: NavController, state: SearchUiState, follow: FollowSt
                 lastArea = lastArea,
                 onArea = { lastArea = it },
                 onEnterFull = { full = true },
+                onFilter = { showFilter = true },
             )
         }
     }
@@ -155,6 +156,7 @@ private fun SearchTvInput(
     lastArea: TvFocusArea,
     onArea: (TvFocusArea) -> Unit,
     onEnterFull: () -> Unit,
+    onFilter: () -> Unit,
 ) {
     val context = LocalContext.current
     val keyword = state.input.keyword
@@ -434,6 +436,14 @@ private fun SearchTvInput(
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                )
+                // 排序 / 时长 / 分区筛选：原来只有菜单键进的「完整结果」页里有，结果行旁边也放一个
+                BvButton(
+                    text = stringResource(R.string.search_filter_title),
+                    onClick = onFilter,
+                    style = BvButtonStyle.Tonal,
+                    icon = painterResource(R.drawable.ic_tune_24),
+                    height = 40.dp,
                 )
                 BvButton(
                     text = stringResource(R.string.search_tv_open_full),

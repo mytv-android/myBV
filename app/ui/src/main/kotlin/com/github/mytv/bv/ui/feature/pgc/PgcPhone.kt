@@ -70,6 +70,7 @@ import com.github.mytv.bv.ui.feature.home.LoadMoreEffect
 import com.github.mytv.bv.ui.feature.timeline.TimelineEpisodeRow
 import com.github.mytv.bv.ui.feature.timeline.todayDayOfWeek
 import com.github.mytv.bv.ui.navigation.LocalBottomBarPadding
+import com.github.mytv.bv.ui.navigation.PgcIndexRoute
 import com.github.mytv.bv.ui.navigation.PgcTimelineRoute
 import com.github.mytv.bv.ui.navigation.SearchRoute
 import kotlinx.coroutines.delay
@@ -121,11 +122,19 @@ internal fun PgcPhone(nav: NavController, state: PgcUiState) {
                 style = BvType.PageTitle,
                 color = MaterialTheme.colorScheme.onSurface,
             )
-            BvIconButton(
-                icon = painterResource(R.drawable.ic_search_24),
-                contentDescription = stringResource(R.string.ds_search),
-                onClick = { nav.navigate(SearchRoute()) },
-            )
+            // 索引（分类 / 地区 / 年份 / 风格 / 付费筛选）：电影等没有时间表的分类只能从这儿进
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                BvIconButton(
+                    icon = painterResource(R.drawable.ic_tune_24),
+                    contentDescription = stringResource(R.string.pgc_index),
+                    onClick = { nav.navigate(PgcIndexRoute(state.type.ordinal)) },
+                )
+                BvIconButton(
+                    icon = painterResource(R.drawable.ic_search_24),
+                    contentDescription = stringResource(R.string.ds_search),
+                    onClick = { nav.navigate(SearchRoute()) },
+                )
+            }
         }
         LazyRow(
             contentPadding = PaddingValues(horizontal = 16.dp),
@@ -237,6 +246,8 @@ internal fun PgcPhone(nav: NavController, state: PgcUiState) {
                                 posters = feed.hot,
                                 onOpen = { nav.openSeason(it.seasonId) },
                                 onLoadMore = feed::loadMore,
+                                action = stringResource(R.string.pgc_index_full),
+                                onAction = { nav.navigate(PgcIndexRoute(state.type.ordinal)) },
                             )
                         }
                     }
@@ -391,12 +402,16 @@ private fun PhoneFeedRow(
     posters: List<PgcItem>,
     onOpen: (PgcItem) -> Unit,
     onLoadMore: (() -> Unit)? = null,
+    action: String? = null,
+    onAction: (() -> Unit)? = null,
 ) {
     val rowState = rememberLazyListState()
     if (onLoadMore != null) rowState.LoadMoreEffect { if (posters.isNotEmpty()) onLoadMore() }
     Column {
         SectionHeader(
             title = title,
+            action = action,
+            onAction = onAction,
             modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp),
         )
         LazyRow(

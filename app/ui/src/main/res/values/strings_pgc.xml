@@ -12,6 +12,7 @@
     <string name="pgc_timeline_full">完整 ›</string>
     <string name="pgc_timeline_chip">时间表</string>
     <string name="pgc_index">索引</string>
+    <string name="pgc_index_full">索引 ›</string>
     <string name="pgc_my_following">我的追番</string>
     <string name="pgc_follow">追番</string>
     <string name="pgc_followed">已追番</string>

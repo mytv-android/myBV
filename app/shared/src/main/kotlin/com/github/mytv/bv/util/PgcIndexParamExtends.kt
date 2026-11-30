@@ -60,8 +60,13 @@ fun PgcIndexParam.getDisplayName(context: Context) = when (this) {
     else -> ""
 }
 
+/**
+ * 取枚举在 [arrays] 里对应的中文名。数组下标就是枚举 ordinal，所以数组必须和枚举等长：
+ * 少了会越界（打开筛选对话框直接崩），多了会让后面的项全部错位。
+ * 这里不抛异常，越界时显示空白 chip：至少筛选对话框还打得开、其他行还能用。
+ */
 private fun fromStringArray(
     context: Context,
     arrayId: Int,
     index: Int
-): String = context.resources.getStringArray(arrayId)[index]
+): String = context.resources.getStringArray(arrayId).getOrElse(index) { "" }

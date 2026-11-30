@@ -199,6 +199,8 @@ private fun PgcFlat(nav: NavController, state: PgcUiState) {
                     SectionHeader(
                         title = stringResource(R.string.pgc_hot, names[state.tab]),
                         modifier = Modifier.padding(top = 2.dp),
+                        action = stringResource(R.string.pgc_index_full),
+                        onAction = { nav.navigate(PgcIndexRoute(state.type.ordinal)) },
                     )
                 }
                 // 带上 index：同一剧目可能重复出现，只用 seasonId 会撞 key
@@ -321,7 +323,11 @@ private fun PgcFold(nav: NavController, state: PgcUiState, panes: FoldPanes) {
                         .fillMaxWidth()
                         .height(220.dp),
                 )
-                SectionHeader(title = stringResource(R.string.pgc_hot, names[state.tab]))
+                SectionHeader(
+                    title = stringResource(R.string.pgc_hot, names[state.tab]),
+                    action = stringResource(R.string.pgc_index_full),
+                    onAction = { nav.navigate(PgcIndexRoute(state.type.ordinal)) },
+                )
                 LazyVerticalGrid(
                     columns = GridCells.Adaptive(120.dp),
                     state = gridState,
