@@ -96,11 +96,17 @@ internal fun PgcPhone(nav: NavController, state: PgcUiState) {
 
     // 切换分类时回到顶部（从详情返回时不动）
     var shownTab by rememberSaveable { mutableIntStateOf(state.tab) }
+    var lastModuleCount by rememberSaveable { mutableIntStateOf(-1) }
     LaunchedEffect(state.tab) {
         if (shownTab != state.tab) {
             shownTab = state.tab
             listState.scrollToItem(0)
         }
+    }
+    // 推荐流可能比 ssr 板块先到，热门先成为首项；板块插入后把列表带回顶部。
+    LaunchedEffect(state.tab, feed.modules.size) {
+        if (lastModuleCount == 0 && feed.modules.isNotEmpty()) listState.scrollToItem(0)
+        lastModuleCount = feed.modules.size
     }
     listState.LoadMoreEffect { if (feed.hot.isNotEmpty()) feed.loadMore() }
 

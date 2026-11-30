@@ -24,8 +24,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -114,6 +116,23 @@ internal fun PgcTv(nav: NavController, state: PgcUiState) {
     var focusInInfo by remember { mutableStateOf(false) }
     var focusInCarousel by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
+    var shownType by rememberSaveable { mutableIntStateOf(type.ordinal) }
+    var lastModuleCount by rememberSaveable { mutableIntStateOf(-1) }
+
+    // 切分类时丢掉上一个分类的滚动锚点；否则新板块插在「热门」前面时，
+    // LazyColumn 会按 key 保住「热门」，用户仍先看到热门行而不是板块。
+    LaunchedEffect(type) {
+        if (shownType != type.ordinal) {
+            shownType = type.ordinal
+            listState.scrollToItem(0)
+        }
+    }
+    // 首屏推荐流常比 ssr 板块先到：热门先成为首项，板块随后插到它上面。
+    // 只在板块从无到有时回顶部，不干扰用户已经在列表里滚动。
+    LaunchedEffect(type, feed.modules.size) {
+        if (lastModuleCount == 0 && feed.modules.isNotEmpty()) listState.scrollToItem(0)
+        lastModuleCount = feed.modules.size
+    }
 
     // 精选每 8 秒切换到下一条；焦点在信息区 / 海报轮播上时不切换
     LaunchedEffect(type, focusInInfo, focusInCarousel, heroItems.size) {

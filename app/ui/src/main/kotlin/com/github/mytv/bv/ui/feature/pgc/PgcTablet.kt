@@ -99,11 +99,16 @@ private fun PgcFlat(nav: NavController, state: PgcUiState) {
     val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 24.dp
 
     var shownTab by rememberSaveable { mutableIntStateOf(state.tab) }
+    var lastModuleCount by rememberSaveable { mutableIntStateOf(-1) }
     LaunchedEffect(state.tab) {
         if (shownTab != state.tab) {
             shownTab = state.tab
             gridState.scrollToItem(0)
         }
+    }
+    LaunchedEffect(state.tab, feed.modules.size) {
+        if (lastModuleCount == 0 && feed.modules.isNotEmpty()) gridState.scrollToItem(0)
+        lastModuleCount = feed.modules.size
     }
     gridState.LoadMoreEffect { if (feed.hot.isNotEmpty()) feed.loadMore() }
 
@@ -258,11 +263,16 @@ private fun PgcFold(nav: NavController, state: PgcUiState, panes: FoldPanes) {
         LocalBottomBarPadding.current + 16.dp
 
     var shownTab by rememberSaveable { mutableIntStateOf(state.tab) }
+    var lastModuleCount by rememberSaveable { mutableIntStateOf(-1) }
     LaunchedEffect(state.tab) {
         if (shownTab != state.tab) {
             shownTab = state.tab
             gridState.scrollToItem(0)
         }
+    }
+    LaunchedEffect(state.tab, feed.modules.size) {
+        if (lastModuleCount == 0 && feed.modules.isNotEmpty()) gridState.scrollToItem(0)
+        lastModuleCount = feed.modules.size
     }
     gridState.LoadMoreEffect { if (feed.hot.isNotEmpty()) feed.loadMore() }
 
