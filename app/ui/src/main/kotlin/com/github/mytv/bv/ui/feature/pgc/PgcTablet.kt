@@ -25,6 +25,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
@@ -57,6 +58,7 @@ import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
 import coil.compose.AsyncImage
 import dev.aaa1115910.biliapi.entity.CarouselData
+import dev.aaa1115910.biliapi.entity.pgc.PgcItem
 import dev.aaa1115910.biliapi.entity.season.TimelineFilter
 import com.github.mytv.bv.appui.R
 import com.github.mytv.bv.ui.designsystem.adaptive.FoldPanes
@@ -148,7 +150,8 @@ private fun PgcFlat(nav: NavController, state: PgcUiState) {
             )
         }
 
-        if (feed.featured.isEmpty() && feed.hot.isEmpty()) {
+        // 板块也要算进去：ssr 成功但推荐流失败时，新板块是页面上唯一的内容
+        if (feed.featured.isEmpty() && feed.modules.isEmpty() && feed.hot.isEmpty()) {
             EmptyOrLoading(
                 loading = vm.updating,
                 modifier = Modifier
@@ -193,6 +196,28 @@ private fun PgcFlat(nav: NavController, state: PgcUiState) {
                                     .fillMaxHeight(),
                             )
                         }
+                    }
+                }
+                // 网页版的板块（热播榜 / 运营位）做成横滚行，而不是塞进 6 列网格：
+                // 一个板块 7 项，网格里会是 6 + 孤零零一张 + 5 个空位
+                feed.modules.forEachIndexed { index, module ->
+                    item(key = "module-$index-${module.style}", span = { GridItemSpan(maxLineSpan) }, contentType = "row") {
+                        TabletPosterRow(
+                            title = module.title,
+                            posters = module.items,
+                            onOpen = { nav.openSeason(it.seasonId) },
+                        )
+                    }
+                }
+                // 推荐流的排行榜行（只有番剧 / 国创的 v3 feed 会下发）；
+                // 手机和电视一直都渲染，平板之前漏了
+                feed.ranks.forEachIndexed { index, rank ->
+                    item(key = "rank-$index-${rank.title}", span = { GridItemSpan(maxLineSpan) }, contentType = "row") {
+                        TabletPosterRow(
+                            title = rank.title,
+                            posters = rank.items,
+                            onOpen = { nav.openSeason(it.seasonId) },
+                        )
                     }
                 }
                 item(key = "hotHeader", span = { GridItemSpan(maxLineSpan) }, contentType = "header") {
@@ -305,7 +330,8 @@ private fun PgcFold(nav: NavController, state: PgcUiState, panes: FoldPanes) {
                 .padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = bottom),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            if (feed.featured.isEmpty() && feed.hot.isEmpty()) {
+            // 板块也要算进去：ssr 成功但推荐流失败时，新板块是页面上唯一的内容
+            if (feed.featured.isEmpty() && feed.modules.isEmpty() && feed.hot.isEmpty()) {
                 EmptyOrLoading(
                     loading = vm.updating,
                     modifier = Modifier
@@ -323,11 +349,6 @@ private fun PgcFold(nav: NavController, state: PgcUiState, panes: FoldPanes) {
                         .fillMaxWidth()
                         .height(220.dp),
                 )
-                SectionHeader(
-                    title = stringResource(R.string.pgc_hot, names[state.tab]),
-                    action = stringResource(R.string.pgc_index_full),
-                    onAction = { nav.navigate(PgcIndexRoute(state.type.ordinal)) },
-                )
                 LazyVerticalGrid(
                     columns = GridCells.Adaptive(120.dp),
                     state = gridState,
@@ -338,6 +359,34 @@ private fun PgcFold(nav: NavController, state: PgcUiState, panes: FoldPanes) {
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
+                    // 板块放在横幅下面、网格最前面：标题必须在自己的行上面，
+                    // 放在网格外面会变成「热门」标题顶着上面的板块标题
+                    feed.modules.forEachIndexed { index, module ->
+                        item(key = "module-$index-${module.style}", span = { GridItemSpan(maxLineSpan) }, contentType = "row") {
+                            TabletPosterRow(
+                                title = module.title,
+                                posters = module.items,
+                                onOpen = { nav.openSeason(it.seasonId) },
+                            )
+                        }
+                    }
+                    // 推荐流的排行榜行（只有番剧 / 国创的 v3 feed 会下发）；平板之前漏了
+                    feed.ranks.forEachIndexed { index, rank ->
+                        item(key = "rank-$index-${rank.title}", span = { GridItemSpan(maxLineSpan) }, contentType = "row") {
+                            TabletPosterRow(
+                                title = rank.title,
+                                posters = rank.items,
+                                onOpen = { nav.openSeason(it.seasonId) },
+                            )
+                        }
+                    }
+                    item(key = "hotHeader", span = { GridItemSpan(maxLineSpan) }, contentType = "header") {
+                        SectionHeader(
+                            title = stringResource(R.string.pgc_hot, names[state.tab]),
+                            action = stringResource(R.string.pgc_index_full),
+                            onAction = { nav.navigate(PgcIndexRoute(state.type.ordinal)) },
+                        )
+                    }
                     items(feed.hot.size, key = { "${feed.hot[it].seasonId}-$it" }, contentType = { "poster" }) { index ->
                         val item = feed.hot[index]
                         PosterCard(data = item.toCard(), onClick = { nav.openSeason(item.seasonId) })
@@ -348,6 +397,36 @@ private fun PgcFold(nav: NavController, state: PgcUiState, panes: FoldPanes) {
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+/**
+ * 平板上的一个横滚海报行：网页版板块（热播榜 / 运营位）和推荐流的排行榜行都用它。
+ *
+ * 做成横滚行而不是塞进下面的 6 列网格：一个板块 7 项，网格里会是 6 张 + 孤零零一张 + 5 个空位。
+ */
+@Composable
+private fun TabletPosterRow(
+    title: String,
+    posters: List<PgcItem>,
+    onOpen: (PgcItem) -> Unit,
+) {
+    Column {
+        SectionHeader(
+            title = title,
+            modifier = Modifier.padding(top = 2.dp),
+        )
+        LazyRow(
+            modifier = Modifier.fillMaxWidth(),
+            contentPadding = PaddingValues(vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            // 带上 index：同一剧目可能重复出现，只用 seasonId 会撞 key
+            items(posters.size, key = { "${posters[it].seasonId}-$it" }, contentType = { "poster" }) { index ->
+                val item = posters[index]
+                PosterCard(data = item.toCard(), onClick = { onOpen(item) }, width = 120.dp)
             }
         }
     }

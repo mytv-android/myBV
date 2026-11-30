@@ -2,6 +2,8 @@ package dev.aaa1115910.biliapi.repositories
 
 import dev.aaa1115910.biliapi.entity.CarouselData
 import dev.aaa1115910.biliapi.entity.pgc.PgcFeedData
+import dev.aaa1115910.biliapi.entity.pgc.PgcPage
+import dev.aaa1115910.biliapi.entity.pgc.PgcPageModule
 import dev.aaa1115910.biliapi.entity.pgc.PgcType
 import dev.aaa1115910.biliapi.entity.pgc.index.Area
 import dev.aaa1115910.biliapi.entity.pgc.index.Copyright
@@ -26,6 +28,20 @@ class PgcRepository {
         val initialStateData = BiliHttpApi.getPgcWebInitialStateData(pgcType)
         val carouselData = CarouselData.fromPgcWebInitialStateData(initialStateData)
         return carouselData
+    }
+
+    /**
+     * 一次拉掉分类页的轮播图和全部板块。
+     *
+     * 轮播图和板块都在同一份 ssr html 里，[getCarousel] 和 [getFeed] 各拉一次太浪费，
+     * 所以这里合成一个入口；[getCarousel] 留着给单测和只用轮播的调用方。
+     */
+    suspend fun getPgcPage(pgcType: PgcType): PgcPage {
+        val initialStateData = BiliHttpApi.getPgcWebInitialStateData(pgcType)
+        return PgcPage(
+            carousel = CarouselData.fromPgcWebInitialStateData(initialStateData),
+            modules = PgcPageModule.fromExtModules(initialStateData.modules.ext, pgcType),
+        )
     }
 
     suspend fun getFeed(pgcType: PgcType, cursor: Int): PgcFeedData {

@@ -206,7 +206,8 @@ internal fun PgcTv(nav: NavController, state: PgcUiState) {
                 )
             }
 
-            if (featured.isEmpty() && feed.hot.isEmpty() && feed.ranks.isEmpty()) {
+            // 板块也要算进去：ssr 成功但推荐流失败时，新板块是页面上唯一的内容
+            if (featured.isEmpty() && feed.modules.isEmpty() && feed.hot.isEmpty() && feed.ranks.isEmpty()) {
                 EmptyOrLoading(
                     loading = feed.vm.updating,
                     modifier = Modifier
@@ -406,6 +407,17 @@ private fun TvPgcRows(nav: NavController, state: PgcUiState, tabName: String, li
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(bottom = 27.dp),
         ) {
+            // 网页版的板块（热播榜 / 推荐 / 运营位），按页面顺序渲染在「热门」上面：
+            // 电影 / 电视剧 / 纪录片 / 综艺的推荐流没有排行榜模块，这些板块是那部分内容唯一的来源
+            feed.modules.forEachIndexed { index, module ->
+                item(key = "module-$index-${module.style}", contentType = "row") {
+                    TvPosterRow(
+                        title = module.title,
+                        posters = module.items,
+                        onOpen = { nav.openSeason(it.seasonId) },
+                    )
+                }
+            }
             if (feed.hot.isNotEmpty()) {
                 item(key = "hot", contentType = "row") {
                     TvPosterRow(

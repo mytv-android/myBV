@@ -15,7 +15,7 @@ import androidx.compose.ui.unit.dp
 import com.github.mytv.bv.entity.carddata.SeasonCardData
 import com.github.mytv.bv.ui.designsystem.theme.BvType
 
-/** 原型 `poster()`：3:4 海报卡，左上角评分角标。 */
+/** 原型 `poster()`：3:4 海报卡，左上角评分角标，右上角排名角标（榜单板块用）。 */
 @Composable
 fun PosterCard(
     data: SeasonCardData,
@@ -32,6 +32,7 @@ fun PosterCard(
         modifier = modifier,
         width = width,
         rating = data.rating,
+        rank = data.rank,
         subtitle = subtitle,
         onLongClick = onLongClick,
     )
@@ -45,6 +46,7 @@ fun PosterCard(
     modifier: Modifier = Modifier,
     width: Dp? = null,
     rating: String? = null,
+    rank: Int? = null,
     subtitle: String? = null,
     onLongClick: (() -> Unit)? = null,
 ) {
@@ -67,6 +69,15 @@ fun PosterCard(
                         .padding(horizontal = 6.dp, vertical = 2.dp),
                     style = BvType.Badge,
                     color = MaterialTheme.colorScheme.onPrimary,
+                )
+            }
+            // 排名和评分各占一个角，都放左上会叠在一起
+            if (rank != null && rank > 0) {
+                RankBadge(
+                    rank = rank,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(6.dp),
                 )
             }
         },

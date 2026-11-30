@@ -9,6 +9,7 @@ import androidx.lifecycle.viewModelScope
 import dev.aaa1115910.biliapi.entity.CarouselData
 import dev.aaa1115910.biliapi.entity.pgc.PgcFeedData
 import dev.aaa1115910.biliapi.entity.pgc.PgcItem
+import dev.aaa1115910.biliapi.entity.pgc.PgcPageModule
 import dev.aaa1115910.biliapi.entity.pgc.PgcType
 import dev.aaa1115910.biliapi.repositories.PgcRepository
 import com.github.mytv.bv.BVApp
@@ -34,6 +35,11 @@ abstract class PgcViewModel(
      * 轮播图
      */
     val carouselItems = mutableStateListOf<CarouselData.CarouselItem>()
+
+    /**
+     * 页面板块（热播榜 / 推荐 / 运营位等），来自分类页的 ssr 数据，不随分页变化
+     */
+    val pageModules = mutableStateListOf<PgcPageModule>()
 
     /**
      * 猜你喜欢
@@ -92,6 +98,7 @@ abstract class PgcViewModel(
     fun clearAll() {
         logger.fInfo { "Clear all data" }
         carouselItems.clear()
+        pageModules.clear()
         feedItems.clear()
         restSubItems.clear()
         cursor = 0
@@ -99,7 +106,7 @@ abstract class PgcViewModel(
     }
 
     /**
-     * 更新轮播图
+     * 更新轮播图与页面板块
      */
     private suspend fun updateCarousel() {
         if (updatingCarousel) return
@@ -120,12 +127,18 @@ abstract class PgcViewModel(
                     }
                 }
 
-                val items = pgcRepository.getCarousel(pgcType).items
-                logger.fInfo { "Find $pgcType carousels, size: ${items.size}" }
+                // 轮播图和板块在同一份 ssr html 里，一次拉掉
+                val page = pgcRepository.getPgcPage(pgcType)
+                logger.fInfo {
+                    "Find $pgcType carousels, size: ${page.carousel.items.size}, " +
+                        "page modules: ${page.modules.map { module -> "${module.title}(${module.items.size})" }}"
+                }
                 // 重试时替换而不是追加，避免重复项
                 withContext(Dispatchers.Main) {
                     carouselItems.clear()
-                    carouselItems.addAll(items)
+                    carouselItems.addAll(page.carousel.items)
+                    pageModules.clear()
+                    pageModules.addAll(page.modules)
                 }
                 logger.debug { "carouselItems: $carouselItems" }
             }.onFailure {

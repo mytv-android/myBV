@@ -28,6 +28,7 @@ import androidx.navigation.NavController
 import dev.aaa1115910.biliapi.entity.CarouselData
 import dev.aaa1115910.biliapi.entity.pgc.PgcFeedData
 import dev.aaa1115910.biliapi.entity.pgc.PgcItem
+import dev.aaa1115910.biliapi.entity.pgc.PgcPageModule
 import dev.aaa1115910.biliapi.entity.pgc.PgcType
 import dev.aaa1115910.biliapi.entity.season.Timeline
 import dev.aaa1115910.biliapi.entity.season.TimelineFilter
@@ -195,10 +196,13 @@ internal class PgcPageModel(
     }
 }
 
-/** 一个分类的界面数据：精选（轮播）、「热门」（推荐里的剧集合并为一行）、排行榜行。 */
+/** 一个分类的界面数据：精选（轮播）、页面板块（热播榜 / 推荐 / 运营位）、「热门」（推荐里的剧集合并为一行）、排行榜行。 */
 @Stable
 internal class PgcFeed(val vm: PgcViewModel) {
     val featured: List<CarouselData.CarouselItem> get() = vm.carouselItems
+
+    /** 页面板块，按网页版的顺序；不随分页变化 */
+    val modules: List<PgcPageModule> get() = vm.pageModules
 
     val hot: List<PgcItem> by derivedStateOf {
         vm.feedItems.filter { it.type == FeedListType.Ep }.flatMap { it.items.orEmpty() }

@@ -1424,6 +1424,35 @@ Box
 └─ 行 at (left 96, top 318) TvColumnPivot { LazyColumn }：SectionHeader「热门番剧」+「索引 ›」→ PgcIndexRoute(type.ordinal) + TvRowPivot { LazyRow(spacedBy 16, padding top 12, end 48) PosterCard(width 112) }，下面接各 feed 行
 ```
 
+**网页版的页面板块（`modules.ext`）：** 原型只画了「轮播 + 时间表 + 热门行」，但网页版每个分类页在
+`window.__INITIAL_STATE__.modules.ext` 里还下发了四五个板块，app 现在把它们一并渲染成海报行
+（`PgcRepository.getPgcPage` → `PgcPageModule`，`PgcFeed.modules`）。数据只在这份 ssr html 里——
+`/pgc/page/web/pop` 实测返回 `{"code":0,"message":"success"}`，是空的。
+
+按 `style` 决定留不留（实测 2026-11-30）：
+
+| style | 板块 | 处理 |
+|---|---|---|
+| `web_rank_v2` | 电影/电视剧/纪录片/综艺热播榜 | 渲染，item 的 `rank` 画成右上角排名角标 |
+| `web_operation_v` | 独家热播 / 高分推荐 / 本周精选 / 综艺挖宝快乐屋 | 渲染 |
+| `web_column` | 专题模块 | 只留能打开的部分（多数指向 blackboard 活动页或 `/bangumi/list/slXXXX`） |
+| `web_hot_v2` / `web_hot_v3` | 推荐模块 / 新热推荐 | **丢**：推荐流的预告块，和 feed 第一页重叠（纪录片 8/8、综艺 8/8 完全重复） |
+| `web_feed_v2` / `web_feed_v3` | 更多推荐 / 猜你喜欢 | **丢**：就是走 `getFeed` 分页的那一长流 |
+| `web_rank_v3` | 番剧 / 国创热播榜 | **丢**：v3 推荐流另外下发一个榜单（手机 / 电视渲染那一行），再渲染会上下两个榜 |
+| `web_timeline_v3` | 新番时间表 | **丢**：有独立接口 |
+| `web_archive` / `web_operation_h_b_v3` | 编辑精选 / 运营横版大卡 | **丢**：UGC 视频和活动页，不是 PGC 剧集 |
+| `web_producer` | 厂牌推荐（纪录片） | **丢**：42 项是 6 个厂牌各 7 项拍平来的，丢了分组语义还自带重复；同样内容在纪录片索引页的「出品」筛选里按厂牌列着 |
+
+实测最终每个分类多出来的板块（2026-11-30）：电影 3（热播榜 / 独家热播 / 即将上线）、
+电视剧 2（热播榜 / 高分推荐）、纪录片 2（热播榜 / 本周精选）、综艺 3（热播榜 / 专题 / 挖宝快乐屋）、
+番剧与国创 0（它们的 v3 推荐流本身带排行榜）。
+
+取剧集 id：先用 `season_id`，没有就从 link 的 `/bangumi/play/ss123` 里抠（只认 ss，ep 是单集 id），
+再没有就整条丢。没有 `season_id` 也抠不出 ss 的确实打不开——专题模块里指向 blackboard 活动页的
+就是这类。行内按 seasonId 去重；一个板块剩下不到 2 项也整块丢（撑不起一行海报）。
+平板端的板块行和推荐流的排行榜行都做成横滚行（`TabletPosterRow`），不塞进 6 列网格——7 项在网格里
+会是 6 张 + 孤零零一张 + 5 个空位。排行榜行手机 / 电视一直有，平板之前漏渲染了。
+
 ### 9.7 动态（`dynPhone` / `dynTablet` / `dynTv`）
 
 **数据：** `DynamicViewModel`、`DynamicDetailViewModel`、`CommentViewModel`（旧：`app/mobile/.../screen/home/DynamicScreen.kt`、`DynamicDetailScreen.kt`、`component/home/dynamic/DynamicItem.kt` 支持的所有类型：视频、图文、文字、转发、直播、PGC）。顶部 UP 主头像行用关注列表（`FollowViewModel` 前 20 个，按最近更新排序；接口不支持排序就按原顺序）。

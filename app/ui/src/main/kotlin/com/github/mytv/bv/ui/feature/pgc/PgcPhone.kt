@@ -160,7 +160,9 @@ internal fun PgcPhone(nav: NavController, state: PgcUiState) {
                 .fillMaxWidth()
                 .weight(1f),
         ) {
-            if (feed.featured.isEmpty() && feed.hot.isEmpty() && feed.ranks.isEmpty()) {
+            // 板块也要算进去：ssr 成功但推荐流失败时，新板块是页面上唯一的内容，
+            // 走空态会把它们连「重试」一起藏掉
+            if (feed.featured.isEmpty() && feed.modules.isEmpty() && feed.hot.isEmpty() && feed.ranks.isEmpty()) {
                 EmptyOrLoading(
                     loading = vm.updating || pulling,
                     modifier = Modifier.fillMaxSize(),
@@ -237,6 +239,16 @@ internal fun PgcPhone(nav: NavController, state: PgcUiState) {
                                     ),
                                 )
                             }
+                        }
+                    }
+                    // 网页版的板块（热播榜 / 推荐 / 运营位），按页面顺序渲染在「热门」上面
+                    feed.modules.forEachIndexed { index, module ->
+                        item(key = "module-$index-${module.style}", contentType = "row") {
+                            PhoneFeedRow(
+                                title = module.title,
+                                posters = module.items,
+                                onOpen = { nav.openSeason(it.seasonId) },
+                            )
                         }
                     }
                     if (feed.hot.isNotEmpty()) {

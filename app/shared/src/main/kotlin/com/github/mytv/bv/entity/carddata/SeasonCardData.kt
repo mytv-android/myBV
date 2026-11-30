@@ -11,6 +11,8 @@ data class SeasonCardData(
     val cover: String,
     val rating: String? = null,
     val badge: SearchMediaResult.Badge? = null,
+    /** 榜单排名（从 1 开始），只有热播榜类的卡片有 */
+    val rank: Int? = null,
 ) {
     companion object {
         fun fromPgcItem(pgcItem: dev.aaa1115910.biliapi.entity.pgc.PgcItem): SeasonCardData {
@@ -20,7 +22,8 @@ data class SeasonCardData(
                 subTitle = pgcItem.subTitle,
                 cover = pgcItem.cover.resizedImageUrl(ImageSize.SeasonCoverThumbnail),
                 rating = pgcItem.rating,
-                badge = null
+                badge = null,
+                rank = pgcItem.rank,
             )
         }
 
