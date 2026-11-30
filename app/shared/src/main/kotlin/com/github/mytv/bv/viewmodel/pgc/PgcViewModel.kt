@@ -53,6 +53,7 @@ abstract class PgcViewModel(
 
     var updating by mutableStateOf(false)
     var hasNext by mutableStateOf(true)
+    private var cursor = 0
 
     /**
      * 首页 SSR（轮播 + 板块）请求是否已结束，成功或失败都算。
