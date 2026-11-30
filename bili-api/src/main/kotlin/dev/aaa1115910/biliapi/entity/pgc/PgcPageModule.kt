@@ -2,6 +2,7 @@ package dev.aaa1115910.biliapi.entity.pgc
 
 import dev.aaa1115910.biliapi.http.SeasonIndexType
 import dev.aaa1115910.biliapi.http.entity.pgc.PgcWebInitialStateData
+import dev.aaa1115910.biliapi.http.entity.pgc.PgcWebInitialStateData.Modules.ExtModule
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.decodeFromJsonElement
