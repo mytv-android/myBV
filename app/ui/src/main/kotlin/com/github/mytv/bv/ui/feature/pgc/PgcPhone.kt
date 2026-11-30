@@ -39,6 +39,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -94,29 +95,33 @@ internal fun PgcPhone(nav: NavController, state: PgcUiState) {
     var pulling by remember { mutableStateOf(false) }
     val bottom = LocalBottomBarPadding.current + 16.dp
 
-    // 切换分类时回到顶部（从详情返回时不动）
-    var shownTab by rememberSaveable { mutableIntStateOf(state.tab) }
-    var lastModuleCount by remember { mutableIntStateOf(-1) }
+    // 首次进入和切分类都等首页 SSR 结束、首屏内容进入列表后回顶一次；
+    // 从详情返回时 shownTab 已恢复，pending 为 false，保留原来的浏览位置。
+    var shownTab by rememberSaveable { mutableIntStateOf(-1) }
+    var pendingScrollToTop by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(state.tab) {
         if (shownTab != state.tab) {
             shownTab = state.tab
-            listState.scrollToItem(0)
+            pendingScrollToTop = true
         }
     }
-    // 推荐流可能比 ssr 板块先到，热门先成为首项；板块插入后把列表带回顶部。
-    // 用户已经在滚动或离开过顶部时保留位置，避免晚到数据抢走当前浏览上下文。
-    LaunchedEffect(state.tab, feed.modules.size) {
-        val firstVisibleKey = listState.layoutInfo.visibleItemsInfo.firstOrNull()?.key
-        if (lastModuleCount == 0 && feed.modules.isNotEmpty() &&
-            !listState.isScrollInProgress &&
-            listState.firstVisibleItemScrollOffset == 0 &&
-            (listState.firstVisibleItemIndex <= feed.modules.size || firstVisibleKey == "hot")
-        ) {
-            listState.scrollToItem(0)
-        }
-        lastModuleCount = feed.modules.size
+    LaunchedEffect(
+        state.tab,
+        feed.pageLoadFinished,
+        feed.featured.isNotEmpty(),
+        feed.modules.size,
+        feed.hot.isNotEmpty(),
+        feed.ranks.isNotEmpty(),
+        listState.isScrollInProgress,
+    ) {
+        if (!pendingScrollToTop || !feed.pageLoadFinished) return@LaunchedEffect
+        if (feed.featured.isEmpty() && feed.modules.isEmpty() && feed.hot.isEmpty() && feed.ranks.isEmpty()) return@LaunchedEffect
+        withFrameNanos { }
+        if (listState.isScrollInProgress) return@LaunchedEffect
+        listState.scrollToItem(0)
+        pendingScrollToTop = false
     }
-    listState.LoadMoreEffect { if (feed.hot.isNotEmpty()) feed.loadMore() }
+    listState.LoadMoreEffect { if (feed.hot.isNotEmpty() && !pendingScrollToTop) feed.loadMore() }
 
     Column(
         Modifier
@@ -184,14 +189,6 @@ internal fun PgcPhone(nav: NavController, state: PgcUiState) {
                     onRetry = { vm.reloadAll() },
                 )
             } else {
-                // 轮播数据晚于时间表到达时会插在可见项上方，LazyColumn 会保持锚点导致轮播被滚出屏幕：
-                // 用户还没滚动时回到顶部
-                val hasFeatured = feed.featured.isNotEmpty()
-                LaunchedEffect(hasFeatured) {
-                    if (hasFeatured && listState.firstVisibleItemIndex <= 1 && !listState.isScrollInProgress) {
-                        listState.scrollToItem(0)
-                    }
-                }
                 LazyColumn(
                     state = listState,
                     modifier = Modifier.fillMaxSize(),

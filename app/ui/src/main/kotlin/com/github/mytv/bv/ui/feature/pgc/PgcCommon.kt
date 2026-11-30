@@ -204,6 +204,9 @@ internal class PgcFeed(val vm: PgcViewModel) {
     /** 页面板块，按网页版的顺序；不随分页变化 */
     val modules: List<PgcPageModule> get() = vm.pageModules
 
+    /** 首页 SSR 请求是否已结束；切分类回顶要等轮播和板块都插入后再执行 */
+    val pageLoadFinished: Boolean get() = vm.pageLoadFinished
+
     val hot: List<PgcItem> by derivedStateOf {
         vm.feedItems.filter { it.type == FeedListType.Ep }.flatMap { it.items.orEmpty() }
     }

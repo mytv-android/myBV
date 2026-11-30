@@ -53,7 +53,15 @@ abstract class PgcViewModel(
 
     var updating by mutableStateOf(false)
     var hasNext by mutableStateOf(true)
-    private var cursor = 0
+
+    /**
+     * 首页 SSR（轮播 + 板块）请求是否已结束，成功或失败都算。
+     * 推荐流可能先到，界面要等这个状态变为 true 后才做切分类回顶，
+     * 否则先按「热门」回顶，随后插入的轮播 / 板块又会把顶部顶出屏幕。
+     */
+    var pageLoadFinished by mutableStateOf(false)
+        private set
+
     @Volatile private var updatingCarousel = false
 
     init {
@@ -79,6 +87,7 @@ abstract class PgcViewModel(
      */
     fun reloadAll() {
         logger.fInfo { "Reload all $pgcType data" }
+        pageLoadFinished = false
         clearAll()
         viewModelScope.launch(Dispatchers.IO) {
             updateCarousel()
@@ -89,6 +98,7 @@ abstract class PgcViewModel(
     /** 只重试轮播（TV 精选区无数据时用），不影响已加载的推荐流。 */
     fun retryCarousel() {
         if (updatingCarousel) return
+        pageLoadFinished = false
         viewModelScope.launch(Dispatchers.IO) { updateCarousel() }
     }
 
@@ -148,6 +158,7 @@ abstract class PgcViewModel(
                 }
             }
         } finally {
+            pageLoadFinished = true
             updatingCarousel = false
         }
     }

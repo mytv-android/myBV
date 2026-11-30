@@ -98,26 +98,33 @@ private fun PgcFlat(nav: NavController, state: PgcUiState) {
     val gridState = rememberLazyGridState()
     val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 24.dp
 
-    var shownTab by rememberSaveable { mutableIntStateOf(state.tab) }
-    var lastModuleCount by remember { mutableIntStateOf(-1) }
+    // 首次进入和切分类都等首页 SSR 结束、首屏内容进入网格后回顶一次；
+    // 从详情返回时 shownTab 已恢复，pending 为 false，保留原来的浏览位置。
+    var shownTab by rememberSaveable { mutableIntStateOf(-1) }
+    var pendingScrollToTop by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(state.tab) {
         if (shownTab != state.tab) {
             shownTab = state.tab
-            gridState.scrollToItem(0)
+            pendingScrollToTop = true
         }
     }
-    LaunchedEffect(state.tab, feed.modules.size) {
-        val firstVisibleKey = gridState.layoutInfo.visibleItemsInfo.firstOrNull()?.key
-        if (lastModuleCount == 0 && feed.modules.isNotEmpty() &&
-            !gridState.isScrollInProgress &&
-            gridState.firstVisibleItemScrollOffset == 0 &&
-            (gridState.firstVisibleItemIndex <= feed.modules.size || firstVisibleKey == "hotHeader")
-        ) {
-            gridState.scrollToItem(0)
-        }
-        lastModuleCount = feed.modules.size
+    LaunchedEffect(
+        state.tab,
+        feed.pageLoadFinished,
+        feed.featured.isNotEmpty(),
+        feed.modules.size,
+        feed.hot.isNotEmpty(),
+        feed.ranks.isNotEmpty(),
+        gridState.isScrollInProgress,
+    ) {
+        if (!pendingScrollToTop || !feed.pageLoadFinished) return@LaunchedEffect
+        if (feed.featured.isEmpty() && feed.modules.isEmpty() && feed.hot.isEmpty() && feed.ranks.isEmpty()) return@LaunchedEffect
+        withFrameNanos { }
+        if (gridState.isScrollInProgress) return@LaunchedEffect
+        gridState.scrollToItem(0)
+        pendingScrollToTop = false
     }
-    gridState.LoadMoreEffect { if (feed.hot.isNotEmpty()) feed.loadMore() }
+    gridState.LoadMoreEffect { if (feed.hot.isNotEmpty() && !pendingScrollToTop) feed.loadMore() }
 
     Column(
         Modifier
@@ -163,7 +170,7 @@ private fun PgcFlat(nav: NavController, state: PgcUiState) {
         }
 
         // 板块也要算进去：ssr 成功但推荐流失败时，新板块是页面上唯一的内容
-        if (feed.featured.isEmpty() && feed.modules.isEmpty() && feed.hot.isEmpty()) {
+        if (feed.featured.isEmpty() && feed.modules.isEmpty() && feed.hot.isEmpty() && feed.ranks.isEmpty()) {
             EmptyOrLoading(
                 loading = vm.updating,
                 modifier = Modifier
@@ -269,26 +276,33 @@ private fun PgcFold(nav: NavController, state: PgcUiState, panes: FoldPanes) {
     val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() +
         LocalBottomBarPadding.current + 16.dp
 
-    var shownTab by rememberSaveable { mutableIntStateOf(state.tab) }
-    var lastModuleCount by remember { mutableIntStateOf(-1) }
+    // 首次进入和切分类都等首页 SSR 结束、首屏内容进入网格后回顶一次；
+    // 从详情返回时 shownTab 已恢复，pending 为 false，保留原来的浏览位置。
+    var shownTab by rememberSaveable { mutableIntStateOf(-1) }
+    var pendingScrollToTop by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(state.tab) {
         if (shownTab != state.tab) {
             shownTab = state.tab
-            gridState.scrollToItem(0)
+            pendingScrollToTop = true
         }
     }
-    LaunchedEffect(state.tab, feed.modules.size) {
-        val firstVisibleKey = gridState.layoutInfo.visibleItemsInfo.firstOrNull()?.key
-        if (lastModuleCount == 0 && feed.modules.isNotEmpty() &&
-            !gridState.isScrollInProgress &&
-            gridState.firstVisibleItemScrollOffset == 0 &&
-            (gridState.firstVisibleItemIndex <= feed.modules.size || firstVisibleKey == "hotHeader")
-        ) {
-            gridState.scrollToItem(0)
-        }
-        lastModuleCount = feed.modules.size
+    LaunchedEffect(
+        state.tab,
+        feed.pageLoadFinished,
+        feed.featured.isNotEmpty(),
+        feed.modules.size,
+        feed.hot.isNotEmpty(),
+        feed.ranks.isNotEmpty(),
+        gridState.isScrollInProgress,
+    ) {
+        if (!pendingScrollToTop || !feed.pageLoadFinished) return@LaunchedEffect
+        if (feed.featured.isEmpty() && feed.modules.isEmpty() && feed.hot.isEmpty() && feed.ranks.isEmpty()) return@LaunchedEffect
+        withFrameNanos { }
+        if (gridState.isScrollInProgress) return@LaunchedEffect
+        gridState.scrollToItem(0)
+        pendingScrollToTop = false
     }
-    gridState.LoadMoreEffect { if (feed.hot.isNotEmpty()) feed.loadMore() }
+    gridState.LoadMoreEffect { if (feed.hot.isNotEmpty() && !pendingScrollToTop) feed.loadMore() }
 
     Row(
         Modifier
@@ -355,7 +369,7 @@ private fun PgcFold(nav: NavController, state: PgcUiState, panes: FoldPanes) {
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             // 板块也要算进去：ssr 成功但推荐流失败时，新板块是页面上唯一的内容
-            if (feed.featured.isEmpty() && feed.modules.isEmpty() && feed.hot.isEmpty()) {
+            if (feed.featured.isEmpty() && feed.modules.isEmpty() && feed.hot.isEmpty() && feed.ranks.isEmpty()) {
                 EmptyOrLoading(
                     loading = vm.updating,
                     modifier = Modifier

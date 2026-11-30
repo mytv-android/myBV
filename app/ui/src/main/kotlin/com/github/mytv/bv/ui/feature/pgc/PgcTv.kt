@@ -117,30 +117,36 @@ internal fun PgcTv(nav: NavController, state: PgcUiState) {
     var focusInCarousel by remember { mutableStateOf(false) }
     var focusInRows by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
-    var shownType by rememberSaveable { mutableIntStateOf(type.ordinal) }
-    var lastModuleCount by remember { mutableIntStateOf(-1) }
+    var shownType by rememberSaveable { mutableIntStateOf(-1) }
+    var pendingScrollToTop by rememberSaveable { mutableStateOf(false) }
 
-    // 切分类时丢掉上一个分类的滚动锚点；否则新板块插在「热门」前面时，
-    // LazyColumn 会按 key 保住「热门」，用户仍先看到热门行而不是板块。
+    // 首次进入和切分类都等首页 SSR 结束、首屏内容进入 LazyColumn 后回顶一次。
+    // 从详情返回时 shownType 已恢复，pending 为 false，保留原来的浏览位置。
     LaunchedEffect(type) {
         if (shownType != type.ordinal) {
             shownType = type.ordinal
-            listState.scrollToItem(0)
+            pendingScrollToTop = true
         }
     }
-    // 首屏推荐流常比 ssr 板块先到：热门先成为首项，板块随后插到它上面。
-    // 只有用户仍停在列表顶部、且焦点不在海报行时才回顶；晚到数据不能把
-    // 正在滚动/聚焦的位置冲掉，也不能在从详情返回后覆盖恢复的滚动位置。
-    LaunchedEffect(type, feed.modules.size) {
-        val firstVisibleKey = listState.layoutInfo.visibleItemsInfo.firstOrNull()?.key
-        if (lastModuleCount == 0 && feed.modules.isNotEmpty() &&
-            !focusInRows && !listState.isScrollInProgress &&
-            listState.firstVisibleItemScrollOffset == 0 &&
-            (listState.firstVisibleItemIndex <= feed.modules.size || firstVisibleKey == "hot")
-        ) {
-            listState.scrollToItem(0)
+    LaunchedEffect(
+        type,
+        feed.pageLoadFinished,
+        feed.featured.isNotEmpty(),
+        feed.modules.size,
+        feed.hot.isNotEmpty(),
+        feed.ranks.isNotEmpty(),
+        listState.isScrollInProgress,
+    ) {
+        if (!pendingScrollToTop || !feed.pageLoadFinished) return@LaunchedEffect
+        if (feed.featured.isEmpty() && feed.modules.isEmpty() && feed.hot.isEmpty() && feed.ranks.isEmpty()) return@LaunchedEffect
+        withFrameNanos { }
+        if (focusInRows) {
+            pendingScrollToTop = false
+            return@LaunchedEffect
         }
-        lastModuleCount = feed.modules.size
+        if (listState.isScrollInProgress) return@LaunchedEffect
+        listState.scrollToItem(0)
+        pendingScrollToTop = false
     }
 
     // 精选每 8 秒切换到下一条；焦点在信息区 / 海报轮播上时不切换
@@ -251,7 +257,13 @@ internal fun PgcTv(nav: NavController, state: PgcUiState) {
                         .padding(top = TvRowsTop)
                         .onFocusChanged { focusInRows = it.hasFocus },
                 ) {
-                    TvPgcRows(nav, state, names[state.tab], listState)
+                    TvPgcRows(
+                        nav,
+                        state,
+                        names[state.tab],
+                        listState,
+                        loadMoreEnabled = !pendingScrollToTop,
+                    )
                 }
             }
         }
@@ -428,7 +440,13 @@ private fun TvInfoBlock(
 
 /** 行区域：TvColumnPivot { LazyColumn }，每行 SectionHeader + TvRowPivot { LazyRow(spacedBy 16, top 12, end 48) }。 */
 @Composable
-private fun TvPgcRows(nav: NavController, state: PgcUiState, tabName: String, listState: LazyListState) {
+private fun TvPgcRows(
+    nav: NavController,
+    state: PgcUiState,
+    tabName: String,
+    listState: LazyListState,
+    loadMoreEnabled: Boolean,
+) {
     val feed = state.feed
     TvColumnPivot {
         LazyColumn(
@@ -453,7 +471,7 @@ private fun TvPgcRows(nav: NavController, state: PgcUiState, tabName: String, li
                         title = stringResource(R.string.pgc_hot, tabName),
                         posters = feed.hot,
                         onOpen = { nav.openSeason(it.seasonId) },
-                        onLoadMore = feed::loadMore,
+                        onLoadMore = { if (loadMoreEnabled) feed.loadMore() },
                         action = stringResource(R.string.pgc_index_full),
                         onAction = { nav.navigate(PgcIndexRoute(state.type.ordinal)) },
                     )
