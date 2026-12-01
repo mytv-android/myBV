@@ -51,15 +51,6 @@ import kotlin.math.abs
 /** 低于该倍速不启用跳过静音：压缩音频时间轴会让作为主时钟的音频位置快进，画面跟着跳帧 */
 private const val SKIP_SILENCE_MIN_SPEED = 2.5f
 
-/**
- * 起播门限：media3 默认要缓冲 1000ms 才开始播放，点开/切集/seek 后要空等这 1 秒。
- * 压到 300ms，配合进程级 OkHttpClient 预热做到点开即出画面。
- */
-private const val BUFFER_FOR_PLAYBACK_MS = 300
-
-/** 卡顿恢复门限：比首次起播留一点余量，避免弱网下刚恢复又立刻断流 */
-private const val BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS = 1_000
-
 /** 同一个视频最多自动切换 CDN 候选地址的次数（播放失败与频繁缓冲共用此预算） */
 private const val MAX_CDN_SWITCHES = 3
 
@@ -72,7 +63,8 @@ private const val BEHIND_LIVE_WINDOW_MAX_RECOVERS = 2
  * 单次缓冲卡死判定：缓冲中进度 [STALL_TIMEOUT_MS] 没有前进就认为当前地址给不出数据。
  * ExoPlayer 对读不到数据的应答会一直等待，不会自己报错，界面就停在转圈上。
  */
-private const val STALL_TIMEOUT_MS = 20_000L
+private const val STALL_TIMEOUT_MS = 8_000L
+private const val STALL_CHECK_INTERVAL_MS = 2_000L
 
 /** 恢复后要真正播过这么久才算「换了一次成功」，否则下一次卡死仍计入同一轮 */
 private const val STALL_RECOVERY_PROGRESS_MS = 10_000L
@@ -124,10 +116,12 @@ class ExoMediaPlayer(
     private var stallLastPosition = C.TIME_UNSET
     private var stallLastBufferedPosition = C.TIME_UNSET
     private var stallLastProgressAtMs = 0L
+    private var sourceRefreshHandler: ((Long) -> Unit)? = null
+    private var sourceRefreshInFlight = false
     private val stallCheckRunnable = object : Runnable {
         override fun run() {
             checkBufferingStall()
-            if (stallCheckStarted) stallHandler.postDelayed(this, STALL_TIMEOUT_MS / 4)
+            if (stallCheckStarted) stallHandler.postDelayed(this, STALL_CHECK_INTERVAL_MS)
         }
     }
 
@@ -179,8 +173,8 @@ class ExoMediaPlayer(
                     .setBufferDurationsMs(
                         DefaultLoadControl.DEFAULT_MIN_BUFFER_MS,
                         DefaultLoadControl.DEFAULT_MAX_BUFFER_MS,
-                        BUFFER_FOR_PLAYBACK_MS,
-                        BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS,
+                        options.bufferProfile.bufferForPlaybackMs,
+                        options.bufferProfile.bufferForPlaybackAfterRebufferMs,
                     )
                     .build()
             )
@@ -226,12 +220,19 @@ class ExoMediaPlayer(
     }
 
     private fun setCandidates(videos: List<String>, audios: List<String>) {
+        // 刷新播放地址也会走这里：保留本次卡死的恢复计数，避免新地址仍坏时无限重新请求。
+        val preserveStallRecovery = sourceRefreshInFlight
         videoCandidates = videos
         audioCandidates = audios
         candidateIndex = 0
         cdnSwitchCount = 0
-        stallRecoverCount = 0
-        stallRecoveryPosition = C.TIME_UNSET
+        if (!preserveStallRecovery) {
+            stallRecoverCount = 0
+            stallRecoveryPosition = C.TIME_UNSET
+        }
+        sourceRefreshInFlight = false
+        stallLastPosition = C.TIME_UNSET
+        stallLastProgressAtMs = SystemClock.elapsedRealtime()
         bufferingDetector.reset()
         mMediaSource = buildMediaSource()
     }
@@ -270,6 +271,23 @@ class ExoMediaPlayer(
         cdnFailoverEnabled = enabled
     }
 
+    override fun setSourceRefreshHandler(handler: ((Long) -> Unit)?) {
+        sourceRefreshHandler = handler
+    }
+
+    override fun onSourceRefreshFailed() {
+        sourceRefreshInFlight = false
+        stallLastPosition = C.TIME_UNSET
+        stallLastProgressAtMs = SystemClock.elapsedRealtime()
+        if (mPlayer?.playbackState == Player.STATE_BUFFERING) startStallWatchdog()
+    }
+
+    override fun resetSourceRefreshState() {
+        sourceRefreshInFlight = false
+        stallRecoverCount = 0
+        stallRecoveryPosition = C.TIME_UNSET
+    }
+
     @OptIn(UnstableApi::class)
     override fun prepare() {
         mPlayer?.setMediaSource(mMediaSource!!)
@@ -302,6 +320,7 @@ class ExoMediaPlayer(
 
     override fun release() {
         stopStallWatchdog()
+        sourceRefreshHandler = null
         mPlayer?.release()
     }
 
@@ -399,7 +418,7 @@ class ExoMediaPlayer(
         stallLastPosition = C.TIME_UNSET
         stallLastBufferedPosition = C.TIME_UNSET
         stallLastProgressAtMs = SystemClock.elapsedRealtime()
-        stallHandler.postDelayed(stallCheckRunnable, STALL_TIMEOUT_MS / 4)
+        stallHandler.postDelayed(stallCheckRunnable, STALL_CHECK_INTERVAL_MS)
     }
 
     private fun stopStallWatchdog() {
@@ -456,11 +475,24 @@ class ExoMediaPlayer(
         }
         stallRecoverCount++
         stallRecoveryPosition = position
-        // 先换候选地址：换一个上游通常就能恢复；没有备用地址时原地重建数据源，断开卡住的连接
+        // 先换候选地址：换一个上游通常就能恢复；没有备用地址时重新请求 playurl。
         if (trySwitchToNextCdn("缓冲卡死")) return
+        val refreshHandler = sourceRefreshHandler
+        if (refreshHandler != null) {
+            if (sourceRefreshInFlight) return
+            sourceRefreshInFlight = true
+            logger.warn { "缓冲卡死：候选地址已耗尽，重新请求播放地址（第 $stallRecoverCount/$MAX_STALL_RECOVERS 次）" }
+            runCatching { refreshHandler(position) }.onFailure {
+                sourceRefreshInFlight = false
+                logger.warn(it) { "请求刷新播放地址失败" }
+            }
+            return
+        }
+        // 单地址且没有刷新能力时，至少清掉卡死的连接，避免原地重建立刻复用同一条 TCP。
+        PlayerHttpClient.evictConnections()
         val wasPlaying = mPlayer?.playWhenReady == true
         val source = runCatching { buildMediaSource() }.getOrNull() ?: return
-        logger.warn { "缓冲卡死：重建数据源（第 $stallRecoverCount/$MAX_STALL_RECOVERS 次）" }
+        logger.warn { "缓冲卡死：清理连接池并重建数据源（第 $stallRecoverCount/$MAX_STALL_RECOVERS 次）" }
         mMediaSource = source
         mPlayer?.setMediaSource(source)
         mPlayer?.prepare()

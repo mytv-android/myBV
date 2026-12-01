@@ -147,6 +147,7 @@ fun LivePlayerScreen(nav: NavController, route: LivePlayerRoute) {
                 userAgent = context.getString(BvR.string.video_player_user_agent_http),
                 referer = "https://live.bilibili.com",
                 enableFfmpegAudioRenderer = Prefs.enableFfmpegAudioRenderer,
+                bufferProfile = Prefs.playerBufferProfile,
                 // 播放器自身的音量，与系统音量独立
                 volume = Prefs.playerVolume,
                 // 换面重建解码器：命中问题解码器的机型默认开启，规避换面黑屏 / 播放失败

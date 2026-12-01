@@ -32,6 +32,18 @@ abstract class AbstractVideoPlayer {
     /** 运行时开关「播放失败/频繁缓冲自动切候选」；默认实现忽略（仅单地址能力） */
     open fun setCdnFailoverEnabled(enabled: Boolean) {}
 
+    /**
+     * 候选地址耗尽后请求新的播放地址。[positionMs] 是卡死时的播放位置，调用方刷新地址后应续播。
+     * 回调在播放器主线程触发；仅支持候选切换的播放器需要覆盖此方法。
+     */
+    open fun setSourceRefreshHandler(handler: ((positionMs: Long) -> Unit)?) {}
+
+    /** 通知播放器刷新地址失败，允许看门狗继续重试；默认实现忽略。 */
+    open fun onSourceRefreshFailed() {}
+
+    /** 开始新的播放会话或用户手动换源时，清空上一轮的刷新 / 卡死恢复状态。 */
+    open fun resetSourceRefreshState() {}
+
     /** 准备开始播放 */
     abstract fun prepare()
 

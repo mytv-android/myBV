@@ -1,6 +1,7 @@
 package com.github.mytv.bv.player
 
 import com.github.mytv.bv.player.entity.AudioBalanceLevel
+import com.github.mytv.bv.player.entity.PlaybackBufferProfile
 
 data class VideoPlayerOptions(
     val userAgent: String? = null,
@@ -10,6 +11,8 @@ data class VideoPlayerOptions(
     val enableSkipSilence: Boolean = false,
     /** 音量均衡挡位；[AudioBalanceLevel.Off] 时不向音频渲染链插入处理器 */
     val audioBalanceLevel: AudioBalanceLevel = AudioBalanceLevel.Off,
+    /** 起播与恢复缓冲档位；只在新播放器创建时读取，默认均衡 1 秒 */
+    val bufferProfile: PlaybackBufferProfile = PlaybackBufferProfile.Balanced,
     /**
      * 播放器自身的音量（0..1），与系统音量相互独立。
      * 新内核创建时应用到 ExoPlayer.volume，播放过程中改动见 [AbstractVideoPlayer.volume]。

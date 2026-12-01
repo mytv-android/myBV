@@ -13,24 +13,11 @@ import kotlinx.coroutines.withContext
 import org.koin.core.annotation.Single
 
 /**
- * 起播 CDN 选源与播放器自动切候选的接入点（小而独立，后续批次在 ViewModel 中调用即可）。
+ * 起播 CDN 选源与播放器自动切候选的接入点。
  *
- * 当前 [com.github.mytv.bv.viewmodel.VideoPlayerV3ViewModel] 仍走旧的两行：
- * ```
- * videoPlayer.playUrl(videoUrl, audioUrl)
- * videoPlayer.prepare()
- * ```
- * 接入时替换为：
- * ```
- * playbackCdnController.play(
- *     player = videoPlayer,
- *     videoUrls = streams.videoUrls,
- *     audioUrls = streams.audioUrls,
- *     userAgent = options.userAgent,
- *     referer = options.referer,
- * )
- * ```
- * 或只取排序结果自行起播：
+ * [com.github.mytv.bv.viewmodel.VideoPlayerV3ViewModel] 已通过 [play] 接入：拿到完整候选列表后，
+ * 按设置测速排序，再交给播放器起播；播放失败 / 频繁缓冲时由播放器内部切到下一个候选。
+ * 其他调用方也可只取 [order] 的结果自行起播：
  * ```
  * val candidates = playbackCdnController.order(streams.videoUrls, streams.audioUrls, ua, referer)
  * videoPlayer.playUrl(candidates.videoUrls, candidates.audioUrls)

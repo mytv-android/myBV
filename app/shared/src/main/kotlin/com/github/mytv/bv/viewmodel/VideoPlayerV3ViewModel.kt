@@ -46,6 +46,7 @@ import com.github.mytv.bv.player.entity.VideoListInteractiveNode
 import com.github.mytv.bv.player.entity.toAudioLoudness
 import com.github.mytv.bv.repository.loadEngineDanmakus
 import com.github.mytv.bv.repository.PlayUrlResolver
+import com.github.mytv.bv.repository.PlaybackCdnController
 import com.github.mytv.bv.repository.VideoInfoRepository
 import com.github.mytv.bv.util.GeetestSession
 import com.github.mytv.bv.util.GeetestSubmitResult
@@ -89,6 +90,7 @@ class VideoPlayerV3ViewModel(
     private val videoInfoRepository: VideoInfoRepository,
     private val videoPlayRepository: VideoPlayRepository,
     private val authRepository: AuthRepository,
+    private val playbackCdnController: PlaybackCdnController,
 ) : ViewModel() {
     private val logger = KotlinLogging.logger { }
     private val playUrlResolver = PlayUrlResolver(videoPlayRepository)
@@ -242,6 +244,7 @@ class VideoPlayerV3ViewModel(
         continuePlayNext: Boolean = false,
         initialSeekPositionMs: Long? = null,
     ) {
+        videoPlayer?.resetSourceRefreshState()
         showInteractiveOptionDialog = false
         pendingInitialSeekPositionMs = initialSeekPositionMs
         if (continuePlayNext) {
@@ -293,17 +296,49 @@ class VideoPlayerV3ViewModel(
         }
     }
 
+    /** 候选 CDN 全部卡死时重新获取播放地址，并续播到卡死位置。 */
+    fun refreshCurrentPlayUrl(positionMs: Long) {
+        val aid = currentAid
+        val cid = currentCid
+        val epid = currentEpid
+        if (aid <= 0L || cid <= 0L) {
+            videoPlayer?.onSourceRefreshFailed()
+            return
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            addLogs("缓冲卡死，重新获取播放地址")
+            val success = loadPlayUrl(
+                avid = aid,
+                cid = cid,
+                epid = epid,
+                preferApi = Prefs.apiType,
+                preferCodec = currentVideoCodec,
+                proxyArea = proxyArea,
+                resumePositionMs = positionMs,
+                reportFailure = false,
+            )
+            if (!success && currentAid == aid && currentCid == cid) {
+                withContext(Dispatchers.Main) { videoPlayer?.onSourceRefreshFailed() }
+            }
+        }
+    }
+
     private suspend fun loadPlayUrl(
         avid: Long,
         cid: Long,
         epid: Int = 0,
         preferApi: ApiType = Prefs.apiType,
-        proxyArea: ProxyArea = ProxyArea.MainLand
-    ) {
+        preferCodec: VideoCodec = Prefs.defaultVideoCodec,
+        proxyArea: ProxyArea = ProxyArea.MainLand,
+        resumePositionMs: Long? = null,
+        reportFailure: Boolean = true,
+    ): Boolean {
         logger.fInfo { "Load play url: [av=$avid, cid=$cid, preferApi=$preferApi, proxyArea=$proxyArea]" }
         withContext(Dispatchers.Main) { loadState = RequestState.Ready }
         logger.fInfo { "Set request state: ready" }
         logger.fInfo { "fromSeason: $fromSeason" }
+        var success = false
+        var staleSession = false
         runCatching {
             val playData = playUrlResolver.fetchPlayData(
                 aid = avid,
@@ -311,9 +346,16 @@ class VideoPlayerV3ViewModel(
                 epid = epid,
                 isPgc = fromSeason,
                 preferApiType = Prefs.apiType,
-                preferCodec = Prefs.defaultVideoCodec,
+                preferCodec = preferCodec,
                 proxyArea = proxyArea
             )
+
+            // 刷新地址期间用户可能已经切集：旧请求不能覆盖新会话。
+            if (resumePositionMs != null && (currentAid != avid || currentCid != cid)) {
+                staleSession = true
+                logger.warn { "Skip stale play url refresh: expected av=$avid cid=$cid, current av=$currentAid cid=$currentCid" }
+                return@runCatching
+            }
 
             // 付费/充电视频未购买时接口会下发试看片段：有可播放流就继续播并给出提示
             val previewPlayback = playData.needPay && playData.dashVideos.isNotEmpty()
@@ -359,10 +401,16 @@ class VideoPlayerV3ViewModel(
                 this@VideoPlayerV3ViewModel.currentAudio = selectedAudio
             }
 
-            //再确认最终所选视频编码
-            updateAvailableCodec()
+            //再确认最终所选视频编码：刷新地址时保留用户当前选择，不退回默认编码。
+            updateAvailableCodec(
+                preferred = if (resumePositionMs != null) currentVideoCodec else preferCodec,
+            )
 
+            resumePositionMs?.let { target ->
+                withContext(Dispatchers.Main) { pendingInitialSeekPositionMs = target }
+            }
             playQuality(qn = currentQuality.code, codec = currentVideoCodec)
+            success = true
 
             if (previewPlayback) startShowPreviewTipCountdown()
 
@@ -383,14 +431,19 @@ class VideoPlayerV3ViewModel(
                 return@onFailure
             }
             addLogs("加载视频地址失败：${it.localizedMessage}")
-            errorMessage = it.localizedMessage ?: "Unknown error"
-            loadState = RequestState.Failed
+            if (reportFailure) {
+                errorMessage = it.localizedMessage ?: "Unknown error"
+                loadState = RequestState.Failed
+            }
             logger.fException(it) { "Load video failed" }
         }.onSuccess {
-            addLogs("加载视频地址成功")
-            loadState = RequestState.Success
-            logger.fInfo { "Load play url success" }
+            if (!staleSession) {
+                addLogs("加载视频地址成功")
+                loadState = RequestState.Success
+                logger.fInfo { "Load play url success" }
+            }
         }
+        return success
     }
 
     /** 普通视频（有 bvid）才查空降助手；失败或未开启时静默返回，不影响起播。 */
@@ -644,11 +697,13 @@ class VideoPlayerV3ViewModel(
     private fun isCurrentGeetestPlaybackSession(retryRequest: GeetestRetryRequest): Boolean =
         currentAid == retryRequest.avid && currentCid == retryRequest.cid
 
-    private suspend fun updateAvailableCodec() {
+    private suspend fun updateAvailableCodec(
+        preferred: VideoCodec = Prefs.defaultVideoCodec,
+    ) {
         val codecSelection = playUrlResolver.selectCodec(
             playData = playData!!,
             quality = currentQuality,
-            preferred = Prefs.defaultVideoCodec,
+            preferred = preferred,
             apiType = Prefs.apiType
         )
         // App 接口没有编码列表时只纠正当前实际播放的编码，不更新可选编码
@@ -663,6 +718,7 @@ class VideoPlayerV3ViewModel(
         codec: VideoCodec = currentVideoCodec,
         audio: Audio = currentAudio
     ) {
+        videoPlayer?.resetSourceRefreshState()
         if (qn != currentQuality) {
             // 更新清晰度后需要先设置清晰度再更新编码列表
             withContext(Dispatchers.Main) { currentQuality = qn }
@@ -707,8 +763,12 @@ class VideoPlayerV3ViewModel(
             logger.info { "Audio url: $audioUrl" }
             // 换集/换源后重新推一次：null（如 gRPC PGC）表示保持原音量
             videoPlayer!!.setAudioLoudness(playData?.volume?.toAudioLoudness())
-            videoPlayer!!.playUrl(videoUrl, audioUrl)
-            videoPlayer!!.prepare()
+            videoPlayer!!.setSourceRefreshHandler { position -> refreshCurrentPlayUrl(position) }
+            playbackCdnController.play(
+                player = videoPlayer!!,
+                videoUrls = streams.videoUrls,
+                audioUrls = streams.audioUrls,
+            )
             showBuffering = true
             // 互动分支切换 / 回退：新媒体从节点起始位置播（ExoPlayer 在准备完成后生效）
             pendingInitialSeekPositionMs?.let { target ->

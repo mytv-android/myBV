@@ -73,6 +73,8 @@
     <string name="settings_play_volume">播放器音量</string>
     <string name="settings_play_volume_desc">只作用于 App 内播放器，与系统媒体音量相互独立：调小它不会改变侧键 / 遥控器音量，系统音量照旧由系统调节。播放中的视频在播放菜单里也能随时改</string>
     <string name="settings_play_audio_balance">音量均衡</string>
+    <string name="settings_play_buffer_profile">起播缓冲</string>
+    <string name="settings_play_buffer_profile_desc">极速起播最快，但高码率或网络抖动时容易立刻转圈；均衡为默认档位，稳健适合 4K 高码率和弱网。修改后在新播放器创建时生效</string>
     <string name="settings_play_speed">默认倍速</string>
     <string name="settings_play_speed_value">%1$sx</string>
     <string name="settings_play_mode">播放模式</string>

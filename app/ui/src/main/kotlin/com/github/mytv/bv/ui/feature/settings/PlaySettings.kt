@@ -23,6 +23,7 @@ import com.github.mytv.bv.entity.PlayerType
 import com.github.mytv.bv.player.entity.Audio
 import com.github.mytv.bv.player.entity.AudioBalanceLevel
 import com.github.mytv.bv.player.entity.PlayMode
+import com.github.mytv.bv.player.entity.PlaybackBufferProfile
 import com.github.mytv.bv.player.entity.PlayerLongPressAction
 import com.github.mytv.bv.player.entity.Resolution
 import com.github.mytv.bv.player.entity.VideoCodec
@@ -67,6 +68,7 @@ internal fun PlaySettings(container: SettingsContainer) {
             playerType = Prefs.playerType,
             renderMode = Prefs.videoRenderMode,
             audioBalance = Prefs.playerAudioBalanceLevel,
+            bufferProfile = Prefs.playerBufferProfile,
             ffmpegAudio = Prefs.enableFfmpegAudioRenderer,
             skipSilence = Prefs.playerSkipSilence,
             surfaceRecreateCompat = Prefs.surfaceRecreateCompat,
@@ -87,6 +89,7 @@ internal fun PlaySettings(container: SettingsContainer) {
     var playerType by remember { mutableStateOf(initial.playerType) }
     var renderMode by remember { mutableStateOf(initial.renderMode) }
     var audioBalance by remember { mutableStateOf(initial.audioBalance) }
+    var bufferProfile by remember { mutableStateOf(initial.bufferProfile) }
     var ffmpegAudio by remember { mutableStateOf(initial.ffmpegAudio) }
     var skipSilence by remember { mutableStateOf(initial.skipSilence) }
     var surfaceRecreateCompat by remember { mutableStateOf(initial.surfaceRecreateCompat) }
@@ -138,6 +141,17 @@ internal fun PlaySettings(container: SettingsContainer) {
                 audioBalance = it
                 PreferenceWrites.enqueue { Prefs.playerAudioBalanceLevel = it }
             },
+        )
+        SettingChoiceGroup(
+            label = stringResource(R.string.settings_play_buffer_profile),
+            options = PlaybackBufferProfile.entries,
+            isSelected = { it == bufferProfile },
+            optionLabel = { it.getDisplayName(context) },
+            onSelect = {
+                bufferProfile = it
+                PreferenceWrites.enqueue { Prefs.playerBufferProfile = it }
+            },
+            description = stringResource(R.string.settings_play_buffer_profile_desc),
         )
         // 播放器自身的音量：与系统音量（侧键 / 遥控音量键）互不影响，播放菜单里也能随时调
         PrefSliderGroup(
@@ -310,6 +324,7 @@ private data class PlayPreferences(
     val playMode: PlayMode,
     val playerType: PlayerType,
     val audioBalance: AudioBalanceLevel,
+    val bufferProfile: PlaybackBufferProfile,
     val ffmpegAudio: Boolean,
     val skipSilence: Boolean,
     val surfaceRecreateCompat: Boolean,

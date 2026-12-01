@@ -37,6 +37,11 @@ object PlayerHttpClient {
         get(context)
     }
 
+    /** 清理共享连接池，避免原地重建数据源时复用已经卡死的 TCP 连接。 */
+    fun evictConnections() {
+        client?.connectionPool?.evictAll()
+    }
+
     /** 开启 [ipv4Only] 时过滤掉 AAAA 记录；解析不出 IPv4 时回退全部结果。 */
     private object Ipv4OnlyDns : Dns {
         override fun lookup(hostname: String): List<InetAddress> {

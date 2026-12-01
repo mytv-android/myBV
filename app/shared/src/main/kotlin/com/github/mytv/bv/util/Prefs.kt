@@ -33,6 +33,7 @@ import com.github.mytv.bv.player.entity.Audio
 import com.github.mytv.bv.player.entity.AudioBalanceLevel
 import com.github.mytv.bv.player.entity.DanmakuType
 import com.github.mytv.bv.player.entity.PlayMode
+import com.github.mytv.bv.player.entity.PlaybackBufferProfile
 import com.github.mytv.bv.player.entity.PlayerLongPressAction
 import com.github.mytv.bv.player.entity.Resolution
 import com.github.mytv.bv.player.entity.VideoCodec
@@ -536,6 +537,17 @@ object Prefs {
             dsm.editPreference(PrefKeys.prefPlayerAudioBalanceLevelKey, value.ordinal)
         }
 
+    /** 起播与恢复缓冲档位，默认均衡；只在新播放器创建时读取 */
+    var playerBufferProfile: PlaybackBufferProfile
+        get() = runBlocking {
+            PlaybackBufferProfile.entries.getOrElse(
+                dsm.getPreferenceFlow(PrefKeys.prefPlayerBufferProfileRequest).first()
+            ) { PlaybackBufferProfile.Balanced }
+        }
+        set(value) = runBlocking {
+            dsm.editPreference(PrefKeys.prefPlayerBufferProfileKey, value.ordinal)
+        }
+
     /** 跳过静音段，默认关闭；只在新播放器创建时读取（2.5 倍速及以上才真正生效） */
     var playerSkipSilence: Boolean
         get() = runBlocking {
@@ -822,6 +834,7 @@ object PrefKeys {
     val prefDefaultDanmakuMask = booleanPreferencesKey("prefer_enable_webmark")
     val prefEnableFfmpegAudioRenderer = booleanPreferencesKey("enable_ffmpeg_audio_renderer")
     val prefPlayerAudioBalanceLevelKey = intPreferencesKey("player_audio_balance_level")
+    val prefPlayerBufferProfileKey = intPreferencesKey("player_buffer_profile")
     val prefPlayerSkipSilenceKey = booleanPreferencesKey("player_skip_silence")
     val prefSurfaceRecreateCompatKey = booleanPreferencesKey("surface_recreate_compat")
     val prefPlayerVolumeKey = floatPreferencesKey("player_volume")
@@ -923,6 +936,8 @@ object PrefKeys {
     val prefEnableFfmpegEndererRequest = PreferenceRequest(prefEnableFfmpegAudioRenderer, false)
     val prefPlayerAudioBalanceLevelRequest =
         PreferenceRequest(prefPlayerAudioBalanceLevelKey, AudioBalanceLevel.Off.ordinal)
+    val prefPlayerBufferProfileRequest =
+        PreferenceRequest(prefPlayerBufferProfileKey, PlaybackBufferProfile.Balanced.ordinal)
     val prefPlayerSkipSilenceRequest = PreferenceRequest(prefPlayerSkipSilenceKey, false)
     // 没设置过时按设备解码器自动判定：命中已知问题解码器 / 厂商缺陷机型默认开启，其余关闭
     val prefSurfaceRecreateCompatRequest =
