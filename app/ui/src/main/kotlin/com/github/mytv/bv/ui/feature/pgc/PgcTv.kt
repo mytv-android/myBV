@@ -204,29 +204,26 @@ internal fun PgcTv(nav: NavController, state: PgcUiState) {
                             selectOnFocus = true,
                         )
                     }
-                    // 索引放在顶栏而不是只放在信息区：电影 / 电视剧 / 纪录片 / 综艺的
-                    // 分类（地区、风格、年份、付费）只能从索引页进，信息区轮播没加载出来时也该能进
-                    BvChip(
-                        text = stringResource(R.string.pgc_index),
-                        selected = false,
-                        onClick = { nav.navigate(PgcIndexRoute(state.type.ordinal)) },
-                        icon = painterResource(R.drawable.ic_tune_24),
-                    )
                 }
                 PgcTvClock()
             }
 
+            // 索引是内容操作，不是分区标签：始终放在精选信息区的操作行里。
+            // 信息区本身保持挂载，精选数据迟到时只插入标题和播放按钮，索引焦点不会丢。
+            TvInfoBlock(
+                item = current,
+                state = state,
+                nav = nav,
+                playRequester = playRequester,
+                modifier = Modifier
+                    .padding(start = 96.dp, top = 78.dp)
+                    .width(420.dp)
+                    .onFocusChanged {
+                        focusInInfo = it.hasFocus
+                        if (it.hasFocus) entryPending = false
+                    },
+            )
             if (current != null) {
-                TvInfoBlock(
-                    item = current,
-                    state = state,
-                    nav = nav,
-                    playRequester = playRequester,
-                    modifier = Modifier
-                        .padding(start = 96.dp, top = 78.dp)
-                        .width(420.dp)
-                        .onFocusChanged { focusInInfo = it.hasFocus },
-                )
                 TvPosterCarousel(
                     items = heroItems,
                     currentIndex = model.featuredIndex(type) % heroItems.size,
@@ -349,66 +346,68 @@ private fun TvPosterCarousel(
 
 /**
  * 信息区 Column(spacedBy 10)：Eyebrow「本季热播 · 评分 x」、标题 Display 2 行、Meta 12sp「更新至第 N 话 · 每周五 23:00 · 风格」、
- * 按钮行（高 52）、标签行「时间表」「索引」「我的追番」。
+ * 按钮行（高 52）、标签行「时间表」「索引」「我的追番」。[item] 为空时只保留标签行，保证索引入口始终可用。
  */
 @Composable
 private fun TvInfoBlock(
-    item: CarouselData.CarouselItem,
+    item: CarouselData.CarouselItem?,
     state: PgcUiState,
     nav: NavController,
     playRequester: FocusRequester,
     modifier: Modifier,
 ) {
-    LaunchedEffect(item) { state.model.ensureExtra(item) }
-    val extra = state.model.extraOf(item)
-    val rating = state.feed.ratingOf(extra?.seasonId ?: item.seasonId)
-    val followed = state.follow.isFollowed(item, extra)
+    val extra = item?.let { state.model.extraOf(it) }
+    val rating = item?.let { state.feed.ratingOf(extra?.seasonId ?: it.seasonId) }
+    val followed = item?.let { state.follow.isFollowed(it, extra) } ?: false
     val meta = extra?.progressLine(withStyles = true).orEmpty()
     Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(
-            if (rating != null) stringResource(R.string.pgc_featured_rating_tv, rating)
-            else stringResource(R.string.pgc_featured),
-            style = BvType.Eyebrow,
-            color = MaterialTheme.colorScheme.primary,
-            maxLines = 1,
-        )
-        Text(
-            item.title,
-            style = BvType.Display,
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
-        if (meta.isNotEmpty()) {
+        if (item != null) {
+            LaunchedEffect(item) { state.model.ensureExtra(item) }
             Text(
-                meta,
-                style = TextStyle(fontSize = 12.sp, lineHeight = 16.sp),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                if (rating != null) stringResource(R.string.pgc_featured_rating_tv, rating)
+                else stringResource(R.string.pgc_featured),
+                style = BvType.Eyebrow,
+                color = MaterialTheme.colorScheme.primary,
                 maxLines = 1,
+            )
+            Text(
+                item.title,
+                style = BvType.Display,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-        }
-        Row(
-            Modifier
-                .padding(top = 6.dp)
-                .focusRestorer()
-                .focusGroup(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            BvButton(
-                text = watchLabel(extra),
-                onClick = { nav.openFeatured(item) },
-                modifier = Modifier.focusRequester(playRequester),
-                icon = painterResource(R.drawable.ic_play_arrow_24),
-                large = true,
-            )
-            BvButton(
-                text = stringResource(if (followed) R.string.pgc_followed else R.string.pgc_follow),
-                onClick = { state.follow.toggle(item, extra) },
-                style = BvButtonStyle.Tonal,
-                icon = if (followed) painterResource(R.drawable.ic_check_24) else painterResource(R.drawable.ic_add_24),
-                large = true,
-            )
+            if (meta.isNotEmpty()) {
+                Text(
+                    meta,
+                    style = TextStyle(fontSize = 12.sp, lineHeight = 16.sp),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Row(
+                Modifier
+                    .padding(top = 6.dp)
+                    .focusRestorer()
+                    .focusGroup(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                BvButton(
+                    text = watchLabel(extra),
+                    onClick = { nav.openFeatured(item) },
+                    modifier = Modifier.focusRequester(playRequester),
+                    icon = painterResource(R.drawable.ic_play_arrow_24),
+                    large = true,
+                )
+                BvButton(
+                    text = stringResource(if (followed) R.string.pgc_followed else R.string.pgc_follow),
+                    onClick = { state.follow.toggle(item, extra) },
+                    style = BvButtonStyle.Tonal,
+                    icon = if (followed) painterResource(R.drawable.ic_check_24) else painterResource(R.drawable.ic_add_24),
+                    large = true,
+                )
+            }
         }
         Row(
             Modifier
