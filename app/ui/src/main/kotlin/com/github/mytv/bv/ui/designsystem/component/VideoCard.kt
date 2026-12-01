@@ -55,6 +55,7 @@ import com.github.mytv.bv.ui.designsystem.focus.showFocus
 import com.github.mytv.bv.ui.designsystem.theme.BvType
 import com.github.mytv.bv.util.ImageSize
 import com.github.mytv.bv.util.resizedImageUrl
+import com.github.mytv.bv.util.rememberBvHapticAction
 
 private val CardStatsScrim = Brush.verticalGradient(
     listOf(Color.Transparent, Color.Black.copy(alpha = .6f))
@@ -223,7 +224,7 @@ fun CardFrame(
             .combinedClickable(
                 interactionSource = interaction,
                 indication = null,
-                onClick = onClick,
+                onClick = rememberBvHapticAction { onClick() },
                 onLongClick = onLongClick,
             ),
         verticalArrangement = Arrangement.spacedBy(7.dp),
@@ -277,7 +278,7 @@ fun VideoRow(
             .combinedClickable(
                 interactionSource = interaction,
                 indication = null,
-                onClick = onClick,
+                onClick = rememberBvHapticAction { onClick() },
                 onLongClick = onLongClick ?: actions?.let { { menu = true } },
             ),
         horizontalArrangement = Arrangement.spacedBy(10.dp),

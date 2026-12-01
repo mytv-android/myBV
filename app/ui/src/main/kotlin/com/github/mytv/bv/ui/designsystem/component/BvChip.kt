@@ -31,6 +31,7 @@ import com.github.mytv.bv.ui.designsystem.focus.focusContainerColor
 import com.github.mytv.bv.ui.designsystem.focus.focusContentColor
 import com.github.mytv.bv.ui.designsystem.focus.showFocus
 import com.github.mytv.bv.ui.designsystem.theme.BvType
+import com.github.mytv.bv.util.rememberBvHapticAction
 
 /**
  * 原型 `.m-chip`：未选中 圆角 10 + 1dp outlineVariant 内描边；选中 全圆角 + secondaryContainer。
@@ -86,7 +87,7 @@ fun BvChip(
             modifier = chipModifier.combinedClickable(
                 interactionSource = interaction,
                 indication = null,
-                onClick = onClick,
+                onClick = rememberBvHapticAction { onClick() },
                 onLongClick = onLongClick,
             ),
             shape = shape,
@@ -96,7 +97,7 @@ fun BvChip(
         ) { body() }
     } else {
         Surface(
-            onClick = onClick,
+            onClick = rememberBvHapticAction { onClick() },
             modifier = chipModifier,
             enabled = enabled,
             shape = shape,

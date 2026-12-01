@@ -11,9 +11,6 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.media.AudioManager
-import android.os.Build
-import android.os.VibrationEffect
-import android.os.Vibrator
 import android.provider.Settings
 import android.util.Log
 import androidx.activity.compose.BackHandler
@@ -48,7 +45,9 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -73,6 +72,7 @@ import com.github.mytv.bv.player.ui.formatSpeed
 import com.github.mytv.bv.player.ui.nextAfter
 import com.github.mytv.bv.player.ui.rememberPartLabel
 import com.github.mytv.bv.util.formatHourMinSec
+import com.github.mytv.bv.util.rememberBvHapticAction
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
@@ -106,6 +106,7 @@ internal fun TouchController(
     zoomState: VideoZoomState? = null,
 ) {
     val context = LocalContext.current
+    val hapticFeedback = LocalHapticFeedback.current
     val seekData = LocalVideoPlayerSeekData.current
     val stateData = LocalVideoPlayerStateData.current
     val configData = LocalVideoPlayerConfigData.current
@@ -165,7 +166,7 @@ internal fun TouchController(
 
     // ------------------------------------------------------------- 手势回调（逻辑照搬旧版）
 
-    val onTap: () -> Unit = {
+    val onTap: () -> Unit = rememberBvHapticAction {
         Log.i(TAG, "Screen tap")
         if (panel != TouchPanel.None) {
             closePanel()
@@ -177,15 +178,11 @@ internal fun TouchController(
         }
     }
 
-    val onLongPress: () -> Unit = {
+    val onLongPress: () -> Unit = rememberBvHapticAction(HapticFeedbackType.LongPress) {
         Log.i(TAG, "Screen long press")
         is2xPlaying = true
         showControls = false
         controller.setTemporarySpeed(2f)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            val vibrator = context.getSystemService(Vibrator::class.java)
-            vibrator?.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_TICK))
-        }
     }
 
     val onLongPressEnd: (Float) -> Unit = {
@@ -194,13 +191,18 @@ internal fun TouchController(
         controller.setTemporarySpeed(null)
     }
 
-    val onDoubleTap: () -> Unit = {
+    val onDoubleTap: () -> Unit = rememberBvHapticAction(
+        feedbackType = if (stateData.isPlaying) HapticFeedbackType.ToggleOff else HapticFeedbackType.ToggleOn,
+    ) {
         Log.i(TAG, "Screen double tap, isPlaying: ${stateData.isPlaying}")
         if (stateData.isPlaying) controller.pause() else controller.play()
     }
 
     val onHorizontalDrag: (Float) -> Unit = { move ->
-        if (!isMovingSeek) moveStartTime = seekData.position
+        if (!isMovingSeek) {
+            hapticFeedback.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
+            moveStartTime = seekData.position
+        }
         isMovingSeek = true
         moveMs = move.toLong() * 50
     }
@@ -290,6 +292,7 @@ internal fun TouchController(
                         onBrightnessDrag = onMovingBrightness,
                         onSeekDrag = onHorizontalDrag,
                         onDragEnd = { volumeMove, brightnessMove, seekMove ->
+                            hapticFeedback.performHapticFeedback(HapticFeedbackType.GestureEnd)
                             if (volumeMove != 0f) {
                                 isMovingVolume = false
                             } else if (brightnessMove != 0f) {

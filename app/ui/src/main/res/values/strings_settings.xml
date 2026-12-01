@@ -61,6 +61,8 @@
     <string name="settings_appearance_cover_desc">详情、播放器、刷刷随视频变色</string>
     <string name="settings_appearance_reduce_motion">减少动效</string>
     <string name="settings_appearance_reduce_motion_desc">关闭形状变形和弹簧回弹</string>
+    <string name="settings_appearance_haptic">触控反馈</string>
+    <string name="settings_appearance_haptic_desc">点击、长按和滑动等操作时振动；遵循系统触感设置，仅触屏输入生效</string>
     <string name="settings_appearance_scale">界面缩放（电视）</string>
     <string name="settings_appearance_scale_value">960dp 基准 · %1$d%%</string>
 

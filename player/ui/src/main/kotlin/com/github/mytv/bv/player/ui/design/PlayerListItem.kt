@@ -34,6 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import com.github.mytv.bv.util.rememberBvHapticAction
 
 private val ListItemShape = RoundedCornerShape(16.dp)
 
@@ -93,7 +94,7 @@ internal fun PlayerListItem(
                     interactionSource = interactionSource,
                     indication = ripple(),
                     enabled = enabled,
-                    onClick = onClick,
+                    onClick = rememberBvHapticAction { onClick() },
                 )
                 .padding(contentPadding),
             horizontalArrangement = horizontalArrangement,

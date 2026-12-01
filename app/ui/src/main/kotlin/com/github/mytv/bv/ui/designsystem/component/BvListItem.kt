@@ -37,6 +37,7 @@ import com.github.mytv.bv.ui.designsystem.focus.bvFocus
 import com.github.mytv.bv.ui.designsystem.focus.focusContainerColor
 import com.github.mytv.bv.ui.designsystem.focus.focusContentColor
 import com.github.mytv.bv.ui.designsystem.theme.BvType
+import com.github.mytv.bv.util.rememberBvHapticAction
 
 /**
  * 原型 `.m-li`：Row(spacedBy 14)，内边距 16×10，圆角 16。左侧 40dp 图标容器（圆角 12 或传入形状），
@@ -120,7 +121,7 @@ fun BvListItem(
     }
     if (onClick != null) {
         Surface(
-            onClick = onClick,
+            onClick = rememberBvHapticAction { onClick() },
             modifier = modifier.bvFocus(scale = focusScale, corner = 16.dp, onFocused = onFocused),
             shape = shape,
             color = container,

@@ -127,13 +127,14 @@ private fun contrastLabel(value: Float): Int = when {
 
 /**
  * 「外观与主题」（第 9.9 节，原型 appearance()；三端相同内容）：
- * 界面布局、主题来源、种子色、配色风格、对比度、深色模式（电视隐藏）、封面颜色、减少动效、界面缩放（仅电视）。
+ * 界面布局、主题来源、种子色、配色风格、对比度、深色模式（电视隐藏）、封面颜色、减少动效、触控反馈（仅触屏）、界面缩放（仅电视）。
  * 读 [LocalThemePrefs]，每一项修改立即调用 Prefs.setXxx，整个 App 实时换色。
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun AppearanceSettings(gapColor: Color) {
     val prefs = LocalThemePrefs.current
+    val hapticFeedbackEnabled by Prefs.hapticFeedbackFlow.collectAsStateWithLifecycle(initialValue = true)
     val profile = LocalDeviceProfile.current
     val scope = rememberCoroutineScope()
     var showCustomSeed by remember { mutableStateOf(false) }
@@ -274,7 +275,17 @@ internal fun AppearanceSettings(gapColor: Color) {
         onCheckedChange = { v -> scope.launch { Prefs.setReduceMotion(v) } },
     )
 
-    // 9. 界面缩放（仅电视）
+    // 9. 触控反馈（仅触屏输入；电视遥控器不振动）
+    if (profile.input == BvInputMode.Touch) {
+        SettingSwitchRow(
+            title = stringResource(R.string.settings_appearance_haptic),
+            subtitle = stringResource(R.string.settings_appearance_haptic_desc),
+            checked = hapticFeedbackEnabled,
+            onCheckedChange = { v -> scope.launch { Prefs.setHapticFeedbackEnabled(v) } },
+        )
+    }
+
+    // 10. 界面缩放（仅电视）
     if (profile.isTv) TvScaleSetting()
 
     if (showCustomSeed) {

@@ -718,6 +718,15 @@ object Prefs {
             dsm.editPreference(PrefKeys.prefCacheAutoCleanKey, value)
         }
 
+    /** 触控反馈开关，默认开启；仅触屏输入模式生效。 */
+    var hapticFeedbackEnabled: Boolean
+        get() = runBlocking { dsm.getPreferenceFlow(PrefKeys.prefHapticFeedbackRequest).first() }
+        set(value) = runBlocking { dsm.editPreference(PrefKeys.prefHapticFeedbackKey, value) }
+
+    val hapticFeedbackFlow: Flow<Boolean> by lazy {
+        dsm.getPreferenceFlow(PrefKeys.prefHapticFeedbackRequest)
+    }
+
     val themePrefsFlow: Flow<ThemePrefs> by lazy {
         combine(
             dsm.getPreferenceFlow(PrefKeys.prefThemeSourceRequest),
@@ -747,6 +756,7 @@ object Prefs {
     suspend fun setDarkMode(v: DarkMode) = dsm.editPreference(PrefKeys.prefDarkModeKey, v.ordinal)
     suspend fun setCoverTheme(v: Boolean) = dsm.editPreference(PrefKeys.prefCoverThemeKey, v)
     suspend fun setReduceMotion(v: Boolean) = dsm.editPreference(PrefKeys.prefReduceMotionKey, v)
+    suspend fun setHapticFeedbackEnabled(v: Boolean) = dsm.editPreference(PrefKeys.prefHapticFeedbackKey, v)
 }
 
 object PrefKeys {
@@ -945,6 +955,7 @@ object PrefKeys {
     val prefDarkModeKey = intPreferencesKey("bv_dark_mode")
     val prefCoverThemeKey = booleanPreferencesKey("bv_cover_theme")
     val prefReduceMotionKey = booleanPreferencesKey("bv_reduce_motion")
+    val prefHapticFeedbackKey = booleanPreferencesKey("bv_haptic_feedback")
 
     val prefThemeSourceRequest = PreferenceRequest(prefThemeSourceKey, ThemeSource.Content.ordinal)
     val prefSeedColorRequest = PreferenceRequest(prefSeedColorKey, 0xFF23ADE5.toInt())
@@ -954,4 +965,5 @@ object PrefKeys {
     val prefDarkModeRequest = PreferenceRequest(prefDarkModeKey, DarkMode.System.ordinal)
     val prefCoverThemeRequest = PreferenceRequest(prefCoverThemeKey, true)
     val prefReduceMotionRequest = PreferenceRequest(prefReduceMotionKey, false)
+    val prefHapticFeedbackRequest = PreferenceRequest(prefHapticFeedbackKey, true)
 }

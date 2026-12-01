@@ -85,6 +85,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -126,6 +127,8 @@ import com.github.mytv.bv.ui.designsystem.theme.BvType
 import com.github.mytv.bv.ui.designsystem.theme.CoverTheme
 import com.github.mytv.bv.ui.designsystem.theme.LocalBvDark
 import com.github.mytv.bv.ui.designsystem.theme.LocalThemePrefs
+import com.github.mytv.bv.util.bvClickable
+import com.github.mytv.bv.util.rememberBvHapticAction
 import com.github.mytv.bv.viewmodel.ShortsViewModel
 import dev.aaa1115910.biliapi.entity.Picture
 import kotlinx.coroutines.Job
@@ -867,7 +870,7 @@ private fun TabletPage(
             Modifier
                 .tabletPlace(layout.video)
                 .background(Color.Black)
-                .shortsGestures(item, pool, ui.actions, hearts, reduceMotion)
+                .shortsGestures(item, pool, ui.actions, hearts, reduceMotion, LocalHapticFeedback.current)
                 .shortsSeekGesture(item, pool, scrub)
         ) {
             // 全屏里的竖屏视频居中，两侧氛围光
@@ -1137,6 +1140,7 @@ private fun TabletCoverAction(
 /** 头像（点击进主页）+ 下方「+」关注；已关注时不显示「+」 */
 @Composable
 private fun TabletAvatarFollow(item: ShortsItem, ui: TabletUi, size: Dp) {
+    val openSpace = rememberBvHapticAction { ui.actions.openSpace(item.author.mid) }
     Box(Modifier.padding(bottom = 8.dp)) {
         BvAvatar(
             url = item.author.face,
@@ -1145,7 +1149,7 @@ private fun TabletAvatarFollow(item: ShortsItem, ui: TabletUi, size: Dp) {
             modifier = Modifier.clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
-            ) { ui.actions.openSpace(item.author.mid) },
+            ) { openSpace() },
         )
         if (item.author.mid > 0 && ui.vm.isFollowing(item.author.mid) != true) {
             BvIconButton(
@@ -1179,7 +1183,7 @@ private fun TabletDanmakuToggle(
             .clip(CircleShape)
             .background(containerColor)
             .semantics { contentDescription = description }
-            .clickable(onClick = onClick),
+            .bvClickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         ShortsDanmakuGlyph(on = on, color = glyphColor)
@@ -1402,6 +1406,7 @@ private fun TabletStripTitle(item: ShortsItem, ui: TabletUi, collapsedLines: Int
 
 @Composable
 private fun TabletUpRow(item: ShortsItem, ui: TabletUi, modifier: Modifier = Modifier) {
+    val openSpace = rememberBvHapticAction { ui.actions.openSpace(item.author.mid) }
     Row(
         modifier,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -1414,7 +1419,7 @@ private fun TabletUpRow(item: ShortsItem, ui: TabletUi, modifier: Modifier = Mod
             modifier = Modifier.clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
-            ) { ui.actions.openSpace(item.author.mid) },
+            ) { openSpace() },
         )
         Column(Modifier.weight(1f)) {
             Text(
@@ -1461,13 +1466,14 @@ private fun TabletTitle(
     modifier: Modifier = Modifier,
 ) {
     var expanded by remember(item.aid) { mutableStateOf(false) }
+    val toggleExpanded = rememberBvHapticAction { expanded = !expanded }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
             item.title,
             modifier = Modifier.clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
-            ) { expanded = !expanded },
+            ) { toggleExpanded() },
             style = style,
             color = color,
             maxLines = if (expanded) Int.MAX_VALUE else collapsedLines,

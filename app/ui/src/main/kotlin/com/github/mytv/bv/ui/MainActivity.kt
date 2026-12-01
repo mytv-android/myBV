@@ -70,11 +70,15 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             // 保留启动画面直到真实主题就绪，避免阻塞主线程或先显示错误的主题。
             PreferenceWrites.awaitPending()
-            val (initialPrefs, showFps) = withContext(Dispatchers.IO) {
-                Prefs.themePrefsFlow.first() to Prefs.showFps
+            val (initialPrefs, showFps, initialHapticFeedbackEnabled) = withContext(Dispatchers.IO) {
+                Triple(Prefs.themePrefsFlow.first(), Prefs.showFps, Prefs.hapticFeedbackEnabled)
             }
             setContent {
-                BvRoot(initialPrefs, initialShowFps = showFps) {
+                BvRoot(
+                    initialPrefs = initialPrefs,
+                    initialShowFps = showFps,
+                    initialHapticFeedbackEnabled = initialHapticFeedbackEnabled,
+                ) {
                     WidgetAuthObserver()
                     UserLockGate {
                         val nav = rememberNavController()

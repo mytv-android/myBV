@@ -30,6 +30,7 @@ import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.github.mytv.bv.util.rememberBvHapticAction
 
 /**
  * 播放器画面上的「裸图标」按钮（原型 `<span>${ic(...)}</span>`）：布局尺寸就是图标尺寸（默认 24dp），
@@ -79,7 +80,7 @@ internal fun PlainIconButton(
                 indication = ripple(bounded = false, radius = size / 2 + 8.dp),
                 enabled = enabled,
                 role = Role.Button,
-                onClick = onClick,
+                onClick = rememberBvHapticAction { onClick() },
             )
             .size(size),
     )

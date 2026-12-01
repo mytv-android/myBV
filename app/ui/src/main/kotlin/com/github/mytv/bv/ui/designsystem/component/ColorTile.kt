@@ -25,6 +25,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.github.mytv.bv.ui.designsystem.focus.bvFocus
+import com.github.mytv.bv.util.rememberBvHapticAction
 
 enum class TileRole { Primary, Secondary, Tertiary }
 
@@ -48,7 +49,7 @@ fun ColorTile(
         TileRole.Tertiary -> listOf(scheme.tertiaryContainer, scheme.onTertiaryContainer, scheme.tertiary, scheme.onTertiary)
     }
     Surface(
-        onClick = onClick,
+        onClick = rememberBvHapticAction { onClick() },
         modifier = modifier.bvFocus(scale = 1.05f, corner = 24.dp, glow = 16.dp),
         shape = RoundedCornerShape(24.dp),
         color = container,

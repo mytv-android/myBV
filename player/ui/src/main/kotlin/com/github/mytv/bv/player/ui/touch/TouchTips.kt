@@ -40,6 +40,7 @@ import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.github.mytv.bv.util.rememberBvHapticAction
 import com.github.mytv.bv.player.ui.R
 import com.github.mytv.bv.player.ui.design.PlayerType
 import com.github.mytv.bv.util.formatHourMinSec
@@ -200,7 +201,7 @@ internal fun ResumeTip(
         modifier = modifier
             .clip(RoundedCornerShape(topEnd = 16.dp, bottomEnd = 16.dp))
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-            .clickable(onClick = onClick)
+            .clickable(onClick = rememberBvHapticAction { onClick() })
             .padding(horizontal = 16.dp, vertical = 10.dp)
     ) {
         Text(

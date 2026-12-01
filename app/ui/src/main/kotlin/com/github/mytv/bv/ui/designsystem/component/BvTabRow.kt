@@ -43,6 +43,7 @@ import kotlin.math.roundToInt
 import com.github.mytv.bv.ui.designsystem.adaptive.LocalDeviceProfile
 import com.github.mytv.bv.ui.designsystem.focus.bvFocus
 import com.github.mytv.bv.ui.designsystem.theme.BvType
+import com.github.mytv.bv.util.rememberBvHapticAction
 
 /**
  * 原型 `.m-tabs`：Tab 间距 22，底部 1dp outlineVariant 分隔线；选中 primary + Bold，
@@ -97,6 +98,7 @@ fun BvTabRow(
         ) {
             tabs.forEachIndexed { index, title ->
                 val isSelected = index == selected
+                val hapticSelect = rememberBvHapticAction { onSelect(index) }
                 val color by animateColorAsState(
                     if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                     MaterialTheme.motionScheme.defaultEffectsSpec(),
@@ -112,7 +114,7 @@ fun BvTabRow(
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null,
-                        ) { onSelect(index) }
+                        ) { hapticSelect() }
                         .padding(top = 10.dp, bottom = 9.dp),
                     style = BvType.Body.copy(fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium),
                     color = color,

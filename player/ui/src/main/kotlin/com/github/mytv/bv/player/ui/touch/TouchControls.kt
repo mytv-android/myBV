@@ -47,6 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.github.mytv.bv.util.rememberBvHapticAction
 import androidx.compose.ui.unit.sp
 import dev.aaa1115910.biliapi.entity.video.VideoShot
 import com.github.mytv.bv.player.ui.R
@@ -302,7 +303,7 @@ private fun CenterPlayButton(
                 interactionSource = interactionSource,
                 indication = ripple(),
                 role = Role.Button,
-                onClick = onClick,
+                onClick = rememberBvHapticAction { onClick() },
             ),
         contentAlignment = Alignment.Center,
     ) {

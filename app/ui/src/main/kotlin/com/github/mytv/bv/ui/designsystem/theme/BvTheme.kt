@@ -28,20 +28,28 @@ import com.github.mytv.bv.entity.DarkMode
 import com.github.mytv.bv.entity.ThemePrefs
 import com.github.mytv.bv.entity.ThemeSource
 import com.github.mytv.bv.player.design.LocalBvMotionScheme
+import com.github.mytv.bv.ui.designsystem.adaptive.BvInputMode
 import com.github.mytv.bv.ui.designsystem.adaptive.LocalDeviceProfile
 import com.github.mytv.bv.ui.designsystem.adaptive.LocalWindowFold
 import com.github.mytv.bv.ui.designsystem.adaptive.rememberDeviceProfile
 import com.github.mytv.bv.ui.designsystem.adaptive.rememberWindowFold
 import com.github.mytv.bv.ui.designsystem.focus.LocalFocusColor
 import com.github.mytv.bv.util.Prefs
+import com.github.mytv.bv.util.ProvideBvHapticFeedback
 
 val LocalThemePrefs = staticCompositionLocalOf { ThemePrefs() }
 val LocalBvDark = staticCompositionLocalOf { false }
 
 /** 应用根：提供设备画像、主题偏好、电视密度，然后套全局主题。只在 MainActivity.setContent 里调用一次。 */
 @Composable
-fun BvRoot(initialPrefs: ThemePrefs, initialShowFps: Boolean, content: @Composable () -> Unit) {
+fun BvRoot(
+    initialPrefs: ThemePrefs,
+    initialShowFps: Boolean,
+    initialHapticFeedbackEnabled: Boolean,
+    content: @Composable () -> Unit,
+) {
     val prefs by Prefs.themePrefsFlow.collectAsStateWithLifecycle(initialValue = initialPrefs)
+    val hapticFeedbackEnabled by Prefs.hapticFeedbackFlow.collectAsStateWithLifecycle(initialValue = initialHapticFeedbackEnabled)
     val profile = rememberDeviceProfile()
     // 折叠边 / 铰链：非折叠设备为 null，布局完全不受影响
     val windowFold = rememberWindowFold()
@@ -56,9 +64,13 @@ fun BvRoot(initialPrefs: ThemePrefs, initialShowFps: Boolean, content: @Composab
         LocalDensity provides density,
         LocalWindowFold provides windowFold,
     ) {
-        BvTheme {
-            // 设置「关于」里的「显示 FPS」（沿用旧 BVTheme 的做法，启动时读一次）
-            if (showFps) FpsMonitor(content = content) else content()
+        ProvideBvHapticFeedback(
+            enabled = hapticFeedbackEnabled && profile.input == BvInputMode.Touch,
+        ) {
+            BvTheme {
+                // 设置「关于」里的「显示 FPS」（沿用旧 BVTheme 的做法，启动时读一次）
+                if (showFps) FpsMonitor(content = content) else content()
+            }
         }
     }
 }

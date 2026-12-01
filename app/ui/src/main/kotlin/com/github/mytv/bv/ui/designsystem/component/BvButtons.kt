@@ -31,6 +31,7 @@ import com.github.mytv.bv.ui.designsystem.focus.focusContainerColor
 import com.github.mytv.bv.ui.designsystem.focus.focusContentColor
 import com.github.mytv.bv.ui.designsystem.focus.showFocus
 import com.github.mytv.bv.ui.designsystem.theme.BvType
+import com.github.mytv.bv.util.rememberBvHapticAction
 
 /** 原型 `.m-btn` 的三种样式：fill（primary）、t（secondaryContainer）、o（描边）。 */
 enum class BvButtonStyle { Filled, Tonal, Outlined }
@@ -74,7 +75,7 @@ fun BvButton(
     val container by focusContainerColor(focused, baseContainer, keep)
     val content by focusContentColor(focused, baseContent, keep)
     Surface(
-        onClick = onClick,
+        onClick = rememberBvHapticAction { onClick() },
         modifier = modifier
             .bvFocus()
             .height(height),
@@ -136,7 +137,7 @@ fun BvIconButton(
     val container by focusContainerColor(focused, baseContainer)
     val content by focusContentColor(focused, baseContent)
     Surface(
-        onClick = onClick,
+        onClick = rememberBvHapticAction { onClick() },
         modifier = modifier
             .bvFocus(corner = focusCorner)
             .size(size),

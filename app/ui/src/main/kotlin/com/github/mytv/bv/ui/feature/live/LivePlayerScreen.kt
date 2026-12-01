@@ -54,12 +54,14 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -131,6 +133,7 @@ fun LivePlayerScreen(nav: NavController, route: LivePlayerRoute) {
     val vm: LivePlayerViewModel = koinViewModel()
     val context = LocalContext.current
     val view = LocalView.current
+    val currentHapticFeedback by rememberUpdatedState(LocalHapticFeedback.current)
     val configuration = LocalConfiguration.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
@@ -540,6 +543,7 @@ fun LivePlayerScreen(nav: NavController, route: LivePlayerRoute) {
                     .fillMaxSize()
                     .pointerInput(Unit) {
                         detectTapGestures(onTap = {
+                            currentHapticFeedback.performHapticFeedback(HapticFeedbackType.Confirm)
                             if (menuOpen) menuOpen = false else toggleControls()
                         })
                     }

@@ -89,12 +89,15 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.hapticfeedback.HapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -130,6 +133,8 @@ import com.github.mytv.bv.ui.feature.player.findActivity
 import com.github.mytv.bv.ui.feature.video.CommentPicturesSheetWindow
 import com.github.mytv.bv.ui.navigation.LocalBottomBarPadding
 import com.github.mytv.bv.util.Prefs
+import com.github.mytv.bv.util.bvClickable
+import com.github.mytv.bv.util.rememberBvHapticAction
 import com.github.mytv.bv.viewmodel.ShortsViewModel
 import dev.aaa1115910.biliapi.entity.Picture
 import kotlinx.coroutines.delay
@@ -481,7 +486,7 @@ private fun PhonePage(
     } else {
         Modifier
             .leftSwipeProbe(swipeHint, onLeftSwipe)
-            .shortsGestures(item, pool, actions, hearts, reduceMotion)
+            .shortsGestures(item, pool, actions, hearts, reduceMotion, LocalHapticFeedback.current)
             .shortsSeekGesture(item, pool, scrub)
     }
     Box(
@@ -615,7 +620,7 @@ private fun PhoneOverlay(
         ) {
             Text(
                 stringResource(R.string.shorts_at_up, item.author.name),
-                modifier = Modifier.clickable { actions.openSpace(item.author.mid) },
+                modifier = Modifier.bvClickable { actions.openSpace(item.author.mid) },
                 style = BvType.Section,
                 color = Color.White,
                 maxLines = 1,
@@ -627,7 +632,7 @@ private fun PhoneOverlay(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
                     onClickLabel = stringResource(if (expanded) R.string.ds_collapse else R.string.ds_expand),
-                    onClick = onToggleExpanded,
+                    onClick = rememberBvHapticAction { onToggleExpanded() },
                 ),
                 style = BvType.Body.copy(lineHeight = 20.3.sp),
                 color = Color.White,
@@ -704,7 +709,7 @@ private fun PhoneDescription(item: ShortsItem, onDetail: () -> Unit) {
             )
         }
         Row(
-            Modifier.clickable(onClick = onDetail),
+            Modifier.bvClickable(onClick = onDetail),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
@@ -730,7 +735,7 @@ private fun PhoneFullscreenChip(onClick: () -> Unit, modifier: Modifier = Modifi
             .clip(CircleShape)
             .background(Color.Black.copy(alpha = .27f))
             .border(1.dp, Color.White.copy(alpha = .53f), CircleShape)
-            .clickable(onClick = onClick)
+            .bvClickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 7.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -763,7 +768,10 @@ private fun PhoneDanmakuToggle(
         modifier
             .size(40.dp)
             .clip(CircleShape)
-            .combinedClickable(onClick = onToggle, onLongClick = onLongPress)
+            .combinedClickable(
+                onClick = rememberBvHapticAction { onToggle() },
+                onLongClick = onLongPress,
+            )
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
@@ -788,6 +796,7 @@ private fun PhoneActionColumn(
     val mid = item.author.mid
     val canFollow = mid > 0 && vm.isFollowing(mid) != true
     val upPage = stringResource(R.string.shorts_up_page)
+    val openSpace = rememberBvHapticAction { actions.openSpace(mid) }
     Column(
         modifier,
         verticalArrangement = Arrangement.spacedBy(PhoneActionSpacing),
@@ -803,7 +812,7 @@ private fun PhoneActionColumn(
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
-                    ) { actions.openSpace(mid) }
+                    ) { openSpace() }
                     .semantics { contentDescription = upPage },
             )
             PhoneFollowBadge(
@@ -869,7 +878,7 @@ private fun PhoneFollowBadge(visible: Boolean, onClick: () -> Unit, modifier: Mo
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
-                    onClick = onClick,
+                    onClick = rememberBvHapticAction { onClick() },
                 ),
             contentAlignment = Alignment.Center,
         ) {
@@ -942,7 +951,7 @@ private fun SideActionButton(
                     shape = RoundedCornerShape(corner)
                     clip = true
                 }
-                .clickable(onClick = onClick),
+                .bvClickable(onClick = onClick),
             contentAlignment = Alignment.Center,
         ) {
             Box(
@@ -967,21 +976,25 @@ internal fun Modifier.shortsGestures(
     actions: ShortsActions,
     hearts: HeartPops,
     reduceMotion: Boolean,
+    hapticFeedback: HapticFeedback,
     onTap: (() -> Unit)? = null,
-): Modifier = pointerInput(item.aid, reduceMotion) {
+): Modifier = pointerInput(item.aid, reduceMotion, hapticFeedback) {
     detectTapGestures(
         onPress = {
             tryAwaitRelease()
             pool.setBoost(false)
         },
         onDoubleTap = { offset ->
+            hapticFeedback.performHapticFeedback(HapticFeedbackType.Confirm)
             actions.likeOnly(item)
             if (!reduceMotion) hearts.add(offset)
         },
         onLongPress = {
+            hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
             if (pool.currentAid == item.aid) pool.setBoost(true)
         },
         onTap = {
+            hapticFeedback.performHapticFeedback(HapticFeedbackType.Confirm)
             pool.togglePlay(item.aid)
             onTap?.invoke()
         },
@@ -1416,7 +1429,7 @@ private fun PhoneFullscreenContent(
         Box(
             Modifier
                 .fillMaxSize()
-                .shortsGestures(item, pool, actions, hearts, reduceMotion, onTap = { poke++ })
+                .shortsGestures(item, pool, actions, hearts, reduceMotion, LocalHapticFeedback.current, onTap = { poke++ })
                 .phoneFullscreenSwipe(onDrag = { dragY = it }, onSwipe = switchBy)
                 .shortsSeekGesture(item, pool, scrub)
         ) {
@@ -1731,7 +1744,7 @@ private fun PhoneFullscreenPill(text: String, onClick: () -> Unit) {
         modifier = Modifier
             .clip(shape)
             .border(1.dp, Color.White.copy(alpha = .53f), shape)
-            .clickable(onClick = onClick)
+            .bvClickable(onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 5.dp),
         style = BvType.Label.copy(fontWeight = FontWeight.SemiBold),
         color = Color.White,

@@ -20,6 +20,8 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
 import com.github.mytv.bv.ui.designsystem.focus.bvFocus
 
@@ -38,6 +40,7 @@ fun BvSlider(
     enabled: Boolean = true,
 ) {
     val interaction = remember { MutableInteractionSource() }
+    val hapticFeedback = LocalHapticFeedback.current
     val primary = MaterialTheme.colorScheme.primary
     val inactive = MaterialTheme.colorScheme.secondaryContainer
     Slider(
@@ -49,7 +52,10 @@ fun BvSlider(
         enabled = enabled,
         valueRange = valueRange,
         steps = steps,
-        onValueChangeFinished = onValueChangeFinished,
+        onValueChangeFinished = {
+            hapticFeedback.performHapticFeedback(HapticFeedbackType.GestureEnd)
+            onValueChangeFinished?.invoke()
+        },
         interactionSource = interaction,
         thumb = {
             Box(
@@ -111,9 +117,18 @@ fun BvSlider(
 /** M3 Switch + 方向键焦点效果。 */
 @Composable
 fun BvSwitch(checked: Boolean, onCheckedChange: ((Boolean) -> Unit)?, modifier: Modifier = Modifier, enabled: Boolean = true) {
+    val hapticFeedback = LocalHapticFeedback.current
+    val onHapticCheckedChange = onCheckedChange?.let { callback ->
+        { checked: Boolean ->
+            hapticFeedback.performHapticFeedback(
+                if (checked) HapticFeedbackType.ToggleOn else HapticFeedbackType.ToggleOff
+            )
+            callback(checked)
+        }
+    }
     Switch(
         checked = checked,
-        onCheckedChange = onCheckedChange,
+        onCheckedChange = onHapticCheckedChange,
         modifier = modifier.bvFocus(),
         enabled = enabled,
     )

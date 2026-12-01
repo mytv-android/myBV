@@ -2,7 +2,6 @@ package com.github.mytv.bv.ui.designsystem.component
 
 import android.view.KeyEvent as AndroidKeyEvent
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -49,6 +48,7 @@ import com.github.mytv.bv.ui.designsystem.adaptive.BvInputMode
 import com.github.mytv.bv.ui.designsystem.adaptive.LocalDeviceProfile
 import com.github.mytv.bv.ui.designsystem.focus.bvFocus
 import com.github.mytv.bv.ui.designsystem.theme.BvType
+import com.github.mytv.bv.util.bvClickable
 
 /**
  * 电视端评论卡确认键行为：卡片整体聚焦（图片、「回复 N」等内部小按钮方向键够不到），
@@ -138,7 +138,7 @@ fun CommentItem(
             size = 30.dp,
             fallbackText = comment.member.name,
             shape = AvatarShape.Sunny,
-            modifier = if (onAvatarClick != null) Modifier.clickable(onClick = onAvatarClick) else Modifier,
+            modifier = if (onAvatarClick != null) Modifier.bvClickable(onClick = onAvatarClick) else Modifier,
         )
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Row(
@@ -213,7 +213,7 @@ fun CommentItem(
                     modifier = if (onReplyClick != null && !dpad) {
                         Modifier
                             .bvFocus(scale = 1.05f, corner = 8.dp, addFocusable = true)
-                            .clickable(onClick = onReplyClick)
+                            .bvClickable(onClick = onReplyClick)
                     } else {
                         Modifier
                     },

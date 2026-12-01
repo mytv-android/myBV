@@ -29,6 +29,7 @@ import com.github.mytv.bv.ui.designsystem.focus.bvFocus
 import com.github.mytv.bv.ui.designsystem.focus.focusContainerColor
 import com.github.mytv.bv.ui.designsystem.focus.focusContentColor
 import com.github.mytv.bv.ui.designsystem.theme.BvType
+import com.github.mytv.bv.util.rememberBvHapticAction
 
 data class ActionItem(
     val icon: Painter,
@@ -132,7 +133,7 @@ private fun ConnectedSegment(
     val container by focusContainerColor(focused, baseContainer)
     val contentColor by focusContentColor(focused, baseContent)
     Surface(
-        onClick = onClick,
+        onClick = rememberBvHapticAction { onClick() },
         modifier = modifier.bvFocus(corner = outer),
         shape = RoundedCornerShape(topStart, topEnd, bottomEnd, bottomStart),
         color = container,

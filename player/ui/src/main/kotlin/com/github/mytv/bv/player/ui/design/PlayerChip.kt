@@ -33,6 +33,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.github.mytv.bv.util.rememberBvHapticAction
 
 /** 播放器画面上的小标签：内边距 3×10（原型 `padding:3px 10px`）。 */
 internal val CompactChipPadding = PaddingValues(horizontal = 10.dp, vertical = 3.dp)
@@ -98,7 +99,7 @@ internal fun PlayerChip(
             .clickable(
                 interactionSource = interactionSource,
                 indication = ripple(),
-                onClick = onClick,
+                onClick = rememberBvHapticAction { onClick() },
             )
             .padding(contentPadding),
     ) {
