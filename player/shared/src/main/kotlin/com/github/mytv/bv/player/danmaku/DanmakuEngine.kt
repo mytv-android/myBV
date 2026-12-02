@@ -92,11 +92,19 @@ internal class DanmakuEngine(
     private var lastDrawAlpha: Int = -1
 
     fun updateViewport(width: Int, height: Int, topInsetPx: Int, bottomInsetPx: Int) {
-        viewportWidth = width.coerceAtLeast(0)
-        viewportHeight = height.coerceAtLeast(0)
+        val newWidth = width.coerceAtLeast(0)
+        val newHeight = height.coerceAtLeast(0)
+        val sizeChanged = viewportWidth != newWidth || viewportHeight != newHeight
+        viewportWidth = newWidth
+        viewportHeight = newHeight
         viewportTopInsetPx = topInsetPx.coerceAtLeast(0)
         viewportBottomInsetPx = bottomInsetPx.coerceAtLeast(0)
         layoutDirty = true
+        if (sizeChanged) {
+            // 滚动弹幕的位移和轨道按旧尺寸计算；横竖屏切换后直接沿用会把它们推到屏幕外，
+            // 并长时间占住轨道。按当前播放位置重新排布，确保新尺寸下立即有弹幕。
+            seekTo(currentPositionMs)
+        }
     }
 
     fun updateConfig(newConfig: DanmakuConfig) {

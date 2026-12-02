@@ -377,11 +377,15 @@ class DanmakuView @JvmOverloads constructor(
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         updateViewportIfNeeded()
+        postInvalidate()
     }
 
     override fun onDetachedFromWindow() {
         super.onDetachedFromWindow()
-        release()
+        // movableContentOf 跨容器搬移时会先 detach 再 attach，不能在这里释放：
+        // 重新挂载后复用的仍是同一个 View，而宿主不会重新创建或喂数据。
+        // 真正离开页面由调用方显式 release()。
+        player.stop()
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {

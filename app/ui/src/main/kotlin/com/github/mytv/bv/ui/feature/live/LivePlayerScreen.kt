@@ -175,7 +175,7 @@ fun LivePlayerScreen(nav: NavController, route: LivePlayerRoute) {
     }
     DisposableEffect(danmakuView) {
         onDispose {
-            // release() 幂等（onDetachedFromWindow 也会触发一次）
+            // release() 幂等；离开组合时才释放，窗口间搬移不释放
             danmakuView.release()
         }
     }
