@@ -16,13 +16,16 @@ import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -55,6 +58,40 @@ val LocalBottomBarPadding = compositionLocalOf { 0.dp }
 
 /** 电视全屏页面（刷刷）用 ← 或左缘手势把焦点移回导航轨，从而唤起自动隐藏的导航轨。 */
 val LocalTvRailReveal = compositionLocalOf<(() -> Unit)?> { null }
+
+/**
+ * 电视外壳的返回键 / 导航轨状态。页面显示自己的全屏层（首启提示、面板、快进）时用
+ * [TvPageBackLayer] 登记，外壳就把返回键让给页面：
+ *
+ * 外壳的 BackHandler 注册在 NavHost 之后，分发优先级比页面里所有的 BackHandler 都高。
+ * 不登记的话，页面里的分层返回全被它挡掉——按返回只会把焦点移回导航轨，提示层永远收不到返回键；
+ * 同时导航轨切页 250ms 后还会把焦点抢回自己身上，提示层连确认键也收不到。
+ */
+class TvShellUiState {
+    /** 页面上正在显示的全屏层个数 */
+    var pageLayers by mutableIntStateOf(0)
+        private set
+
+    internal fun addPageLayer() {
+        pageLayers++
+    }
+
+    internal fun removePageLayer() {
+        pageLayers--
+    }
+}
+
+val LocalTvShellUiState = staticCompositionLocalOf<TvShellUiState?> { null }
+
+/** 页面显示了全屏层（[enabled]）时调用：外壳不再处理返回，导航轨也不抢焦点。 */
+@Composable
+fun TvPageBackLayer(enabled: Boolean) {
+    val state = LocalTvShellUiState.current ?: return
+    DisposableEffect(state, enabled) {
+        if (enabled) state.addPageLayer()
+        onDispose { if (enabled) state.removePageLayer() }
+    }
+}
 
 /**
  * 应用外壳（第 8.3 节）：
@@ -115,6 +152,8 @@ fun AppShell(nav: NavHostController) {
     val railRequester = remember { FocusRequester() }
     var railFocused by remember { mutableStateOf(false) }
     var lastBack by remember { mutableLongStateOf(0L) }
+    val shellUi = remember { TvShellUiState() }
+    val pageHasLayers = shellUi.pageLayers > 0
     val revealRail: () -> Unit = remember(railRequester) {
         { runCatching { railRequester.requestFocus() } }
     }
@@ -122,6 +161,7 @@ fun AppShell(nav: NavHostController) {
     CompositionLocalProvider(
         LocalVideoCardActions provides actions,
         LocalTvRailReveal provides revealRail,
+        LocalTvShellUiState provides shellUi,
         // 原型尺寸精确到 dp，不让 M3 把小按钮的布局撑到 48dp
         LocalMinimumInteractiveComponentSize provides Dp.Unspecified,
     ) {
@@ -159,7 +199,8 @@ fun AppShell(nav: NavHostController) {
             if (isTv) {
                 // 必须在 NavHost 之后注册，才能先于 NavHost 自己的返回处理
                 // 电视返回键（一级页面）：焦点不在导航轨 → 移到导航轨当前项；已在导航轨 → 3 秒内再按一次退出
-                BackHandler(enabled = current != null) {
+                // 页面有自己的全屏层时不拦：返回键交给页面的分层返回（提示 → 面板 → 快进）
+                BackHandler(enabled = current != null && !pageHasLayers) {
                     if (!railFocused) {
                         runCatching { railRequester.requestFocus() }
                     } else {
@@ -200,6 +241,7 @@ fun AppShell(nav: NavHostController) {
                     selectedRequester = railRequester,
                     onFocusChanged = { railFocused = it },
                     autoHide = hideTvRail,
+                    pageModal = pageHasLayers,
                     modifier = Modifier.align(Alignment.CenterStart),
                 )
             }

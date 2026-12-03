@@ -31,6 +31,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -86,11 +87,14 @@ fun TvRail(
     modifier: Modifier = Modifier,
     onFocusChanged: (Boolean) -> Unit = {},
     autoHide: Boolean = false,
+    /** 页面上有全屏层（首启提示、面板）：不显示、也不把焦点抢回导航轨 */
+    pageModal: Boolean = false,
 ) {
     var open by remember { mutableStateOf(false) }
     var wasFocused by remember { mutableStateOf(false) }
     var hidden by remember { mutableStateOf(false) }
     var collapsed by remember { mutableStateOf(false) }
+    val latestPageModal by rememberUpdatedState(pageModal)
     // 切换页面后立即收起，不等新页面请求焦点：影视、动态要等数据加载完才做初始焦点，
     // 不主动收起的话导航轨会在这些页面停留数秒，和其它页面的行为不一致。
     LaunchedEffect(current) {
@@ -100,11 +104,14 @@ fun TvRail(
         // 复查 wasFocused：新页面拿到焦点后就不再抢。
         if (!wasFocused) return@LaunchedEffect
         delay(250L)
-        if (wasFocused) runCatching { selectedRequester.requestFocus() }
+        // 页面上有提示层 / 面板时不能抢：焦点一旦回到导轨，页面那层就再也收不到按键，看起来像死机
+        if (wasFocused && !latestPageModal) runCatching { selectedRequester.requestFocus() }
     }
     // 全屏页面播放中自动隐藏导航轨；焦点进入或离开自动隐藏页面时立即恢复显示。
-    LaunchedEffect(autoHide, wasFocused) {
-        if (!autoHide || wasFocused) {
+    LaunchedEffect(autoHide, wasFocused, pageModal) {
+        if (pageModal) {
+            hidden = true
+        } else if (!autoHide || wasFocused) {
             hidden = false
         } else {
             delay(3_000L)

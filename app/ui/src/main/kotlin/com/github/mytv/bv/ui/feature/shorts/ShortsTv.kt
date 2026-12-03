@@ -126,6 +126,7 @@ import com.github.mytv.bv.ui.designsystem.theme.BvType
 import com.github.mytv.bv.ui.designsystem.theme.CoverTheme
 import com.github.mytv.bv.ui.designsystem.theme.LocalThemePrefs
 import com.github.mytv.bv.ui.navigation.LocalTvRailReveal
+import com.github.mytv.bv.ui.navigation.TvPageBackLayer
 import com.github.mytv.bv.util.Prefs
 import com.github.mytv.bv.viewmodel.ShortsViewModel
 import dev.aaa1115910.biliapi.entity.Picture
@@ -150,6 +151,9 @@ private val UpNextRowHeight = 108.dp
 
 /** 横屏信息层 3 秒无操作后淡出 */
 private const val InfoAutoHideMs = 3_000L
+
+/** 首启提示的兜底关闭时间：个别电视固件一个键都不发，不能让这一层永久占屏 */
+private const val HintAutoDismissMs = 30_000L
 
 // ←→ 快进退（沿用旧电视播放器）：两次按键间隔小于 200ms 算连按，每连按 5 次步长加 5 秒；松开 0.6 秒后跳转
 private const val SeekRepeatWindowMs = 200L
@@ -373,6 +377,9 @@ internal fun ShortsTv(
     BackHandler(enabled = hintVisible) { dismissHint() }
     BackHandler(enabled = !hintVisible && panelOpen) { panelOpen = false }
     BackHandler(enabled = !hintVisible && !panelOpen && seeking) { cancelSeek() }
+    // 外壳的返回键优先级比上面几个都高，而且会把焦点移回导航轨；有全屏层时先让外壳退场，
+    // 否则提示层收不到返回键、导航轨又把焦点抢走，屏幕就卡在这一层了。
+    TvPageBackLayer(enabled = hintVisible || panelOpen || seeking)
 
     val onEdgeSwipe: () -> Unit = {
         revealInfo()
@@ -496,8 +503,9 @@ internal fun ShortsTv(
                     label = "shortsTvFrame",
                 ) { item ->
                     if (item != null) {
+                        // 画面外不再垫一层封面氛围光：横屏画面自己就是底，只有首帧还没出来时才露得出来，
+                        // 而那时全屏模糊层正好盖在首启提示下面，低端电视（如 TCL）要额外吃一次整屏 GPU 模糊。
                         Box(Modifier.fillMaxSize()) {
-                            if (!item.isPortrait) Ambient(item.cover)
                             ShortsVideo(pool, item, Modifier.fillMaxSize(), crop = !pool.isLandscapeVideo(item))
                         }
                     }
@@ -1664,34 +1672,37 @@ private fun percentLabel(value: Float): String = "${(value * 100).roundToInt()}%
 /**
  * 首次进入刷刷显示一次的按键提示（样式仿主播放器 RemoteControlHintOverlay；它描述的是主播放器的按键，
  * ↑ 选集、↓ 播放信息、返回退出，和刷刷对不上，所以单独写一份）。
- * 铺满整页，确认键（抬起时）、返回键或点一下关闭；关闭后焦点回到画面。
+ * 铺满整页，任意按键（或返回键、点一下）关闭；关闭后焦点回到画面。
+ * 按键不做映射：部分电视（TCL 等）的确认 / 返回键是厂商键码，只认 BvKey 的话这一层永远关不掉，
+ * 用户看到的就是「卡在这个界面，怎么按都没反应」。遥控器一个键都发不出来时还会超时自动关闭。
  */
 @Composable
 private fun ShortsTvHintOverlay(onDismiss: () -> Unit, modifier: Modifier = Modifier) {
     val requester = remember { FocusRequester() }
     LaunchedEffect(Unit) {
-        repeat(6) {
-            withFrameNanos { }
-            if (runCatching { requester.requestFocus() }.getOrDefault(false)) return@LaunchedEffect
-            delay(120L)
+        // 刚切进来时焦点可能还停在导航轨上，拿到焦点为止（提示层关闭时协程一起取消）
+        while (true) {
+            if (runCatching { requester.requestFocus() }.getOrDefault(false)) break
+            delay(100L)
         }
+    }
+    LaunchedEffect(Unit) {
+        delay(HintAutoDismissMs)
+        onDismiss()
     }
     val scheme = MaterialTheme.colorScheme
     Box(
         modifier
             .fillMaxSize()
             .background(scheme.surface.copy(alpha = 0.94f))
-            // 按下时吞掉除返回外的按键；确认在抬起时关闭，避免抬起事件落到下面的画面上变成暂停。
-            // 返回交给 BackHandler，API 33+ 的预测性返回也只走 dispatcher。
+            // 按下任一键就关闭，抬起事件一起吃掉，避免它落到下面的画面上变成暂停。
+            // 返回键留给页面的 BackHandler，API 33+ 的预测性返回也只走 dispatcher。
             .onPreviewKeyEvent { event ->
-                when (event.toBvKey()) {
-                    null, BvKey.Back -> false
-                    BvKey.Center, BvKey.CenterLong -> {
-                        if (event.type == KeyEventType.KeyUp) onDismiss()
-                        true
-                    }
-
-                    else -> true
+                if (event.nativeKeyEvent.keyCode == AndroidKeyEvent.KEYCODE_BACK) {
+                    false
+                } else {
+                    if (event.type == KeyEventType.KeyDown) onDismiss()
+                    true
                 }
             }
             .focusRequester(requester)
