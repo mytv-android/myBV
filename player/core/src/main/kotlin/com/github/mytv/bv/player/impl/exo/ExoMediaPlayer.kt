@@ -489,16 +489,20 @@ class ExoMediaPlayer(
             return
         }
         // 单地址且没有刷新能力时，至少清掉卡死的连接，避免原地重建立刻复用同一条 TCP。
-        PlayerHttpClient.evictConnections()
+        // 关闭连接要写 TLS close_notify（是网络写），不能放在主线程：个别机型会直接抛
+        // NetworkOnMainThreadException。后台清完再回主线程重建数据源。
         val wasPlaying = mPlayer?.playWhenReady == true
-        val source = runCatching { buildMediaSource() }.getOrNull() ?: return
-        logger.warn { "缓冲卡死：清理连接池并重建数据源（第 $stallRecoverCount/$MAX_STALL_RECOVERS 次）" }
-        mMediaSource = source
-        mPlayer?.setMediaSource(source)
-        mPlayer?.prepare()
-        if (position > 0L) mPlayer?.seekTo(position)
-        if (wasPlaying) mPlayer?.play()
-        bufferingDetector.reset()
+        PlayerHttpClient.evictConnections {
+            if (mPlayer == null) return@evictConnections
+            val source = runCatching { buildMediaSource() }.getOrNull() ?: return@evictConnections
+            logger.warn { "缓冲卡死：清理连接池并重建数据源（第 $stallRecoverCount/$MAX_STALL_RECOVERS 次）" }
+            mMediaSource = source
+            mPlayer?.setMediaSource(source)
+            mPlayer?.prepare()
+            if (position > 0L) mPlayer?.seekTo(position)
+            if (wasPlaying) mPlayer?.play()
+            bufferingDetector.reset()
+        }
     }
 
     /** 是否具备自动切候选的条件：开关打开且确实还有其它候选 */

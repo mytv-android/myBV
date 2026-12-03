@@ -1,10 +1,13 @@
 package com.github.mytv.bv.player
 
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import okhttp3.Dns
 import okhttp3.OkHttpClient
 import java.net.Inet4Address
 import java.net.InetAddress
+import java.util.concurrent.Executors
 
 /**
  * 播放器媒体请求共用的进程级 OkHttpClient。
@@ -37,10 +40,29 @@ object PlayerHttpClient {
         get(context)
     }
 
-    /** 清理共享连接池，避免原地重建数据源时复用已经卡死的 TCP 连接。 */
-    fun evictConnections() {
-        client?.connectionPool?.evictAll()
+    /**
+     * 清理共享连接池，避免原地重建数据源时复用已经卡死的 TCP 连接；清理完成后在主线程回调。
+     *
+     * 关闭 TLS 连接要写 close_notify，本身就是一次网络写；调用方（缓冲卡死看门狗）跑在主线程，
+     * 在打开了 StrictMode 检测的机型（如实测的 TCL MT9655）上会直接抛
+     * NetworkOnMainThreadException 把进程打死。所以 evict 一律在后台线程做。
+     */
+    fun evictConnections(onComplete: () -> Unit = {}) {
+        val pool = client?.connectionPool
+        if (pool == null) {
+            onComplete()
+            return
+        }
+        evictExecutor.execute {
+            runCatching { pool.evictAll() }
+            mainHandler.post { onComplete() }
+        }
     }
+
+    private val evictExecutor = Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "PlayerHttpClient-evict").apply { isDaemon = true }
+    }
+    private val mainHandler = Handler(Looper.getMainLooper())
 
     /** 开启 [ipv4Only] 时过滤掉 AAAA 记录；解析不出 IPv4 时回退全部结果。 */
     private object Ipv4OnlyDns : Dns {
