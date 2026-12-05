@@ -14,6 +14,10 @@ myBV 是 [BV](https://github.com/mytv-android/bv) 的后续维护版本，适配
 
 ---
 
+## 宣传视频
+
+[▶️ myBV 1.0 宣传视频](https://youtu.be/hpoMSUTNKps)
+
 ## 界面
 
 以下截图来自 Android 模拟器实拍，同一版本 `1.0.0.r1139`，覆盖手机、平板、电视、折叠屏与双面屏五种形态。
