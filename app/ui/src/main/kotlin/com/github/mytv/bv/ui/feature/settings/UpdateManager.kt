@@ -1,23 +1,15 @@
 package com.github.mytv.bv.ui.feature.settings
 
-import android.annotation.SuppressLint
-import android.app.PendingIntent
-import android.content.BroadcastReceiver
-import android.content.ClipData
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
-import android.content.IntentSender
 import android.content.pm.PackageInfo
 import android.content.pm.PackageInstaller
 import android.content.pm.PackageManager
-import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.os.SystemClock
 import android.provider.MediaStore
-import android.provider.Settings
-import androidx.core.content.FileProvider
 import com.github.mytv.bv.BuildConfig
 import com.github.mytv.bv.migration.LegacyMigrationContract
 import com.github.mytv.bv.network.GithubApi
@@ -31,7 +23,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -64,6 +55,8 @@ internal enum class UpdateStatus {
  *
  * @param downloadProgress 0..1 的下载进度，未知时为 null（首字节还没到）。
  * @param awaitingPermission 已跳去「安装未知应用」授权页，等用户从设置页回来再重试。
+ * @param awaitingConfirmation 系统要求用户确认，保留通知和应用内按钮两个入口。
+ * @param silentInstallExpected 当前安装源是否允许 Android 12+ 尝试静默更新，仅用于文案。
  */
 internal data class UpdateUiState(
     val status: UpdateStatus = UpdateStatus.Idle,
@@ -71,6 +64,8 @@ internal data class UpdateUiState(
     val downloadProgress: Float? = null,
     val errorDetail: String? = null,
     val awaitingPermission: Boolean = false,
+    val awaitingConfirmation: Boolean = false,
+    val silentInstallExpected: Boolean = false,
     val settingsAttempts: Int = 0,
     /** 启动时的静默检查：检查中不弹卡片，只有发现新版本才把状态推成 Ready。 */
     val silent: Boolean = false,
@@ -101,13 +96,18 @@ internal object UpdateManager {
     private val _state = MutableStateFlow(UpdateUiState())
     val state: StateFlow<UpdateUiState> = _state.asStateFlow()
 
-    /** 正在下载的协程；用户取消时取消它，文件交给 CacheManager 的阈值清理。 */
+    /** 正在下载的协程；取消后由下载器清理未完成的临时文件。 */
     private var downloadJob: Job? = null
 
-    /** 已经交给系统安装器、等它返回的 APK。 */
+    /** 已经交给系统安装器、等它返回的 APK；失败时保留，供「再试一次」复用。 */
     private var installingApk: File? = null
-    private var awaitingInstall = false
 
+    /** 后台无法直接拉起系统确认页时保存 Intent，供页面入口或通知再次拉起。 */
+    private var pendingConfirmation: Intent? = null
+
+    /** 当前会话 ID；旧会话被清理时的 ABORTED 回调不能覆盖新安装。 */
+    @Volatile
+    private var activeSessionId: Int? = null
 
     /**
      * 检查更新；[silent] 为 true 时只有存在更高版本才会把状态推到 Ready
@@ -132,10 +132,12 @@ internal object UpdateManager {
             result
                 .onSuccess { (latest, hasUpdate) ->
                     updateLogger.info { "Find latest version ${latest.name}" }
+                    val silentExpected = hasUpdate && silentInstallExpected(context)
                     _state.update {
                         it.copy(
                             release = latest,
                             silent = false,
+                            silentInstallExpected = silentExpected,
                             status = if (hasUpdate) {
                                 UpdateStatus.Ready
                             } else if (silent) {
@@ -163,11 +165,15 @@ internal object UpdateManager {
         }
     }
 
-    /** 用户接受更新：开始后台下载。已经在下载时忽略，避免点两下起两个任务。 */
+    /** 用户接受更新：开始后台下载。已经在下载或安装时忽略，避免点两下起两个任务。 */
     fun download(context: Context, release: Release? = _state.value.release) {
         val latest = release ?: return
-        if (_state.value.status == UpdateStatus.Downloading) return
+        if (_state.value.busy) return
         downloadJob?.cancel()
+        installingApk = null
+        pendingConfirmation = null
+        activeSessionId = null
+        cancelUpdateNotifications(context)
         _state.update {
             it.copy(
                 release = latest,
@@ -175,6 +181,8 @@ internal object UpdateManager {
                 errorDetail = null,
                 downloadProgress = null,
                 awaitingPermission = false,
+                awaitingConfirmation = false,
+                silentInstallExpected = silentInstallExpected(context),
                 settingsAttempts = 0,
                 silent = false,
             )
@@ -182,16 +190,19 @@ internal object UpdateManager {
         downloadJob = scope.launch {
             val result = withContext(Dispatchers.IO) {
                 runCatching {
-                    val dir = File(context.cacheDir, CacheManager.UPDATE_CACHE_DIR)
+                    // 更新包属于安装输入，不放可被系统随时清掉的 cacheDir。
+                    val dir = File(context.filesDir, "updates")
                     if (!dir.exists()) dir.mkdirs()
+                    dir.listFiles()
+                        ?.filter { it.isFile && it.extension.equals("apk", ignoreCase = true) }
+                        ?.forEach { it.delete() }
                     val file = File(dir, "${UUID.randomUUID()}.apk")
-                    file.createNewFile()
                     GithubApi.downloadUpdate(latest, file, progressListener())
                     file
                 }
             }
             result.onSuccess { file ->
-                // 下载完成后校验包名/版本/签名，再交给安装链
+                // 下载完成后校验包名/版本/minSdk/签名，再交给安装链。
                 val blocker = withContext(Dispatchers.IO) {
                     apkTargetBlocker(context, file)
                         ?: if (signatureMatches(context, file)) {
@@ -201,22 +212,17 @@ internal object UpdateManager {
                         }
                 }
                 if (blocker != null) {
+                    file.delete()
                     _state.update {
                         it.copy(status = UpdateStatus.InstallError, errorDetail = blocker, downloadProgress = null)
                     }
                     return@onSuccess
                 }
-                // 缓存写入后检查阈值；preserve 保护刚下载的安装包不被清理
                 withContext(Dispatchers.IO) {
-                    runCatching { CacheManager(context).checkCache(preserve = file) }
+                    runCatching { CacheManager(context).checkCache() }
                 }
-                _state.update { it.copy(status = UpdateStatus.Installing, downloadProgress = null) }
                 installingApk = file
-                if (installApk(context, file)) {
-                    awaitingInstall = true
-                } else {
-                    onInstallChainFailed(context, file)
-                }
+                retryInstall(context, file)
             }.onFailure {
                 // 用户主动取消（离开 App / 取消下载）不算失败
                 if (it is CancellationException) return@onFailure
@@ -255,195 +261,213 @@ internal object UpdateManager {
     }
 
     /** 用户关掉提示卡：回到 Idle，本进程不再自动弹出；下载中的话状态不受影响。 */
-    fun dismissPrompt() = _state.update { it.copy(status = UpdateStatus.Idle, silent = false) }
+    fun dismissPrompt() {
+        pendingConfirmation = null
+        _state.update {
+            it.copy(
+                status = UpdateStatus.Idle,
+                silent = false,
+                awaitingPermission = false,
+                awaitingConfirmation = false,
+            )
+        }
+    }
 
     /**
-     * 系统安装器是另一个应用：装上、取消之后本页只会 resume，不会重建。
-     * 回到前台时确认结果——装好了就关掉弹窗；从授权页回来则无条件重试一次安装，
-     * 仍装不上才按次数上限转手动安装。
+     * 从系统设置或安装确认页返回时只处理需要跨页面衔接的状态。
+     * 安装成功 / 失败由 PackageInstaller 广播为准，这里不再用轮询把「仍在安装」误判成取消。
      */
     fun onResume(context: Context) {
-        val apk = installingApk ?: return
-        val fromSettings = _state.value.awaitingPermission
-        if (!awaitingInstall && !fromSettings) return
-        awaitingInstall = false
-        installingApk = apk
+        if (!_state.value.awaitingPermission) return
+        val apk = installingApk
         _state.update { it.copy(awaitingPermission = false) }
+        if (apk == null) {
+            _state.update { it.copy(status = UpdateStatus.Idle) }
+            return
+        }
         scope.launch {
-            var installed = withContext(Dispatchers.IO) { installSucceeded(context, apk) }
-            if (!installed) {
-                // 安装器可能比 PackageManager 提交稍早返回，稍等一下再判一次
-                delay(1500)
-                installed = withContext(Dispatchers.IO) { installSucceeded(context, apk) }
+            if (canInstallPackages(context)) {
+                retryInstall(context, apk)
+            } else {
+                onInstallPermissionRequired(context, apk)
             }
-            if (installed) {
-                // 回到 Idle，提示卡随之收起
-                finishInstalled()
-                return@launch
-            }
-            // 授权页回来不重新判断权限（canRequestPackageInstalls 在盒子上恒 false，
-            // 问它等于白问），直接再走一遍安装链
-            if (fromSettings) {
-                if (installApk(context, apk)) {
-                    awaitingInstall = true
+        }
+    }
+
+    /** 错误卡片的「再试一次」：安装失败复用已校验 APK，下载失败重新下载，其余重新检查。 */
+    fun retry(context: Context) {
+        when (_state.value.status) {
+            UpdateStatus.InstallError -> {
+                val apk = installingApk
+                if (apk != null && apk.exists()) {
+                    scope.launch { retryInstall(context, apk) }
                 } else {
-                    onInstallChainFailed(context, apk)
+                    check(context)
                 }
-                return@launch
             }
-            _state.update {
-                it.copy(
-                    status = UpdateStatus.InstallError,
-                    errorDetail = context.getString(com.github.mytv.bv.appui.R.string.settings_update_install_cancelled),
+
+            UpdateStatus.DownloadError -> download(context)
+            else -> check(context)
+        }
+    }
+
+    private suspend fun retryInstall(context: Context, apk: File) {
+        if (!apk.exists()) {
+            onInstallFailure(PackageInstaller.STATUS_FAILURE_INVALID, "安装包不存在，请重新下载")
+            return
+        }
+        _state.update {
+            it.copy(
+                status = UpdateStatus.Installing,
+                errorDetail = null,
+                downloadProgress = null,
+                awaitingPermission = false,
+                awaitingConfirmation = false,
+                silentInstallExpected = silentInstallExpected(context),
+            )
+        }
+        pendingConfirmation = null
+        activeSessionId = null
+        val result = try {
+            installViaSession(context, apk) { sessionId -> activeSessionId = sessionId }
+        } catch (t: Throwable) {
+            if (t is CancellationException) throw t
+            if (t is SecurityException) {
+                SessionInstallResult.PermissionRequired
+            } else {
+                SessionInstallResult.Failed(t)
+            }
+        }
+        when (result) {
+            is SessionInstallResult.Committed -> {
+                updateLogger.info { "PackageInstaller session ${result.sessionId} committed" }
+            }
+
+            SessionInstallResult.PermissionRequired -> {
+                activeSessionId = null
+                onInstallPermissionRequired(context, apk)
+            }
+
+            is SessionInstallResult.Failed -> {
+                activeSessionId = null
+                onInstallFailure(
+                    PackageInstaller.STATUS_FAILURE,
+                    result.error.message ?: result.error::class.simpleName.orEmpty(),
                 )
             }
         }
     }
 
     /**
-     * 清空状态。安装成功时调用：此时下载已经结束，[downloadJob] 的 cancel 是空操作，
-     * 同时也兜住「用户中途取消下载」这条路径。
+     * 权限预检未通过时引导用户去设置；设置页打不开或已达尝试上限时导出 APK，
+     * 至少给用户一个可操作的手动安装入口。
      */
-    private fun finishInstalled() {
-        downloadJob?.cancel()
-        downloadJob = null
-        installingApk = null
-        awaitingInstall = false
-        _state.value = UpdateUiState()
-    }
-
-    /**
-     * 三级安装兜底全灭后的退路：有额度就跳「安装未知应用」授权页（用户回来再试），
-     * 跳不了或已到上限就把 APK 导到外部目录提示手动安装——不留「无法打开设置」的死路。
-     */
-    private suspend fun onInstallChainFailed(context: Context, apk: File) {
+    private suspend fun onInstallPermissionRequired(context: Context, apk: File) {
         val attempts = _state.value.settingsAttempts
-        if (attempts < MAX_SETTINGS_ATTEMPTS && openUnknownSourcesSettings(context)) {
+        if (attempts < MAX_SETTINGS_ATTEMPTS && openInstallPermissionSettings(context)) {
             _state.update {
                 it.copy(
                     settingsAttempts = attempts + 1,
                     awaitingPermission = true,
+                    awaitingConfirmation = false,
                     status = UpdateStatus.Installing,
                 )
             }
+            return
+        }
+        val exported = withContext(Dispatchers.IO) { exportApkForManualInstall(context, apk) }
+        val detail = if (exported != null) {
+            context.getString(com.github.mytv.bv.appui.R.string.settings_update_install_manual, exported)
         } else {
-            val exported = withContext(Dispatchers.IO) { exportApkForManualInstall(context, apk) }
-            val detail = if (exported != null) {
-                context.getString(com.github.mytv.bv.appui.R.string.settings_update_install_manual, exported)
-            } else {
-                context.getString(com.github.mytv.bv.appui.R.string.settings_update_install_export_failed)
-            }
+            context.getString(com.github.mytv.bv.appui.R.string.settings_update_install_export_failed)
+        }
+        _state.update {
+            it.copy(
+                status = UpdateStatus.InstallError,
+                awaitingPermission = false,
+                awaitingConfirmation = false,
+                errorDetail = detail,
+            )
+        }
+    }
+
+    /** 安装成功时清空状态和已提交的 APK；进程随后会被系统替换。 */
+    private fun finishInstalled() {
+        downloadJob?.cancel()
+        downloadJob = null
+        installingApk?.delete()
+        installingApk = null
+        pendingConfirmation = null
+        activeSessionId = null
+        _state.value = UpdateUiState()
+    }
+
+    /** 忽略旧会话被清理时迟到的状态广播；进程重启后没有 active ID 时仍接受系统结果。 */
+    fun shouldHandleInstallStatus(sessionId: Int, status: Int): Boolean {
+        val active = activeSessionId
+        if (active != null) return sessionId == active
+        if (status == PackageInstaller.STATUS_FAILURE_ABORTED) return false
+        return _state.value.status !in setOf(
+            UpdateStatus.Checking,
+            UpdateStatus.Downloading,
+            UpdateStatus.Installing,
+        )
+    }
+
+    /** PackageInstaller 要求用户确认：这是正常分支，不是失败。 */
+    fun onInstallPendingUserAction() {
+        _state.update {
+            it.copy(
+                status = UpdateStatus.Installing,
+                awaitingPermission = false,
+                awaitingConfirmation = true,
+                errorDetail = null,
+            )
+        }
+    }
+
+    /** 系统要求确认：保存确认 Intent，通知和页面按钮都可作为再次拉起的入口。 */
+    fun onInstallConfirmationRequired(confirm: Intent) {
+        pendingConfirmation = confirm
+        _state.update { it.copy(awaitingConfirmation = true) }
+    }
+
+    /** 页面上的「打开安装确认」入口；失败时保留 Intent，并重新给出通知入口。 */
+    fun launchPendingConfirmation(context: Context): Boolean {
+        val confirm = pendingConfirmation ?: return false
+        val launched = runCatching {
+            context.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }.isSuccess
+        if (!launched) {
             _state.update {
-                it.copy(status = UpdateStatus.InstallError, awaitingPermission = false, errorDetail = detail)
+                it.copy(
+                    errorDetail = context.getString(
+                        com.github.mytv.bv.appui.R.string.settings_update_install_confirm_launch_failed
+                    )
+                )
             }
+            showConfirmationNotification(context, confirm)
+        } else {
+            _state.update { it.copy(errorDetail = null) }
         }
-    }
-}
-
-/** 安装器 Intent：clipData 和 setData 都要给，部分 ROM 的安装器只读其中一个，漏一个就静默失败。 */
-private fun installIntent(uri: Uri, action: String) = Intent(action).apply {
-    addCategory(Intent.CATEGORY_DEFAULT)
-    setDataAndType(uri, "application/vnd.android.package-archive")
-    clipData = ClipData.newRawUri("", uri)
-    flags = Intent.FLAG_ACTIVITY_NEW_TASK
-    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-}
-
-/**
- * 二级 Intent 兜底拉起系统安装器：ACTION_VIEW → ACTION_INSTALL_PACKAGE（部分老 ROM 只认后者）。
- * 有没有安装权限是安装器自己的事：这里只负责拉起来，让 startActivity 的结果说话。
- */
-private fun startInstallerActivity(context: Context, file: File): Boolean {
-    val uri = installApkUri(context, file) ?: return false
-    return listOf(Intent.ACTION_VIEW, Intent.ACTION_INSTALL_PACKAGE).any { action ->
-        runCatching { context.startActivity(installIntent(uri, action)) }
-            .onFailure { updateLogger.warn(it) { "No activity handled install intent: $action" } }
-            .isSuccess
-    }
-}
-
-/**
- * 安装器 Intent 用的 APK URI。Android 7 起跨应用传 file:// 会抛 FileUriExposedException，
- * 必须走 FileProvider；Android 6 上小米电视等 ROM 的安装器 intent-filter 只声明了 file:
- * scheme，给 content:// 解析不到 Activity，此时退回 file:// 并把文件开放给安装器进程读取。
- *
- * 必须用实际 applicationId（debug 包带 .debug 后缀），BuildConfig.APPLICATION_ID 是 app:shared 里写死的。
- */
-@SuppressLint("SetWorldReadable")
-private fun installApkUri(context: Context, file: File): Uri? =
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-        runCatching { FileProvider.getUriForFile(context, "${context.packageName}.provider", file) }
-            .onFailure { updateLogger.warn(it) { "No FileProvider uri for install intent" } }
-            .getOrNull()
-    } else {
-        file.parentFile?.apply { setReadable(true, false); setExecutable(true, false) }
-        file.setReadable(true, false)
-        Uri.fromFile(file)
+        return launched
     }
 
-/** 会话安装结果广播的 action，与 manifest 里 intent-filter 的 ${applicationId} 前缀保持一致。 */
-private fun installStatusAction(context: Context) = "${context.packageName}.action.UPDATE_INSTALL_STATUS"
+    fun onInstallSuccess() {
+        finishInstalled()
+    }
 
-/** 会话安装的结果回调：系统要往 Intent 里写 EXTRA_STATUS，PendingIntent 必须是 MUTABLE。 */
-private fun statusIntentSender(context: Context): IntentSender {
-    val intent = Intent(context, UpdateInstallReceiver::class.java)
-        .setAction(installStatusAction(context))
-    val mutable = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0
-    return PendingIntent.getBroadcast(context, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or mutable)
-        .intentSender
-}
-
-/**
- * 三级兜底：PackageInstaller 会话安装，不依赖任何安装器 Activity 的 IntentFilter，
- * 电视盒子上「没有应用能响应安装 Intent」时仍有机会装上。写 APK 走 IO。
- */
-private suspend fun installViaSession(context: Context, file: File): Boolean =
-    withContext(Dispatchers.IO) {
-        runCatching {
-            val installer = context.packageManager.packageInstaller
-            val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
-                .apply { setSize(file.length()) }
-            installer.openSession(installer.createSession(params)).use { session ->
-                session.openWrite(file.name, 0, file.length()).use { output ->
-                    file.inputStream().use { input -> input.copyTo(output) }
-                    output.flush()
-                    // fsync 要 API 24+，minSdk 23 的设备只能用 flush
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) session.fsync(output)
-                }
-                session.commit(statusIntentSender(context))
-            }
+    fun onInstallFailure(status: Int, detail: String) {
+        updateLogger.warn { "Install failed status=$status detail=$detail" }
+        pendingConfirmation = null
+        _state.update {
+            it.copy(
+                status = UpdateStatus.InstallError,
+                awaitingPermission = false,
+                awaitingConfirmation = false,
+                errorDetail = detail,
+            )
         }
-            .onFailure { updateLogger.warn(it) { "PackageInstaller session install failed" } }
-            .isSuccess
-    }
-
-/**
- * 多级兜底拉起系统安装器：ACTION_VIEW → ACTION_INSTALL_PACKAGE → PackageInstaller 会话。
- * 任意一级成功即返回 true，全灭才轮到授权页 / 手动安装。
- */
-private suspend fun installApk(context: Context, file: File): Boolean {
-    if (startInstallerActivity(context, file)) return true
-    return installViaSession(context, file)
-}
-
-/**
- * 「安装未知应用」授权页逐级降级：Android 8 前是安全设置里的全局开关，之后是
- * 带包名的专页 → 全局页 → 应用详情页（开关在详情页里）。
- * 电视盒子上这些页面经常一个都没有，返回 false 让调用方转手动安装。
- */
-private fun openUnknownSourcesSettings(context: Context): Boolean {
-    val packageUri = Uri.parse("package:${context.packageName}")
-    val intents = listOfNotNull(
-        // Android 8 之前没有按应用授予的「安装未知应用」，全局开关在安全设置里
-        Intent(Settings.ACTION_SECURITY_SETTINGS).takeIf { Build.VERSION.SDK_INT < Build.VERSION_CODES.O },
-        Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, packageUri),
-        Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES),
-        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, packageUri),
-    )
-    return intents.any { intent ->
-        runCatching { context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-            .onFailure { updateLogger.warn(it) { "No activity handled settings intent: ${intent.action}" } }
-            .isSuccess
     }
 }
 
@@ -487,22 +511,6 @@ private fun exportToDownloads(context: Context, apk: File): String? {
     }.getOrNull()
 }
 
-/**
- * PackageInstaller 会话安装的结果回调。界面刷新靠回 ON_RESUME 后查 PackageManager，
- * 这里只记日志，并在 STATUS_PENDING_USER_ACTION 时补拉系统的确认界面（部分 ROM 不自己弹）。
- */
-class UpdateInstallReceiver : BroadcastReceiver() {
-    override fun onReceive(context: Context, intent: Intent) {
-        val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, Int.MIN_VALUE)
-        val message = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)
-        updateLogger.info { "PackageInstaller status=$status message=$message" }
-        if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
-            @Suppress("DEPRECATION")
-            val confirm = intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT) ?: return
-            runCatching { context.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-        }
-    }
-}
 
 private val signatureFlags: Int
     get() = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
@@ -569,8 +577,8 @@ private fun signatureMatches(context: Context, apk: File): Boolean {
 }
 
 /**
- * 装错包 / 降级保护：安装包的包名必须与预期一致（桥接版装的是 myBV，同包自更新装的是自己），
- * versionCode 不能低于已安装版本。读不到安装包信息时放行，交给系统安装器兜底。
+ * 装错包 / 降级 / 系统版本保护：包名必须与预期一致，versionCode 必须严格高于已安装版本，
+ * minSdk 不能高于当前设备。桥接版首次安装 myBV 时目标包尚未安装，没有版本可比。
  */
 private fun apkTargetBlocker(context: Context, apk: File): String? = runCatching {
     val pm = context.packageManager
@@ -579,50 +587,45 @@ private fun apkTargetBlocker(context: Context, apk: File): String? = runCatching
     } else {
         @Suppress("DEPRECATION")
         pm.getPackageArchiveInfo(apk.absolutePath, 0)
-    } ?: return@runCatching null
+    } ?: return@runCatching "无法解析安装包，文件可能已损坏"
     val expected = if (context.packageName == LegacyMigrationContract.LEGACY_APP_ID) {
         LegacyMigrationContract.NEW_APP_ID
     } else {
         context.packageName
     }
     if (archive.packageName != expected) return@runCatching "安装包与当前应用不匹配（${archive.packageName}）"
-    val installed = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        pm.getPackageInfo(archive.packageName, PackageManager.PackageInfoFlags.of(0L))
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+        val minSdk = archive.applicationInfo?.minSdkVersion
+        if (minSdk != null && minSdk > Build.VERSION.SDK_INT) {
+            return@runCatching "安装包要求 Android API $minSdk，当前设备为 API ${Build.VERSION.SDK_INT}"
+        }
+    }
+    val installed = runCatching {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            pm.getPackageInfo(archive.packageName, PackageManager.PackageInfoFlags.of(0L))
+        } else {
+            @Suppress("DEPRECATION")
+            pm.getPackageInfo(archive.packageName, 0)
+        }
+    }.getOrNull() ?: return@runCatching null
+    val archiveVersion = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+        archive.longVersionCode
     } else {
         @Suppress("DEPRECATION")
-        pm.getPackageInfo(archive.packageName, 0)
-    } ?: return@runCatching null // 目标应用还没装过（桥接版首次装 myBV），没有降级可言
-    @Suppress("DEPRECATION")
-    if (archive.versionCode < installed.versionCode) {
-        "安装包版本 ${archive.versionCode} 低于已安装的 ${installed.versionCode}"
+        archive.versionCode.toLong()
+    }
+    val installedVersion = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+        installed.longVersionCode
+    } else {
+        @Suppress("DEPRECATION")
+        installed.versionCode.toLong()
+    }
+    if (archiveVersion <= installedVersion) {
+        "安装包版本 $archiveVersion 不高于已安装的 $installedVersion"
     } else {
         null
     }
-}.getOrNull()
-
-/**
- * 系统安装器返回后确认是否真的装上了：拿安装包的包名去查已安装版本，versionCode 不低于安装包即算成功。
- * 同包自更新和桥接版装 myBV 走同一套判断；读不到安装包信息按未安装处理。
- */
-private fun installSucceeded(context: Context, apk: File): Boolean = runCatching {
-    val pm = context.packageManager
-    val flags = signatureFlags
-    val archive = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        pm.getPackageArchiveInfo(apk.absolutePath, PackageManager.PackageInfoFlags.of(flags.toLong()))
-    } else {
-        @Suppress("DEPRECATION")
-        pm.getPackageArchiveInfo(apk.absolutePath, flags)
-    } ?: return@runCatching false
-    // 桥接版装的是另一个应用，按安装包自己的包名查；同包自更新则查自己
-    val installed = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        pm.getPackageInfo(archive.packageName, PackageManager.PackageInfoFlags.of(0L))
-    } else {
-        @Suppress("DEPRECATION")
-        pm.getPackageInfo(archive.packageName, 0)
-    }
-    @Suppress("DEPRECATION")
-    installed.versionCode >= archive.versionCode
-}.getOrDefault(false)
+}.getOrElse { "无法校验安装包：${it.message ?: it::class.simpleName}" }
 
 /**
  * 是否有可装的更新。桥接版装的是另一个应用（myBV），拿自己的 versionCode 和 myBV 的

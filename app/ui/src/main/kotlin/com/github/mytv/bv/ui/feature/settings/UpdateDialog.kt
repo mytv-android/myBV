@@ -1,5 +1,10 @@
 package com.github.mytv.bv.ui.feature.settings
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
@@ -29,7 +34,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,6 +51,8 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -64,13 +74,31 @@ import kotlin.math.roundToInt
  * 下载进行中（[UpdateStatus.Downloading]）它退出组合树，由 [UpdatePillHost] 的 pill 接管——
  * 这正是「下载时可以继续浏览」的实现方式：没有窗口挡在前面。
  *
- * 同时承担系统安装器返回后的结果确认：安装器是另一个应用，回来只有 ON_RESUME，
- * 这个宿主常驻，所以安装中途提示卡被收起也不会漏掉结果。
+ * 同时承担「安装未知应用」授权页返回后的续装；安装成功 / 失败由 PackageInstaller 广播驱动。
  */
 @Composable
 fun UpdatePromptHost() {
     val context = LocalContext.current
     val state by UpdateManager.state.collectAsStateWithLifecycle()
+    var notificationPermissionRequested by rememberSaveable { mutableStateOf(false) }
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) {
+        // 拒绝通知权限也不阻断更新；系统确认页和应用内确认按钮仍可用。
+        UpdateManager.download(context)
+    }
+    val startDownload: () -> Unit = {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            !notificationPermissionRequested &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            notificationPermissionRequested = true
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            UpdateManager.download(context)
+        }
+    }
 
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
@@ -86,10 +114,12 @@ fun UpdatePromptHost() {
     SettingsUpdateDialog(
         state = state,
         onConfirm = {
-            if (state.status == UpdateStatus.Ready) {
-                UpdateManager.download(context)
-            } else {
-                UpdateManager.check(context)
+            when {
+                state.status == UpdateStatus.Ready -> startDownload()
+                state.status == UpdateStatus.Installing && state.awaitingConfirmation ->
+                    UpdateManager.launchPendingConfirmation(context)
+
+                else -> UpdateManager.retry(context)
             }
         },
         onDismiss = UpdateManager::dismissPrompt,
@@ -103,6 +133,8 @@ private fun SettingsUpdateDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val context = LocalContext.current
+    val notificationsEnabled = NotificationManagerCompat.from(context).areNotificationsEnabled()
     val busy = state.busy
     val ready = state.status == UpdateStatus.Ready
     // 安装中按钮禁用避免误触，但返回键必须能退出：安装完从安装器返回时卡片还停在「安装中」，
@@ -111,8 +143,9 @@ private fun SettingsUpdateDialog(
     val dismissRequester = remember { FocusRequester() }
     val confirmRequester = remember { FocusRequester() }
     val hasConfirm = ready || state.status == UpdateStatus.CheckError ||
-        state.status == UpdateStatus.DownloadError || state.status == UpdateStatus.InstallError
-    LaunchedEffect(state.status) {
+        state.status == UpdateStatus.DownloadError || state.status == UpdateStatus.InstallError ||
+        (state.status == UpdateStatus.Installing && state.awaitingConfirmation)
+    LaunchedEffect(state.status, state.awaitingConfirmation) {
         withFrameNanos { }
         if (hasConfirm) confirmRequester.tryFocusEnter() else dismissRequester.tryFocusEnter()
     }
@@ -150,19 +183,42 @@ private fun SettingsUpdateDialog(
                     style = BvType.Label,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                Text(
+                    stringResource(
+                        if (state.silentInstallExpected) {
+                            R.string.settings_update_install_hint_silent
+                        } else {
+                            R.string.settings_update_install_hint_confirm
+                        }
+                    ),
+                    style = BvType.Label,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
 
             else -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 val bodyText = when (state.status) {
-                    UpdateStatus.Installing -> if (state.awaitingPermission) {
-                        // 已跳去授权页：告诉用户回来会自动重试，这是第几次
-                        stringResource(
-                            R.string.settings_update_body_grant_permission,
-                            state.settingsAttempts,
-                            MAX_SETTINGS_ATTEMPTS,
+                    UpdateStatus.Installing -> when {
+                        state.awaitingPermission ->
+                            // 已跳去授权页：告诉用户回来会自动重试，这是第几次
+                            stringResource(
+                                R.string.settings_update_body_grant_permission,
+                                state.settingsAttempts,
+                                MAX_SETTINGS_ATTEMPTS,
+                            )
+
+                        state.awaitingConfirmation -> stringResource(
+                            if (notificationsEnabled) {
+                                R.string.settings_update_body_awaiting_confirmation
+                            } else {
+                                R.string.settings_update_body_awaiting_confirmation_no_notification
+                            }
                         )
-                    } else {
-                        stringResource(R.string.settings_update_body_installing)
+
+                        state.silentInstallExpected ->
+                            stringResource(R.string.settings_update_body_installing_silent)
+
+                        else -> stringResource(R.string.settings_update_body_installing_confirm)
                     }
 
                     UpdateStatus.DownloadError -> stringResource(R.string.settings_update_body_download_error)
@@ -183,6 +239,12 @@ private fun SettingsUpdateDialog(
         SettingsDialogActions(
             confirm = when (state.status) {
                 UpdateStatus.Ready -> stringResource(R.string.settings_update_now)
+                UpdateStatus.Installing -> if (state.awaitingConfirmation) {
+                    stringResource(R.string.settings_update_open_confirm)
+                } else {
+                    null
+                }
+
                 UpdateStatus.CheckError, UpdateStatus.DownloadError, UpdateStatus.InstallError ->
                     stringResource(R.string.settings_update_retry)
 
@@ -199,7 +261,7 @@ private fun SettingsUpdateDialog(
                 }
             ),
             onDismiss = dismiss,
-            dismissEnabled = !busy,
+            dismissEnabled = !busy || state.awaitingConfirmation,
             confirmRequester = confirmRequester,
             dismissRequester = dismissRequester,
         )

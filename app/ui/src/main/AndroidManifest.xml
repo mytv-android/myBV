@@ -117,12 +117,21 @@
                 android:value="tcl_launcher_card.png" />
         </activity>
 
-        <!-- PackageInstaller 会话安装的结果回调（三级安装兜底）；系统往 Intent 里写安装状态 -->
+        <!-- PackageInstaller 会话安装的结果回调；系统往 Intent 里写安装状态 -->
         <receiver
             android:name="com.github.mytv.bv.ui.feature.settings.UpdateInstallReceiver"
             android:exported="false">
             <intent-filter>
                 <action android:name="${applicationId}.action.UPDATE_INSTALL_STATUS" />
+            </intent-filter>
+        </receiver>
+
+        <!-- 自更新替换 APK 后恢复不依赖 MainActivity 启动的周期任务。 -->
+        <receiver
+            android:name="com.github.mytv.bv.ui.feature.settings.PackageReplacedReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
 

@@ -344,6 +344,12 @@ object GithubApi {
                         output.flush()
                     }
                 }
+                val expectedSize = downloadAsset.size.toLong()
+                if (expectedSize > 0 && file.length() != expectedSize) {
+                    throw GithubApiException(
+                        "下载内容长度不符（期望 $expectedSize 字节，实际 ${file.length()} 字节）"
+                    )
+                }
                 check(file.startsWithZipMagic()) { "下载内容不是有效的 APK（可能被网络拦截）" }
                 downloadAsset.sha256?.let { expected ->
                     check(file.sha256Hex().equals(expected, ignoreCase = true)) {

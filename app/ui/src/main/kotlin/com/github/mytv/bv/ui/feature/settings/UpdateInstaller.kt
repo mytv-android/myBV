@@ -1,0 +1,216 @@
+package com.github.mytv.bv.ui.feature.settings
+
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageInstaller
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import com.github.mytv.bv.appui.R
+import com.github.mytv.bv.migration.LegacyMigrationContract
+import io.github.oshai.kotlinlogging.KotlinLogging
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.File
+
+private val installerLogger = KotlinLogging.logger("BvUpdateInstaller")
+
+internal const val EXTRA_UPDATE_SESSION_ID = "com.github.mytv.bv.extra.UPDATE_SESSION_ID"
+
+/** 与 manifest 中 ${applicationId}.action.UPDATE_INSTALL_STATUS 保持一致。 */
+internal fun installStatusAction(context: Context): String =
+    "${context.packageName}.action.UPDATE_INSTALL_STATUS"
+
+/** Android 8 起，发起安装前必须获得本应用专属的「安装未知应用」授权。 */
+internal fun canInstallPackages(context: Context): Boolean =
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+        true
+    } else {
+        runCatching { context.packageManager.canRequestPackageInstalls() }.getOrDefault(false)
+    }
+
+/**
+ * 打开「安装未知应用」授权页。部分电视 ROM 不认专页，逐级回退到全局页和应用详情页。
+ *
+ * @return 是否成功拉起至少一个设置页面。
+ */
+internal fun openInstallPermissionSettings(context: Context): Boolean {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return true
+    val packageUri = Uri.parse("package:${context.packageName}")
+    val intents = listOf(
+        Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, packageUri),
+        Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES),
+        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, packageUri),
+        Intent(Settings.ACTION_SECURITY_SETTINGS),
+    )
+    return intents.any { intent ->
+        runCatching { context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            .onFailure { installerLogger.warn(it) { "No activity handled settings intent: ${intent.action}" } }
+            .isSuccess
+    }
+}
+
+/**
+ * 只有 Android 12+ 且本应用已经是目标包的 installer of record 时，系统才有可能采纳
+ * USER_ACTION_NOT_REQUIRED。OEM ROM 仍可能强制确认，因此这里只用于提示文案。
+ */
+internal fun silentInstallExpected(context: Context): Boolean {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return false
+    // 桥接版安装 myBV 属于新装另一个应用，不是更新，系统一定要求确认。
+    if (context.packageName == LegacyMigrationContract.LEGACY_APP_ID) return false
+    val installer = runCatching {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            context.packageManager.getInstallSourceInfo(context.packageName).installingPackageName
+        } else {
+            @Suppress("DEPRECATION")
+            context.packageManager.getInstallerPackageName(context.packageName)
+        }
+    }.getOrNull()
+    return installer == context.packageName
+}
+
+internal sealed interface SessionInstallResult {
+    data class Committed(val sessionId: Int) : SessionInstallResult
+    data object PermissionRequired : SessionInstallResult
+    data class Failed(val error: Throwable) : SessionInstallResult
+}
+
+/**
+ * PackageInstaller 会话安装的主路径。APK 字节直接写入 session，不经过 FileProvider。
+ *
+ * commit 成功后 session 归系统所有，这里不再 abandon；创建或写入失败时清理刚创建的 session。
+ */
+internal suspend fun installViaSession(
+    context: Context,
+    file: File,
+    onSessionCreated: (Int) -> Unit = {},
+): SessionInstallResult {
+    if (!canInstallPackages(context)) return SessionInstallResult.PermissionRequired
+    return withContext(Dispatchers.IO) {
+        val installer = context.packageManager.packageInstaller
+
+        val targetPackage = if (context.packageName == LegacyMigrationContract.LEGACY_APP_ID) {
+            LegacyMigrationContract.NEW_APP_ID
+        } else {
+            context.packageName
+        }
+        val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
+            setAppPackageName(targetPackage)
+            setSize(file.length())
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                setInstallReason(PackageManager.INSTALL_REASON_USER)
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                // 只是请求：非 installer of record、非更新或 OEM 策略都会退回用户确认。
+                setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                setPackageSource(PackageInstaller.PACKAGE_SOURCE_DOWNLOADED_FILE)
+            }
+        }
+
+        val sessionId = try {
+            installer.createSession(params)
+        } catch (t: Throwable) {
+            if (t is CancellationException) throw t
+            installerLogger.warn(t) { "Failed to create PackageInstaller session" }
+            runCatching { installer.mySessions }.getOrNull()?.forEach { info ->
+                runCatching { installer.abandonSession(info.sessionId) }
+            }
+            return@withContext if (t is SecurityException) {
+                SessionInstallResult.PermissionRequired
+            } else {
+                SessionInstallResult.Failed(t)
+            }
+        }
+        onSessionCreated(sessionId)
+        // 新会话已登记后再清理旧会话，避免旧会话的 ABORTED 回调覆盖本次安装状态。
+        runCatching { installer.mySessions }
+            .getOrNull()
+            ?.filter { it.sessionId != sessionId }
+            ?.forEach { info ->
+                runCatching { installer.abandonSession(info.sessionId) }
+                    .onFailure { installerLogger.warn(it) { "Failed to abandon stale session ${info.sessionId}" } }
+            }
+        var committed = false
+        try {
+            installer.openSession(sessionId).use { session ->
+                file.inputStream().use { input ->
+                    session.openWrite("base.apk", 0, file.length()).use { output ->
+                        input.copyTo(output, 64 * 1024)
+                        output.flush()
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                            session.fsync(output)
+                        }
+                    }
+                }
+                val resultIntent = Intent(context, UpdateInstallReceiver::class.java)
+                    .setAction(installStatusAction(context))
+                    .putExtra(EXTRA_UPDATE_SESSION_ID, sessionId)
+                val mutable = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    PendingIntent.FLAG_MUTABLE
+                } else {
+                    0
+                }
+                val pendingIntent = PendingIntent.getBroadcast(
+                    context,
+                    sessionId,
+                    resultIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or mutable,
+                )
+                session.commit(pendingIntent.intentSender)
+                committed = true
+            }
+            SessionInstallResult.Committed(sessionId)
+        } catch (t: Throwable) {
+            if (!committed) runCatching { installer.abandonSession(sessionId) }
+            if (t is CancellationException) throw t
+            if (committed) {
+                // close() 在 commit 后抛错时不能把已交给系统的会话当成失败再清理。
+                SessionInstallResult.Committed(sessionId)
+            } else {
+                installerLogger.warn(t) { "PackageInstaller session install failed" }
+                if (t is SecurityException) {
+                    SessionInstallResult.PermissionRequired
+                } else {
+                    SessionInstallResult.Failed(t)
+                }
+            }
+        }
+    }
+}
+
+/** PackageInstaller 状态码转成用户可读原因。 */
+internal fun describeInstallStatus(context: Context, status: Int, message: String?): String {
+    val detail = message?.takeIf { it.isNotBlank() }?.let { "：$it" }.orEmpty()
+    return when (status) {
+        PackageInstaller.STATUS_FAILURE_BLOCKED ->
+            context.getString(R.string.settings_update_install_failure_blocked) + detail
+        PackageInstaller.STATUS_FAILURE_ABORTED ->
+            context.getString(R.string.settings_update_install_cancelled)
+        PackageInstaller.STATUS_FAILURE_INVALID ->
+            context.getString(R.string.settings_update_install_failure_invalid) + detail
+        PackageInstaller.STATUS_FAILURE_CONFLICT ->
+            context.getString(R.string.settings_update_install_failure_conflict) + detail
+        PackageInstaller.STATUS_FAILURE_STORAGE ->
+            context.getString(R.string.settings_update_install_failure_storage) + detail
+        PackageInstaller.STATUS_FAILURE_INCOMPATIBLE ->
+            context.getString(R.string.settings_update_install_failure_incompatible) + detail
+        else -> context.getString(
+            R.string.settings_update_install_failure_generic,
+            message?.takeIf { it.isNotBlank() } ?: "未知错误",
+        )
+    }
+}
+
+/** Android 13+ 使用带类型版本，避免读取系统确认 Intent 时的弃用警告。 */
+internal fun confirmIntent(intent: Intent): Intent? =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        intent.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)
+    } else {
+        @Suppress("DEPRECATION")
+        intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)
+    }
