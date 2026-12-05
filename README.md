@@ -16,7 +16,11 @@ myBV 是 [BV](https://github.com/mytv-android/bv) 的后续维护版本，适配
 
 ## 宣传视频
 
-[▶️ myBV 1.0 宣传视频](https://youtu.be/hpoMSUTNKps)
+<p align="center">
+  <a href="https://youtu.be/hpoMSUTNKps">
+    <img src="https://i.ytimg.com/vi/hpoMSUTNKps/maxresdefault.jpg" alt="myBV 1.0 宣传视频" width="640" style="border-radius: 16px;">
+  </a>
+</p>
 
 ## 界面
 
