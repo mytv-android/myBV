@@ -180,19 +180,30 @@ internal fun SettingSwitchRow(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
 ) {
+    val titleColor = if (enabled) {
+        MaterialTheme.colorScheme.onSurface
+    } else {
+        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+    }
+    val subtitleColor = if (enabled) {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
+    }
     Row(
         modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text(title, style = SwitchTitleStyle, color = MaterialTheme.colorScheme.onSurface)
+            Text(title, style = SwitchTitleStyle, color = titleColor)
             if (!subtitle.isNullOrEmpty()) {
-                Text(subtitle, style = BvType.Meta, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(subtitle, style = BvType.Meta, color = subtitleColor)
             }
         }
-        BvSwitch(checked = checked, onCheckedChange = onCheckedChange)
+        BvSwitch(checked = checked, onCheckedChange = onCheckedChange, enabled = enabled)
     }
 }
 

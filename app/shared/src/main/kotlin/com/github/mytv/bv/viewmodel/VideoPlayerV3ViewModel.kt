@@ -30,6 +30,7 @@ import dev.aaa1115910.bilisubtitle.entity.SubtitleItem
 import com.github.mytv.bv.BVApp
 import com.github.mytv.bv.entity.proxy.ProxyArea
 import com.github.mytv.bv.network.SponsorBlockApi
+import com.github.mytv.bv.network.SponsorBlockConfig
 import com.github.mytv.bv.player.AbstractVideoPlayer
 import com.github.mytv.bv.player.danmaku.DanmakuView
 import com.github.mytv.bv.player.danmaku.model.Danmaku
@@ -449,7 +450,9 @@ class VideoPlayerV3ViewModel(
     /** 普通视频（有 bvid）才查空降助手；失败或未开启时静默返回，不影响起播。 */
     private fun loadSponsorSegments(aid: Long, cid: Long) {
         // PGC 没有 bvid，空降助手只对普通 UGC 视频有效
-        if (!Prefs.skipSponsorSegments || currentEpid != 0 || aid <= 0L || cid <= 0L) {
+        if (!SponsorBlockConfig.AVAILABLE || !Prefs.skipSponsorSegments ||
+            currentEpid != 0 || aid <= 0L || cid <= 0L
+        ) {
             sponsorSegments = emptyList()
             return
         }

@@ -28,6 +28,7 @@ import com.github.mytv.bv.entity.ThemePrefs
 import com.github.mytv.bv.entity.ThemeSource
 import com.github.mytv.bv.entity.ThemeType
 import com.github.mytv.bv.network.GithubMirror
+import com.github.mytv.bv.network.SponsorBlockConfig
 import com.github.mytv.bv.player.danmaku.DanmakuLaneDensity
 import com.github.mytv.bv.player.entity.Audio
 import com.github.mytv.bv.player.entity.AudioBalanceLevel
@@ -662,13 +663,15 @@ object Prefs {
             dsm.editPreference(PrefKeys.prefShowDebugInfoKey, value)
         }
 
-    /** 使用空降助手标注自动跳过 UP 推广/赞助片段，默认关闭 */
+    /** 使用空降助手标注自动跳过 UP 推广/赞助片段；上游服务停止后强制关闭 */
     var skipSponsorSegments: Boolean
-        get() = runBlocking {
+        get() = SponsorBlockConfig.AVAILABLE && runBlocking {
             dsm.getPreferenceFlow(PrefKeys.prefSkipSponsorSegmentsRequest).first()
         }
-        set(value) = runBlocking {
-            dsm.editPreference(PrefKeys.prefSkipSponsorSegmentsKey, value)
+        set(value) {
+            if (SponsorBlockConfig.AVAILABLE) {
+                runBlocking { dsm.editPreference(PrefKeys.prefSkipSponsorSegmentsKey, value) }
+            }
         }
 
     /** 电视端长按确认键行为，默认加速播放（照搬 fantasy） */

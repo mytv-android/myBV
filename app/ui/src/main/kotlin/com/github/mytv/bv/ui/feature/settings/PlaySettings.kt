@@ -20,6 +20,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.github.mytv.bv.appui.R
 import com.github.mytv.bv.entity.PlayerType
+import com.github.mytv.bv.network.SponsorBlockConfig
 import com.github.mytv.bv.player.entity.Audio
 import com.github.mytv.bv.player.entity.AudioBalanceLevel
 import com.github.mytv.bv.player.entity.PlayMode
@@ -265,12 +266,17 @@ internal fun PlaySettings(container: SettingsContainer) {
         )
         SettingSwitchRow(
             title = stringResource(R.string.settings_play_skip_sponsor_segments),
-            subtitle = stringResource(R.string.settings_play_skip_sponsor_segments_desc),
-            checked = skipSponsorSegments,
+            subtitle = if (SponsorBlockConfig.AVAILABLE) {
+                stringResource(R.string.settings_play_skip_sponsor_segments_desc)
+            } else {
+                stringResource(R.string.settings_play_skip_sponsor_segments_unavailable)
+            },
+            checked = SponsorBlockConfig.AVAILABLE && skipSponsorSegments,
             onCheckedChange = {
                 skipSponsorSegments = it
                 PreferenceWrites.enqueue { Prefs.skipSponsorSegments = it }
             },
+            enabled = SponsorBlockConfig.AVAILABLE,
         )
         SettingSwitchRow(
             title = stringResource(R.string.settings_play_show_player_logs),

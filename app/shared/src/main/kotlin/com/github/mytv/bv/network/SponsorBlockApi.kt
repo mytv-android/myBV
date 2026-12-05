@@ -52,7 +52,7 @@ object SponsorBlockApi {
     )
 
     suspend fun getSegments(bvid: String, cid: Long): List<SponsorSegment> {
-        if (bvid.isBlank() || cid <= 0L) return emptyList()
+        if (!SponsorBlockConfig.AVAILABLE || bvid.isBlank() || cid <= 0L) return emptyList()
         val cacheKey = "$bvid:$cid"
         cache[cacheKey]?.let { return it }
 

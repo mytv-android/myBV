@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_play_skip_sponsor_segments_unavailable">上游空降助手服务已停止，功能暂不可用</string>
+</resources>
