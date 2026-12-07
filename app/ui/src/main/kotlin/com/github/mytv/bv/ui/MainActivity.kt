@@ -12,7 +12,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.lifecycleScope
 import androidx.navigation.compose.rememberNavController
 import com.github.mytv.bv.BVApp
@@ -55,8 +54,6 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        var preferencesReady = false
-        installSplashScreen().setKeepOnScreenCondition { !preferencesReady }
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         deepLinkIntent = intent
@@ -68,7 +65,7 @@ class MainActivity : ComponentActivity() {
             runCatching { CacheManager(applicationContext).checkCache() }
         }
         lifecycleScope.launch {
-            // 保留启动画面直到真实主题就绪，避免阻塞主线程或先显示错误的主题。
+            // 首帧推迟到主题偏好读完后再画，避免先按旧主题渲染一下再跳变。
             PreferenceWrites.awaitPending()
             val (initialPrefs, showFps, initialHapticFeedbackEnabled) = withContext(Dispatchers.IO) {
                 Triple(Prefs.themePrefsFlow.first(), Prefs.showFps, Prefs.hapticFeedbackEnabled)
@@ -90,7 +87,6 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
-            preferencesReady = true
         }
     }
 
