@@ -3,7 +3,6 @@ package com.github.mytv.bv.ui.feature.settings
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageInfo
 import android.content.pm.PackageInstaller
 import android.content.pm.PackageManager
 import android.os.Build
@@ -30,9 +29,6 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.security.MessageDigest
-import java.security.cert.CertificateFactory
-import java.security.cert.X509Certificate
 import java.util.UUID
 
 private val updateLogger = KotlinLogging.logger("BvUpdateManager")
@@ -202,14 +198,9 @@ internal object UpdateManager {
                 }
             }
             result.onSuccess { file ->
-                // 下载完成后校验包名/版本/minSdk/签名，再交给安装链。
+                // 下载完成后只校验 minSdk，其余交给系统安装器。
                 val blocker = withContext(Dispatchers.IO) {
                     apkTargetBlocker(context, file)
-                        ?: if (signatureMatches(context, file)) {
-                            null
-                        } else {
-                            "更新包签名与当前应用不一致，无法覆盖安装"
-                        }
                 }
                 if (blocker != null) {
                     file.delete()
@@ -512,73 +503,8 @@ private fun exportToDownloads(context: Context, apk: File): String? {
 }
 
 
-private val signatureFlags: Int
-    get() = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-        PackageManager.GET_SIGNING_CERTIFICATES
-    } else {
-        @Suppress("DEPRECATION")
-        PackageManager.GET_SIGNATURES
-    }
-
-/** 签名证书公钥的 SHA-256；多个签名者用逗号分隔，读不到返回 null。 */
-private fun PackageInfo.signerDigest(): String? = runCatching {
-    val signatures = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-        signingInfo?.apkContentsSigners
-    } else {
-        @Suppress("DEPRECATION")
-        signatures
-    }
-    signatures?.joinToString(",") { signature ->
-        val cert = CertificateFactory.getInstance("X.509")
-            .generateCertificate(signature.toByteArray().inputStream()) as X509Certificate
-        MessageDigest.getInstance("SHA-256").digest(cert.encoded)
-            .joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') }
-    }
-}.getOrNull()
-
 /**
- * 更新包与本机签名不一致时，系统安装器只会给一句「应用未安装」。
- * 提前判断并说明原因（本地 debug 包装 CI 包就是这种情况）；读不到签名时放行，交给系统兜底。
- */
-private fun signatureMatches(context: Context, apk: File): Boolean {
-    val pm = context.packageManager
-    val flags = signatureFlags
-    val installedInfo = runCatching {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            pm.getPackageInfo(context.packageName, PackageManager.PackageInfoFlags.of(flags.toLong()))
-        } else {
-            @Suppress("DEPRECATION")
-            pm.getPackageInfo(context.packageName, flags)
-        }
-    }.getOrNull()
-    val archiveInfo = runCatching {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            pm.getPackageArchiveInfo(apk.absolutePath, PackageManager.PackageInfoFlags.of(flags.toLong()))
-        } else {
-            @Suppress("DEPRECATION")
-            pm.getPackageArchiveInfo(apk.absolutePath, flags)
-        }
-    }.getOrNull()
-    val installed = installedInfo?.signerDigest()
-    val archive = archiveInfo?.signerDigest()
-
-    // 桥接版更新到 myBV 是“新装另一个应用”，允许签名换新；优先用构建时固定的证书指纹。
-    if (context.packageName == LegacyMigrationContract.LEGACY_APP_ID &&
-        archiveInfo?.packageName == LegacyMigrationContract.NEW_APP_ID
-    ) {
-        val pinned = BuildConfig.MYBV_CERT_SHA256.trim()
-        if (pinned.isNotEmpty()) {
-            return archive.equals(pinned, ignoreCase = true)
-        }
-    }
-
-    if (installed.isNullOrEmpty() || archive.isNullOrEmpty()) return true
-    return installed.equals(archive, ignoreCase = true)
-}
-
-/**
- * 装错包 / 降级 / 系统版本保护：包名必须与预期一致，versionCode 必须严格高于已安装版本，
- * minSdk 不能高于当前设备。桥接版首次安装 myBV 时目标包尚未安装，没有版本可比。
+ * 只校验 APK 的 minSdk；包名、版本、签名、ABI 等交给系统安装器判断。
  */
 private fun apkTargetBlocker(context: Context, apk: File): String? = runCatching {
     val pm = context.packageManager
@@ -587,45 +513,15 @@ private fun apkTargetBlocker(context: Context, apk: File): String? = runCatching
     } else {
         @Suppress("DEPRECATION")
         pm.getPackageArchiveInfo(apk.absolutePath, 0)
-    } ?: return@runCatching "无法解析安装包，文件可能已损坏"
-    val expected = if (context.packageName == LegacyMigrationContract.LEGACY_APP_ID) {
-        LegacyMigrationContract.NEW_APP_ID
-    } else {
-        context.packageName
-    }
-    if (archive.packageName != expected) return@runCatching "安装包与当前应用不匹配（${archive.packageName}）"
+    } ?: return@runCatching null
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
         val minSdk = archive.applicationInfo?.minSdkVersion
         if (minSdk != null && minSdk > Build.VERSION.SDK_INT) {
             return@runCatching "安装包要求 Android API $minSdk，当前设备为 API ${Build.VERSION.SDK_INT}"
         }
     }
-    val installed = runCatching {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            pm.getPackageInfo(archive.packageName, PackageManager.PackageInfoFlags.of(0L))
-        } else {
-            @Suppress("DEPRECATION")
-            pm.getPackageInfo(archive.packageName, 0)
-        }
-    }.getOrNull() ?: return@runCatching null
-    val archiveVersion = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-        archive.longVersionCode
-    } else {
-        @Suppress("DEPRECATION")
-        archive.versionCode.toLong()
-    }
-    val installedVersion = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-        installed.longVersionCode
-    } else {
-        @Suppress("DEPRECATION")
-        installed.versionCode.toLong()
-    }
-    if (archiveVersion <= installedVersion) {
-        "安装包版本 $archiveVersion 不高于已安装的 $installedVersion"
-    } else {
-        null
-    }
-}.getOrElse { "无法校验安装包：${it.message ?: it::class.simpleName}" }
+    null
+}.getOrNull()
 
 /**
  * 是否有可装的更新。桥接版装的是另一个应用（myBV），拿自己的 versionCode 和 myBV 的

@@ -48,6 +48,7 @@ object GithubApi {
     private const val OWNER = "mytv-android"
     private const val REPO = "myBV"
     private const val MAX_RELEASE_PAGES = 3
+    private val SHA256_HEX = Regex("[0-9a-f]{64}")
 
     /** 测速结果缓存有效期：5 分钟，检查更新与下载各自独立。 */
     private const val PROBE_TTL_MS = 5 * 60 * 1000L
@@ -186,6 +187,7 @@ object GithubApi {
     ): T {
         var lastFailure: Exception? = null
         var rateLimitFailure: Exception? = null
+        val routeFailures = mutableListOf<String>()
         for (candidate in GithubRoutes.candidates(url, routeOrder(url, cache))) {
             try {
                 val result = block(candidate.url)
@@ -195,11 +197,17 @@ object GithubApi {
                 throw cancelled
             } catch (failure: Exception) {
                 lastFailure = failure
+                routeFailures += "${candidate.label}：${failure.message ?: failure::class.simpleName}"
                 if (failure.isRateLimited()) rateLimitFailure = failure
                 if (!failure.isRouteRetryable()) throw failure
             }
         }
-        throw rateLimitFailure ?: lastFailure ?: GithubApiException("GitHub 更新线路全部不可用")
+        val failure = rateLimitFailure ?: lastFailure ?: GithubApiException("GitHub 更新线路全部不可用")
+        throw GithubApiException(
+            message = "GitHub 更新线路全部失败：${routeFailures.joinToString("；")}",
+            cause = failure,
+            statusCode = (failure as? GithubApiException)?.statusCode,
+        )
     }
 
     /** 命中 5 分钟缓存就直接用，否则并发测速所有线路并按耗时排序。 */
@@ -301,6 +309,9 @@ object GithubApi {
     ) {
         val downloadAsset = release.downloadAsset(isDebug)
             ?: throw GithubApiException("发布中没有可用的安装包：${release.assets.joinToString { it.name }}")
+        val expectedSha256 = downloadAsset.sha256
+            ?.takeIf { SHA256_HEX.matches(it) }
+            ?: throw GithubApiException("发布资产 ${downloadAsset.name} 缺少合法 SHA-256，拒绝更新")
         try {
             requestWithMirrors(
                 url = downloadAsset.browserDownloadUrl,
@@ -351,10 +362,9 @@ object GithubApi {
                     )
                 }
                 check(file.startsWithZipMagic()) { "下载内容不是有效的 APK（可能被网络拦截）" }
-                downloadAsset.sha256?.let { expected ->
-                    check(file.sha256Hex().equals(expected, ignoreCase = true)) {
-                        "下载内容校验失败（SHA-256 不匹配）"
-                    }
+                val actualSha256 = file.sha256Hex()
+                if (actualSha256 == null || !actualSha256.equals(expectedSha256, ignoreCase = true)) {
+                    throw GithubApiException("下载内容校验失败（SHA-256 不匹配）")
                 }
             }
         } catch (t: Exception) {
