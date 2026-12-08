@@ -155,7 +155,7 @@ footer { padding: 40px 0 60px; color: #41474e; font-size: 13px; }
 
 <section>
   <h2>2 · 方案 A（推荐）：资料头下方通栏「正在直播」卡</h2>
-  <p>直播卡作为网格里第二个整行 item（<code>GridItemSpan(maxLineSpan)</code>，与资料头同款写法），插在资料头和投稿网格之间。组成：<b>16:9 直播封面缩略图 + LIVE 红角标（复用 LiveBadge）＋直播标题＋分区 · 看过人数＋右侧「进入直播间 ›」</b>。整卡可点，点击即 <code>LivePlayerRoute(roomId)</code>。只在 <code>liveStatus == 1</code>（或轮播，见第 5 节）时渲染，未开播整块消失、不占位。</p>
+  <p>直播卡作为网格里第二个整行 item（<code>GridItemSpan(maxLineSpan)</code>，与资料头同款写法），插在资料头和投稿网格之间。组成：<b>16:9 直播封面缩略图 + LIVE 红角标（复用 LiveBadge）＋直播标题＋分区 · 看过人数＋右侧进入箭头</b>。整卡可点，点击即 <code>LivePlayerRoute(roomId)</code>。只在 <code>liveStatus == 1</code>（或轮播，见第 5 节）时渲染，未开播整块消失、不占位。</p>
   <div class="stages" id="planA"></div>
   <h3>为什么不是别的形态</h3>
   <ul class="clean">
@@ -168,7 +168,7 @@ footer { padding: 40px 0 60px; color: #41474e; font-size: 13px; }
 
 <section>
   <h2>3 · 电视端：焦点与十英尺</h2>
-  <p class="small">直播卡在电视上默认占满内容宽（864dp，48 安全区内）。封面缩略图放大到 176dp 宽保持 16:9，标题 16sp（十英尺正文下限），右侧按钮换成可聚焦的「进入直播间」Filled BvButton。焦点顺序：第一张视频卡（保持现有初始焦点不变）→ 方向上移到直播卡 → 再上移到关注按钮。直播卡聚焦 = 整卡 1.03 + 3dp primary 描边 + 圆角 16→22，与 BvFocus 语言一致（横幅卡不用视频卡的 1.08，避免顶出安全区）。</p>
+  <p class="small">直播卡在电视上默认占满内容宽（864dp，48 安全区内）。封面缩略图放大到 176dp 宽保持 16:9，标题 16sp（十英尺正文下限），右侧是 Filled 样式的「进入直播间」提示。整张卡是唯一焦点目标（确认键即进入），右侧按钮只作视觉提示、不再单独聚焦，避免两个目标触发同一动作。焦点顺序：第一张视频卡（保持现有初始焦点不变）→ 方向上移到直播卡 → 再上移到关注按钮。直播卡聚焦 = 整卡 1.03 + 3dp primary 描边 + 圆角 16→22，与 BvFocus 语言一致（横幅卡不用视频卡的 1.08，避免顶出安全区）。</p>
   <div class="stages" id="planTv"></div>
 </section>
 

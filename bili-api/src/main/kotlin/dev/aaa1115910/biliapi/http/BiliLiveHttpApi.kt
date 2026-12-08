@@ -3,6 +3,7 @@ package dev.aaa1115910.biliapi.http
 import dev.aaa1115910.biliapi.http.entity.BiliResponse
 import dev.aaa1115910.biliapi.http.entity.live.DanmuInfoData
 import dev.aaa1115910.biliapi.http.entity.live.FollowLiveResponse
+import dev.aaa1115910.biliapi.http.entity.live.FollowLiveRoom
 import dev.aaa1115910.biliapi.http.entity.live.HistoryDanmaku
 import dev.aaa1115910.biliapi.http.entity.live.LiveAreaParent
 import dev.aaa1115910.biliapi.http.entity.live.LiveListResponse
@@ -161,6 +162,18 @@ object BiliLiveHttpApi {
     suspend fun getRoomInit(roomId: Int): BiliResponse<RoomInitData> =
         client.get("/room/v1/Room/room_init") {
             parameter("id", roomId)
+        }.body()
+
+    /**
+     * 按用户 mid 批量查询直播间状态（免登录、免签名）。
+     *
+     * 返回以 mid 字符串为键的状态表，行为与 [FollowLiveRoom] 一致；某个 mid 不在表里
+     * 说明该用户没有直播间。列表不能为空，否则接口返回 invalid params。
+     */
+    suspend fun getLiveStatusByUids(uids: List<Long>): BiliResponse<Map<String, FollowLiveRoom>> =
+        client.get("/room/v1/Room/get_status_info_by_uids") {
+            // 接口按 uids[] 重复参数取值，逗号分隔会报 "Expect integer."
+            uids.forEach { parameter("uids[]", it) }
         }.body()
 
     /**
