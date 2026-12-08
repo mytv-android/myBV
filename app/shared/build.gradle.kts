@@ -97,6 +97,7 @@ dependencies {
     api(platform("${libs.firebase.bom.get()}"))
     api(androidx.activity.compose)
     api(androidx.core.ktx)
+    api(androidx.core.splashscreen)
     api(androidx.compose.constraintlayout)
     api(androidx.compose.ui)
     api(androidx.compose.ui.util)

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- BvSeeds.Sky + ThemePrefs() 的 material-kolor SPEC_2025 dark surface。 -->
+    <color name="splash_surface">#00101C</color>
+</resources>

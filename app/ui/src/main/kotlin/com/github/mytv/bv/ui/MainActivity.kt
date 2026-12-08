@@ -2,6 +2,8 @@ package com.github.mytv.bv.ui
 
 import android.Manifest
 import android.content.Intent
+import android.content.res.Configuration
+import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
 import android.os.SystemClock
 import android.util.Log
@@ -12,12 +14,22 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.toArgb
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.lifecycleScope
 import androidx.navigation.compose.rememberNavController
 import com.github.mytv.bv.BVApp
+import com.github.mytv.bv.R as SharedR
+import com.github.mytv.bv.entity.LayoutMode
+import com.github.mytv.bv.entity.ThemePrefs
 import com.github.mytv.bv.network.LocalNetworkPermission
 import com.github.mytv.bv.tv.TvLauncherPublisher
+import com.github.mytv.bv.ui.designsystem.adaptive.isTvLayout
 import com.github.mytv.bv.ui.designsystem.theme.BvRoot
+import com.github.mytv.bv.ui.designsystem.theme.bvColorSchemeConfig
+import com.github.mytv.bv.ui.designsystem.theme.createBvColorScheme
+import com.github.mytv.bv.ui.designsystem.theme.resolveBvDark
+import com.github.mytv.bv.ui.designsystem.theme.resolveBvSeed
 import com.github.mytv.bv.ui.feature.accounts.UserLockGate
 import com.github.mytv.bv.ui.feature.login.DeepLinkEffect
 import com.github.mytv.bv.ui.feature.migration.LegacyMigrationPrompts
@@ -30,6 +42,7 @@ import com.github.mytv.bv.ui.widget.WidgetScheduler
 import com.github.mytv.bv.util.CacheManager
 import com.github.mytv.bv.util.Prefs
 import com.github.mytv.bv.util.WidgetSignals
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -54,6 +67,8 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        var preferencesReady = false
+        installSplashScreen().setKeepOnScreenCondition { !preferencesReady }
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         deepLinkIntent = intent
@@ -65,27 +80,62 @@ class MainActivity : ComponentActivity() {
             runCatching { CacheManager(applicationContext).checkCache() }
         }
         lifecycleScope.launch {
-            // 首帧推迟到主题偏好读完后再画，避免先按旧主题渲染一下再跳变。
-            PreferenceWrites.awaitPending()
-            val (initialPrefs, showFps, initialHapticFeedbackEnabled) = withContext(Dispatchers.IO) {
-                Triple(Prefs.themePrefsFlow.first(), Prefs.showFps, Prefs.hapticFeedbackEnabled)
-            }
-            setContent {
-                BvRoot(
-                    initialPrefs = initialPrefs,
-                    initialShowFps = showFps,
-                    initialHapticFeedbackEnabled = initialHapticFeedbackEnabled,
-                ) {
-                    WidgetAuthObserver()
-                    UserLockGate {
-                        val nav = rememberNavController()
-                        AppShell(nav)
-                        DeepLinkEffect(deepLinkIntent, nav)
-                        LegacyMigrationPrompts()
-                        LaunchUpdatePrompt()
-                        UpdatePromptHost()
+            try {
+                val startupPrefs = try {
+                    PreferenceWrites.awaitPending()
+                    withContext(Dispatchers.IO) {
+                        StartupPrefs(
+                            theme = Prefs.themePrefsFlow.first(),
+                            showFps = Prefs.showFps,
+                            hapticFeedbackEnabled = Prefs.hapticFeedbackEnabled,
+                            layoutMode = Prefs.layoutModeFlow.first(),
+                        )
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.e(TAG, "Failed to read startup preferences; using defaults", e)
+                    StartupPrefs()
+                }
+
+                val systemDark = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+                    Configuration.UI_MODE_NIGHT_YES
+                val dark = resolveBvDark(
+                    prefs = startupPrefs.theme,
+                    isTv = isTvLayout(startupPrefs.layoutMode),
+                    systemDark = systemDark,
+                )
+                val seed = runCatching {
+                    resolveBvSeed(this@MainActivity, startupPrefs.theme)
+                }.getOrDefault(startupPrefs.theme.seed)
+                val surface = runCatching {
+                    createBvColorScheme(seed, bvColorSchemeConfig(startupPrefs.theme, dark))
+                        .surface.toArgb()
+                }.getOrDefault(getColor(SharedR.color.splash_surface))
+                // XML 兜底无法读取运行时主题；这里用同一套配色覆盖窗口，保证与 Compose 首帧一致。
+                window.setBackgroundDrawable(ColorDrawable(surface))
+
+                setContent {
+                    BvRoot(
+                        initialPrefs = startupPrefs.theme,
+                        initialShowFps = startupPrefs.showFps,
+                        initialHapticFeedbackEnabled = startupPrefs.hapticFeedbackEnabled,
+                        initialLayoutMode = startupPrefs.layoutMode,
+                    ) {
+                        WidgetAuthObserver()
+                        UserLockGate {
+                            val nav = rememberNavController()
+                            AppShell(nav)
+                            DeepLinkEffect(deepLinkIntent, nav)
+                            LegacyMigrationPrompts()
+                            LaunchUpdatePrompt()
+                            UpdatePromptHost()
+                        }
                     }
                 }
+            } finally {
+                // 偏好读取或首帧准备失败时也必须放行，不能把用户卡在系统启动屏。
+                preferencesReady = true
             }
         }
     }
@@ -153,6 +203,13 @@ class MainActivity : ComponentActivity() {
                 .collect { WidgetRefresher.updateWidgetsSoon(applicationContext) }
         }
     }
+
+    private data class StartupPrefs(
+        val theme: ThemePrefs = ThemePrefs(),
+        val showFps: Boolean = false,
+        val hapticFeedbackEnabled: Boolean = true,
+        val layoutMode: LayoutMode = LayoutMode.Auto,
+    )
 
     private companion object {
         const val TAG = "BvMainActivity"

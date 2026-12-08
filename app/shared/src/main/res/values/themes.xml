@@ -1,4 +1,10 @@
 <resources>
 
     <style name="Theme.BV" parent="Theme.Material3.DayNight.NoActionBar" />
+
+    <style name="Theme.BV.Starting" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/splash_surface</item>
+        <item name="postSplashScreenTheme">@style/Theme.BV</item>
+        <item name="android:windowBackground">@color/splash_surface</item>
+    </style>
 </resources>

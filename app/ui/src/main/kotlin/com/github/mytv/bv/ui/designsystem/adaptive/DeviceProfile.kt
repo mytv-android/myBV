@@ -55,8 +55,17 @@ fun Context.isTelevision(): Boolean {
         packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
 }
 
+fun LayoutMode.isTvLayout(isTelevision: Boolean): Boolean = when (this) {
+    LayoutMode.Tv -> true
+    LayoutMode.Phone, LayoutMode.Tablet -> false
+    LayoutMode.Auto -> isTelevision
+}
+
+fun Context.isTvLayout(layoutMode: LayoutMode): Boolean =
+    layoutMode.isTvLayout(isTelevision())
+
 @Composable
-fun rememberDeviceProfile(): DeviceProfile {
+fun rememberDeviceProfile(initialLayoutMode: LayoutMode = LayoutMode.Auto): DeviceProfile {
     val context = LocalContext.current
     val configuration = LocalConfiguration.current
     val widthDp = configuration.screenWidthDp
@@ -67,7 +76,7 @@ fun rememberDeviceProfile(): DeviceProfile {
     val keyboard = LocalInputModeManager.current.inputMode == InputMode.Keyboard
     // 设置 → 外观与主题 → 界面布局：改了立刻整个 App 换布局，不用重启
     val modeFlow = remember { Prefs.layoutModeFlow }
-    val mode by modeFlow.collectAsStateWithLifecycle(initialValue = LayoutMode.Auto)
+    val mode by modeFlow.collectAsStateWithLifecycle(initialValue = initialLayoutMode)
     val width = when {
         widthDp < 600 -> WidthClass.Compact
         isPhone || widthDp < 840 -> WidthClass.Medium
@@ -76,11 +85,7 @@ fun rememberDeviceProfile(): DeviceProfile {
     }
     // 强制「电视横屏」→ 按电视对待（方向键 + 远距 + 电视密度）；
     // 强制手机 / 平板 → 近距，输入方式仍看真实设备（电视上没有触摸屏，仍走方向键）
-    val distance = when (mode) {
-        LayoutMode.Tv -> Distance.Far
-        LayoutMode.Phone, LayoutMode.Tablet -> Distance.Near
-        LayoutMode.Auto -> if (tv) Distance.Far else Distance.Near
-    }
+    val distance = if (mode.isTvLayout(tv)) Distance.Far else Distance.Near
     val input = if (tv || keyboard || mode == LayoutMode.Tv) BvInputMode.DPad else BvInputMode.Touch
     val layout = when (mode) {
         LayoutMode.Auto -> when {

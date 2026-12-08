@@ -3,12 +3,10 @@
 package com.github.mytv.bv.ui.designsystem.theme
 
 import android.app.Activity
-import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MotionScheme
-import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -22,11 +20,9 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Density
 import androidx.core.view.WindowCompat
 import com.materialkolor.DynamicMaterialTheme
-import com.materialkolor.dynamiccolor.ColorSpec
 import com.github.mytv.bv.component.FpsMonitor
-import com.github.mytv.bv.entity.DarkMode
+import com.github.mytv.bv.entity.LayoutMode
 import com.github.mytv.bv.entity.ThemePrefs
-import com.github.mytv.bv.entity.ThemeSource
 import com.github.mytv.bv.player.design.LocalBvMotionScheme
 import com.github.mytv.bv.ui.designsystem.adaptive.BvInputMode
 import com.github.mytv.bv.ui.designsystem.adaptive.LocalDeviceProfile
@@ -46,11 +42,13 @@ fun BvRoot(
     initialPrefs: ThemePrefs,
     initialShowFps: Boolean,
     initialHapticFeedbackEnabled: Boolean,
+    initialLayoutMode: LayoutMode,
     content: @Composable () -> Unit,
 ) {
     val prefs by Prefs.themePrefsFlow.collectAsStateWithLifecycle(initialValue = initialPrefs)
     val hapticFeedbackEnabled by Prefs.hapticFeedbackFlow.collectAsStateWithLifecycle(initialValue = initialHapticFeedbackEnabled)
-    val profile = rememberDeviceProfile()
+    // 使用启动时已读到的布局模式，避免强制电视布局时首帧先按手机主题绘制。
+    val profile = rememberDeviceProfile(initialLayoutMode)
     // 折叠边 / 铰链：非折叠设备为 null，布局完全不受影响
     val windowFold = rememberWindowFold()
     val context = LocalContext.current
@@ -81,29 +79,22 @@ fun BvTheme(forceDark: Boolean = false, content: @Composable () -> Unit) {
     val prefs = LocalThemePrefs.current
     val profile = LocalDeviceProfile.current
     val systemDark = isSystemInDarkTheme()
-    val dark = forceDark || profile.isTv || when (prefs.darkMode) {
-        DarkMode.System -> systemDark
-        DarkMode.Light -> false
-        DarkMode.Dark, DarkMode.PureBlack -> true
-    }
+    val dark = resolveBvDark(prefs, profile.isTv, systemDark, forceDark)
     val context = LocalContext.current
-    val seed = when {
-        prefs.source == ThemeSource.Wallpaper && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
-            remember(context) { dynamicLightColorScheme(context).primary }
-
-        prefs.source == ThemeSource.Content -> prefs.contentSeed ?: prefs.seed
-        else -> prefs.seed
+    val seed = remember(context, prefs.source, prefs.seed, prefs.contentSeed) {
+        resolveBvSeed(context, prefs)
     }
+    val schemeConfig = bvColorSchemeConfig(prefs, dark)
     if (!profile.isTv) SystemBarsAppearance(dark)
     val motionScheme = if (prefs.reduceMotion) MotionScheme.standard() else MotionScheme.expressive()
     CompositionLocalProvider(LocalBvDark provides dark) {
         DynamicMaterialTheme(
             seedColor = seed,
-            isDark = dark,
-            isAmoled = dark && prefs.darkMode == DarkMode.PureBlack,
-            style = prefs.style,
-            contrastLevel = prefs.contrast,
-            specVersion = ColorSpec.SpecVersion.SPEC_2025,
+            isDark = schemeConfig.isDark,
+            isAmoled = schemeConfig.isAmoled,
+            style = schemeConfig.style,
+            contrastLevel = schemeConfig.contrastLevel,
+            specVersion = schemeConfig.specVersion,
             animate = true,
             content = {
                 // materialKolor 4.x 不再接收 MotionScheme，这里用当前配色重建一层 M3 主题来下发 reduceMotion
