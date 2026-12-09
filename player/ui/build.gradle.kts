@@ -75,6 +75,8 @@ dependencies {
     implementation(libs.logging)
     implementation(libs.material)
     implementation(libs.qrcode)
+    testImplementation(libs.kotlin.test)
+    testImplementation(libs.kotlin.test.junit)
     debugImplementation(androidx.compose.ui.test.manifest)
     debugImplementation(androidx.compose.ui.tooling)
 }

@@ -63,6 +63,9 @@ import com.github.mytv.bv.player.ui.design.PlayerType
 import com.github.mytv.bv.player.ui.design.animatedPillShape
 import com.github.mytv.bv.player.ui.design.bvFocus
 import com.github.mytv.bv.player.ui.design.rememberSponsorProgressRanges
+import com.github.mytv.bv.player.ui.design.WavyTrackHeight
+import com.github.mytv.bv.player.entity.LocalVideoPlayerConfigData
+import androidx.compose.ui.platform.LocalDensity
 import com.github.mytv.bv.util.formatHourMinSec
 
 /** 控制栏上吞掉点击，避免点到按钮之间的空白处时切换控制层（旧版 noRippleClickable {} 的作用）。 */
@@ -131,6 +134,7 @@ internal fun FullscreenControls(
     val safeDuration = duration.coerceAtLeast(1L)
     val shownPosition = dragFraction?.let { (it * safeDuration).toLong() } ?: position
     val sponsorRanges = rememberSponsorProgressRanges(duration)
+    val highEnergyCurve = LocalVideoPlayerConfigData.current.highEnergyCurve
 
     CompositionLocalProvider(LocalContentColor provides Color.White) {
         Box(modifier = modifier.fillMaxSize()) {
@@ -213,6 +217,7 @@ internal fun FullscreenControls(
                     progress = position / safeDuration.toFloat(),
                     waving = isPlaying,
                     sponsorRanges = sponsorRanges,
+                    highEnergyCurve = highEnergyCurve,
                     onDrag = onDragFractionChange,
                     onSeek = { onSeek((it * safeDuration).toLong()) },
                 )
@@ -339,7 +344,11 @@ internal fun EmbeddedControls(
     val safeDuration = duration.coerceAtLeast(1L)
     val shownPosition = dragFraction?.let { (it * safeDuration).toLong() } ?: position
     val sponsorRanges = rememberSponsorProgressRanges(duration)
+    val highEnergyCurve = LocalVideoPlayerConfigData.current.highEnergyCurve
     val iconSize = if (isTablet) 24.dp else 20.dp
+    // 底部一行按同一条水平线对齐：图标/时间取自身中线，进度条取 12dp 轨道中线。
+    // 没有高能曲线时与原 CenterVertically 等价；有曲线时这一行只向上长高，图标与轨道位置不变。
+    val trackHalfPx = with(LocalDensity.current) { (WavyTrackHeight / 2).roundToPx() }
 
     CompositionLocalProvider(LocalContentColor provides Color.White) {
         Box(modifier = modifier.fillMaxSize()) {
@@ -385,7 +394,9 @@ internal fun EmbeddedControls(
                 horizontalArrangement = Arrangement.spacedBy(if (isTablet) 12.dp else 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                val alignCenter = Modifier.alignBy { it.measuredHeight / 2 }
                 PlainIconButton(
+                    modifier = alignCenter,
                     icon = painterResource(
                         if (isPlaying) R.drawable.ic_pause_24 else R.drawable.ic_play_arrow_24
                     ),
@@ -396,15 +407,20 @@ internal fun EmbeddedControls(
                     size = iconSize,
                 )
                 DraggableWavyProgress(
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier
+                        .weight(1f)
+                        .alignBy { it.measuredHeight - trackHalfPx },
                     progress = position / safeDuration.toFloat(),
                     waving = isPlaying,
                     color = MaterialTheme.colorScheme.inversePrimary,
                     sponsorRanges = sponsorRanges,
+                    highEnergyCurve = highEnergyCurve,
+                    highEnergyHeight = EmbeddedHighEnergyHeight,
                     onDrag = onDragFractionChange,
                     onSeek = { onSeek((it * safeDuration).toLong()) },
                 )
                 Text(
+                    modifier = alignCenter,
                     text = if (isTablet) {
                         stringResource(
                             R.string.player_ui_time_progress,
@@ -417,6 +433,7 @@ internal fun EmbeddedControls(
                     style = TabularTime.copy(fontSize = if (isTablet) 12.sp else 11.sp),
                 )
                 PlainIconButton(
+                    modifier = alignCenter,
                     icon = painterResource(R.drawable.ic_fullscreen_24),
                     contentDescription = stringResource(R.string.player_ui_cd_fullscreen),
                     onClick = onEnterFullScreen,
@@ -426,3 +443,6 @@ internal fun EmbeddedControls(
         }
     }
 }
+
+/** 详情内嵌播放器画面小，高能曲线压低一些。 */
+private val EmbeddedHighEnergyHeight = 10.dp

@@ -65,6 +65,16 @@ abstract class AbstractVideoPlayer {
     /** 跳转播放位置 */
     abstract fun seekTo(time: Long)
 
+    /** 换源后，上一条时间轴上的空降消息和预取标记不再有效。 */
+    open val sponsorSourceGeneration: Long get() = 0L
+
+    /** 在媒体时间到达时回调一次；返回取消函数，不支持精确调度时交给进度轮询。 */
+    open fun scheduleSponsorMessage(positionMs: Long, onReached: () -> Unit): (() -> Unit)? = null
+
+    /** 只预热当前媒体的空降落点，不等待网络，也不改变播放位置。 */
+    open fun prefetchSponsorLanding(targetMs: Long) {}
+    open fun cancelSponsorPrefetch() {}
+
     /** 释放播放器 */
     abstract fun release()
 

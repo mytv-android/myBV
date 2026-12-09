@@ -28,6 +28,13 @@ data class PlayData(
      * 播放器据此完全跳过相关逻辑。
      */
     val clipInfoList: List<ClipInfo>? = null,
+    /**
+     * 本分 P 的真实片长（毫秒）；0 表示该接口没有提供。
+     *
+     * 只有 HTTP 播放地址接口有明确契约（`timelength` 单位为毫秒）；
+     * gRPC 的 `timelength` 没有标注单位，这里不猜，交给播放器上报。
+     */
+    val durationMs: Long = 0L,
 ) {
     companion object {
         fun fromPlayViewUniteReply(playViewUniteReply: PlayViewUniteReply): PlayData {
@@ -272,7 +279,8 @@ data class PlayData(
                 codec = codec,
                 needPay = needPay,
                 volume = playUrlData.volume,
-                clipInfoList = playUrlData.resolveClipInfoList().takeIf { it.isNotEmpty() }
+                clipInfoList = playUrlData.resolveClipInfoList().takeIf { it.isNotEmpty() },
+                durationMs = playUrlData.timeLength.toLong().coerceAtLeast(0L),
             )
         }
 
@@ -348,7 +356,8 @@ data class PlayData(
                 codec = codec,
                 needPay = needPay,
                 volume = playUrlData.volume,
-                clipInfoList = playUrlData.clipInfoList.takeIf { it.isNotEmpty() }
+                clipInfoList = playUrlData.clipInfoList.takeIf { it.isNotEmpty() },
+                durationMs = playUrlData.timeLength.toLong().coerceAtLeast(0L),
             )
         }
 
@@ -424,7 +433,8 @@ data class PlayData(
                 codec = codec,
                 needPay = needPay,
                 volume = playUrlData.volume,
-                clipInfoList = playUrlData.clipInfoList.takeIf { it.isNotEmpty() }
+                clipInfoList = playUrlData.clipInfoList.takeIf { it.isNotEmpty() },
+                durationMs = playUrlData.timeLength.toLong().coerceAtLeast(0L),
             )
         }
 
@@ -464,7 +474,8 @@ data class PlayData(
             volume = volume ?: other.volume,
             clipInfoList = (clipInfoList.orEmpty() + other.clipInfoList.orEmpty())
                 .distinct()
-                .takeIf { it.isNotEmpty() }
+                .takeIf { it.isNotEmpty() },
+            durationMs = durationMs.takeIf { it > 0L } ?: other.durationMs,
         )
     }
 }

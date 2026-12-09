@@ -141,6 +141,11 @@ data class VideoPlayerConfigData(
     /** 自动跳过空降助手标注的 UP 推广/赞助片段，默认关闭 */
     val skipSponsorSegments: Boolean = false,
     val sponsorSegments: List<SponsorSegment> = emptyList(),
+    /**
+     * 高能进度条：完整时间轴上等距的 0..1 热度采样（数据层负责归一与降采样，只在非平坦时发布）。
+     * 只用于在播放器进度条上方画一条纯展示的曲线；空列表表示没有数据，不画也不占位。
+     */
+    val highEnergyCurve: List<Float> = emptyList(),
     /** 是否在左下角显示播放器加载日志 */
     val showPlayerLogs: Boolean = true,
     /** 是否显示调试信息（时间 / 分辨率 / 码率 / 编码） */

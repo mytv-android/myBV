@@ -243,17 +243,56 @@ fun BvPlayerScreen(
         processedClipIndices = emptySet()
     }
 
-    // 跳过空降助手标注的推广片段：同一视频每个区间只自动跳一次
-    var processedSponsorIndices by remember { mutableStateOf(emptySet<Int>()) }
-    KeyedSideEffect(configData.currentVideoCid, configData.sponsorSegments) {
-        processedSponsorIndices = emptySet()
-    }
-
     // 自动跳过后的卡死重试状态：跳到推广片段末尾却仍在缓冲时重跳一次；
     // 用户自己 seek 过之后作废，不能再把人拉回广告末尾
     val autoSkipState = remember { AutoSkipRetryState() }
     KeyedSideEffect(configData.currentVideoCid) {
         autoSkipState.clear()
+    }
+
+    // 空降助手推广片段：按区间起点精准触发，落地前提前预取，轮询只做兜底。
+    // 同一区间只跳一次；换清晰度/CDN 让排队消息失效，用户手动拖进区间则视为已看过。
+    val sponsorFlickerGate = remember { SponsorSkipFlickerGate() }
+    val sponsorAutoSkip = remember(videoPlayer) {
+        SponsorAutoSkip(
+            host = object : SponsorSkipHost {
+                override val sourceGeneration: Long get() = videoPlayer.sponsorSourceGeneration
+                override fun scheduleSponsorMessage(
+                    positionMs: Long,
+                    onReached: () -> Unit,
+                ): (() -> Unit)? = videoPlayer.scheduleSponsorMessage(positionMs, onReached)
+
+                override fun prefetchSponsorLanding(targetMs: Long) {
+                    videoPlayer.prefetchSponsorLanding(targetMs)
+                }
+
+                override fun cancelSponsorPrefetch() {
+                    videoPlayer.cancelSponsorPrefetch()
+                }
+            },
+            onSkip = { target ->
+                logger.info { "Skip sponsor segment -> ${target / 1000.0}s" }
+                // 跳转落地后的短暂缓冲属于换落点，先压住转圈；持续缓冲由 BufferingTip 自己恢复
+                sponsorFlickerGate.onSponsorSkip()
+                videoPlayer.seekTo(target)
+                mDanmakuView?.notifySeek(target)
+                autoSkipState.onAutoSkip(target, SystemClock.elapsedRealtime())
+            },
+            canSkipNow = { videoPlayer.isPlaying || isBuffering },
+            isEnabledNow = { latestConfig.skipSponsorSegments },
+            currentPositionMs = { videoPlayer.currentPosition },
+            nowMs = { SystemClock.elapsedRealtime() },
+        )
+    }
+    // 换了播放器实例时即使 cid/片段列表没变，也要把配置推给新的策略对象
+    KeyedSideEffect(sponsorAutoSkip, configData.currentVideoCid) {
+        sponsorAutoSkip.onCidChange(configData.currentVideoCid)
+    }
+    KeyedSideEffect(sponsorAutoSkip, configData.currentVideoCid, configData.sponsorSegments) {
+        sponsorAutoSkip.onSegments(configData.sponsorSegments)
+    }
+    DisposableEffect(sponsorAutoSkip) {
+        onDispose { sponsorAutoSkip.dispose() }
     }
 
     var danmakuConfig by remember { mutableStateOf(DanmakuConfig()) }
@@ -467,26 +506,13 @@ fun BvPlayerScreen(
                 }
             }
 
-            val sponsorSegments = config.sponsorSegments
-            if (config.skipSponsorSegments && canAutoSkip && sponsorSegments.isNotEmpty()) {
-                val positionSeconds = position / 1000.0
-                val matched = sponsorSegments.withIndex().firstOrNull { (index, segment) ->
-                    index !in processedSponsorIndices &&
-                            segment.end > segment.start &&
-                            positionSeconds >= segment.start && positionSeconds < segment.end
-                }
-                if (matched != null) {
-                    val segment = matched.value
-                    processedSponsorIndices = processedSponsorIndices + matched.index
-                    val target = (segment.end * 1000).toLong()
-                    logger.info {
-                        "Skip sponsor segment: ${segment.category}, $positionSeconds -> ${segment.end}"
-                    }
-                    videoPlayer.seekTo(target)
-                    mDanmakuView?.notifySeek(target)
-                    autoSkipState.onAutoSkip(target, now)
-                }
-            }
+            sponsorAutoSkip.onProgressTick(
+                enabled = config.skipSponsorSegments,
+                playing = videoPlayer.isPlaying,
+                buffering = isBuffering,
+                speed = videoPlayer.speed,
+                durationMs = videoPlayer.duration,
+            )
 
             // 自动跳转后仍卡在原地：seek 可能落到了上游给不出数据的位置，换个时机重跳一次。
             // 只重跳自己发起的那个目标，用户手动拖进片段区间时不会被强行拉走。
@@ -645,13 +671,7 @@ fun BvPlayerScreen(
         if (handled.isNotEmpty()) {
             processedClipIndices = processedClipIndices + handled
         }
-        val positionSecondsExact = position.coerceAtLeast(0L) / 1000.0
-        val handledSponsor = configData.sponsorSegments.mapIndexedNotNull { index, segment ->
-            if (positionSecondsExact >= segment.start && positionSecondsExact < segment.end) index else null
-        }
-        if (handledSponsor.isNotEmpty()) {
-            processedSponsorIndices = processedSponsorIndices + handledSponsor
-        }
+        sponsorAutoSkip.onManualSeek(position.coerceAtLeast(0L))
     }
 
     val controller = PlayerController(
@@ -758,6 +778,7 @@ fun BvPlayerScreen(
         ),
         LocalPlayerDpad provides dpad,
         LocalPlayerReduceMotion provides reduceMotion,
+        LocalSponsorSkipFlickerGate provides sponsorFlickerGate,
     ) {
         PlayerSeekDataProvider(videoPlayer) {
             if (isTv) {

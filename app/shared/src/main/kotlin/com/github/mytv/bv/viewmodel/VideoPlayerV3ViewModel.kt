@@ -29,6 +29,7 @@ import dev.aaa1115910.bilisubtitle.SubtitleParser
 import dev.aaa1115910.bilisubtitle.entity.SubtitleItem
 import com.github.mytv.bv.BVApp
 import com.github.mytv.bv.entity.proxy.ProxyArea
+import com.github.mytv.bv.network.PbpApi
 import com.github.mytv.bv.network.SponsorBlockApi
 import com.github.mytv.bv.network.SponsorBlockConfig
 import com.github.mytv.bv.player.AbstractVideoPlayer
@@ -46,6 +47,7 @@ import com.github.mytv.bv.player.entity.VideoCodec
 import com.github.mytv.bv.player.entity.VideoListItemData
 import com.github.mytv.bv.player.entity.VideoListInteractiveNode
 import com.github.mytv.bv.player.entity.toAudioLoudness
+import com.github.mytv.bv.player.highenergy.HighEnergyCurveLoader
 import com.github.mytv.bv.repository.loadEngineDanmakus
 import com.github.mytv.bv.repository.PlayUrlResolver
 import com.github.mytv.bv.repository.PlaybackCdnController
@@ -87,6 +89,13 @@ private inline fun <T> runCatchingCancellable(block: () -> T): Result<T> =
         Result.failure(e)
     }
 
+/** 播放地址响应自带的片长，和它属于哪一次选集绑定。 */
+private data class HighEnergyDurationHint(
+    val aid: Long,
+    val cid: Long,
+    val durationMs: Long,
+)
+
 @KoinViewModel
 class VideoPlayerV3ViewModel(
     private val videoInfoRepository: VideoInfoRepository,
@@ -119,6 +128,12 @@ class VideoPlayerV3ViewModel(
 
     /** 空降助手标注的推广片段；换集时先清空，异步拉到后更新 */
     var sponsorSegments by mutableStateOf(emptyList<SponsorSegment>())
+
+    /**
+     * 高能进度条曲线（0..1，峰值 1）；空列表表示没有可信数据，不画。
+     * 换集时先清空，异步拉到后更新。
+     */
+    var highEnergyCurve by mutableStateOf(emptyList<Float>())
 
     var availableQuality = mutableStateListOf<Resolution>()
     var availableVideoCodec = mutableStateListOf<VideoCodec>()
@@ -188,6 +203,37 @@ class VideoPlayerV3ViewModel(
     var showPreviewTip by mutableStateOf(false)
 
     private var previewTipJob: Job? = null
+
+    /**
+     * 高能进度条加载器：选集时立刻接管所有权并发出官方请求，
+     * 晚到的旧结果既不会取消也不会覆盖新的选集。
+     */
+    private val highEnergyLoader: HighEnergyCurveLoader by lazy {
+        HighEnergyCurveLoader(
+            scope = viewModelScope,
+            fetchOfficial = { aid, cid ->
+                runCatchingCancellable { PbpApi.getCurve(aid = aid, cid = cid, bvid = aid.toBv()) }
+                    .getOrNull()
+            },
+            readDurationMs = { aid, cid -> awaitPlaybackDurationMs(aid, cid) },
+            publish = { selection, curve ->
+                highEnergyCurve = curve
+                logger.fInfo { "High energy curve ready: av=${selection.aid} size=${curve.size}" }
+                viewModelScope.launch { addLogs("已加载高能进度条") }
+            },
+        )
+    }
+
+    /** 播放地址响应里解析出的真实片长（毫秒），按本次选集身份记录；0 表示接口没给 */
+    @Volatile
+    private var highEnergyDurationHint: HighEnergyDurationHint? = null
+
+    /** 播放器当前挂载的媒体源属于哪一次选集；读播放器时长前先比对，避免拿到上一集的时长 */
+    private var playerSourceAid by mutableLongStateOf(0L)
+    private var playerSourceCid by mutableLongStateOf(0L)
+
+    val currentPlayerSponsorSegments: List<SponsorSegment>
+        get() = if (currentAid == playerSourceAid && currentCid == playerSourceCid) sponsorSegments else emptyList()
 
     var logs by mutableStateOf("")
     var lastChangedLog by mutableLongStateOf(System.currentTimeMillis())
@@ -263,6 +309,17 @@ class VideoPlayerV3ViewModel(
         // 换集后先清空上一集的片头片尾与推广片段，避免新数据返回前用旧配置误跳
         clipInfoList = null
         sponsorSegments = emptyList()
+        // 高能进度条按本次选集身份接管：这里就取消上一集并开始拉官方数据，
+        // 不等弹幕下载完——否则慢弹幕的旧协程会反过来取消新选集。
+        highEnergyCurve = emptyList()
+        val highEnergySelection = if (currentEpid == 0 && !isInteractivePlayback &&
+            avid > 0L && cid > 0L
+        ) {
+            highEnergyLoader.start(avid, cid)
+        } else {
+            highEnergyLoader.cancel()
+            null
+        }
         epid?.let { this.epid = it }
         seasonId?.let { this.seasonId = it }
         viewModelScope.launch(Dispatchers.Default) {
@@ -286,7 +343,11 @@ class VideoPlayerV3ViewModel(
                 refreshInteractiveBranches(currentInteractiveEdgeId.takeIf { it > 0L })
             }
             addLogs("加载弹幕中")
-            loadDanmaku(cid)
+            val loadedDanmaku = loadDanmaku(cid)
+            // 只把「本次选集」加载到的弹幕交给对应加载器；旧选集晚到的这条调用会被忽略
+            highEnergySelection?.let { selection ->
+                highEnergyLoader.provideDanmaku(selection, loadedDanmaku?.map { it.positionMs })
+            }
             updateDanmakuMask()
 
             updateVideoShot()
@@ -370,6 +431,8 @@ class VideoPlayerV3ViewModel(
             withContext(Dispatchers.Main) {
                 this@VideoPlayerV3ViewModel.playData = playData
                 this@VideoPlayerV3ViewModel.clipInfoList = playData.clipInfoList
+                // 这次响应属于哪一集 + 它声明的片长，供高能进度条校验时间轴
+                highEnergyDurationHint = HighEnergyDurationHint(avid, cid, playData.durationMs)
             }
             loadSponsorSegments(avid, cid)
             logger.fInfo { "Load play data response success" }
@@ -411,7 +474,12 @@ class VideoPlayerV3ViewModel(
             resumePositionMs?.let { target ->
                 withContext(Dispatchers.Main) { pendingInitialSeekPositionMs = target }
             }
-            playQuality(qn = currentQuality.code, codec = currentVideoCodec)
+            playQuality(
+                qn = currentQuality.code,
+                codec = currentVideoCodec,
+                sourceAid = avid,
+                sourceCid = cid,
+            )
             success = true
 
             if (previewPlayback) startShowPreviewTipCountdown()
@@ -768,7 +836,9 @@ class VideoPlayerV3ViewModel(
     private suspend fun playQuality(
         qn: Int = currentQuality.code,
         codec: VideoCodec = currentVideoCodec,
-        audio: Audio = currentAudio
+        audio: Audio = currentAudio,
+        sourceAid: Long = currentAid,
+        sourceCid: Long = currentCid,
     ) {
         logger.fInfo { "Select resolution: $qn, codec: $codec, audio: $audio" }
         addLogs(
@@ -793,6 +863,10 @@ class VideoPlayerV3ViewModel(
         addLogs("音频编码：${(Audio.fromCode(streams.audio?.codecId ?: 0))?.getDisplayName(BVApp.context) ?: "未知"}")
 
         withContext(Dispatchers.Main) {
+            // 换源期间先让「媒体源身份」失效：播放器此刻可能仍挂着上一集的媒体，
+            // 这期间读到的时长一律不能算到新选集头上。
+            playerSourceAid = 0L
+            playerSourceCid = 0L
             currentVideoHeight = streams.video?.height ?: 0
             currentVideoWidth = streams.video?.width ?: 0
             logger.info { "Video url: $videoUrl" }
@@ -805,6 +879,9 @@ class VideoPlayerV3ViewModel(
                 videoUrls = streams.videoUrls,
                 audioUrls = streams.audioUrls,
             )
+            // 新源已交给播放器，现在这份播放器时长才属于本次选集
+            playerSourceAid = sourceAid
+            playerSourceCid = sourceCid
             showBuffering = true
             // 互动分支切换 / 回退：新媒体从节点起始位置播（ExoPlayer 在准备完成后生效）
             pendingInitialSeekPositionMs?.let { target ->
@@ -818,12 +895,44 @@ class VideoPlayerV3ViewModel(
         }
     }
 
-    suspend fun loadDanmaku(cid: Long) {
+    /**
+     * 本次选集可用的真实片长（毫秒）。
+     *
+     * 优先用播放地址响应里解析出的时长（`PlayData.durationMs`），
+     * 没有时再读播放器——但读播放器必须在主线程，并且播放器当前挂的媒体源
+     * 必须就是这次选集，避免把上一集的时长拿来校验新数据。
+     */
+    private suspend fun awaitPlaybackDurationMs(
+        aid: Long,
+        cid: Long,
+        timeoutMs: Long = 8_000L,
+    ): Long {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (true) {
+            highEnergyDurationHint
+                ?.takeIf { it.aid == aid && it.cid == cid && it.durationMs > 0L }
+                ?.let { return it.durationMs }
+            val playerDuration = withContext(Dispatchers.Main) {
+                if (playerSourceAid == aid && playerSourceCid == cid) {
+                    videoPlayer?.duration?.takeIf { it > 0L } ?: 0L
+                } else {
+                    0L
+                }
+            }
+            if (playerDuration > 0L) return playerDuration
+            if (System.currentTimeMillis() >= deadline) return 0L
+            delay(100)
+        }
+    }
+
+    suspend fun loadDanmaku(cid: Long): List<Danmaku>? {
+        var loaded: List<Danmaku>? = null
         runCatching {
             // App 模式走 gRPC 分段弹幕，Web 模式走 XML；与刷刷共用同一个加载器
             val danmakuList = videoPlayRepository.loadEngineDanmakus(aid = currentAid, cid = cid)
             danmakuData.swapListWithMainContext(danmakuList)
             danmakuView?.setDanmakus(danmakuList)
+            loaded = danmakuList
         }.onFailure {
             addLogs("加载弹幕失败：${it.localizedMessage}")
             logger.fWarn { "Load danmaku filed: ${it.stackTraceToString()}" }
@@ -831,6 +940,7 @@ class VideoPlayerV3ViewModel(
             addLogs("已加载 ${danmakuData.size} 条弹幕")
             logger.fInfo { "Load danmaku success, size=${danmakuData.size}" }
         }
+        return loaded
     }
 
     private suspend fun updateSubtitle() {

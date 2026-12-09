@@ -129,6 +129,9 @@ private val TimeStyle = TextStyle(
 )
 private val SubtitleLineStyle = TextStyle(fontSize = 12.sp, lineHeight = 16.sp)
 
+/** 电视远看，高能曲线比触屏略高。 */
+private val TvHighEnergyHeight = 16.dp
+
 /** 菜单 / 选集面板打开时，控制层右边让出的宽度（第 9.4 节：end 340）。 */
 private val ControlsEndWithPanel = 340.dp
 private val ControlsEnd = 48.dp
@@ -732,6 +735,8 @@ internal fun TvController(
                             progress = { shownPosition / safeDuration.toFloat() },
                             waving = stateData.isPlaying && !seeking,
                             sponsorRanges = sponsorRanges,
+                            highEnergyCurve = configData.highEnergyCurve,
+                            highEnergyHeight = TvHighEnergyHeight,
                         )
                         Row(
                             modifier = Modifier

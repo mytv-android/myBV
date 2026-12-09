@@ -11,6 +11,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
@@ -39,6 +40,8 @@ import com.github.mytv.bv.player.audio.VolumeBalanceAudioProcessor
 import com.github.mytv.bv.player.cdn.FrequentBufferingDetector
 import com.github.mytv.bv.player.entity.AudioBalanceLevel
 import com.github.mytv.bv.player.entity.AudioLoudness
+import com.github.mytv.bv.player.impl.exo.hevc.HevcInitGuardDataSource
+import com.github.mytv.bv.player.impl.exo.prefetch.SponsorLandingCache
 import com.github.mytv.bv.player.playback.SurfaceRecreateCompatHolder
 import com.github.mytv.bv.util.formatHourMinSec
 import io.github.oshai.kotlinlogging.KotlinLogging
@@ -93,6 +96,10 @@ class ExoMediaPlayer(
     /** 当前使用的候选下标（视频与音频共用；较短的一方取最后一个有效地址） */
     private var candidateIndex = 0
 
+    override var sponsorSourceGeneration = 0L
+        private set
+    private var sponsorLandingCache: SponsorLandingCache? = null
+
     /** 已经发生的自动切换次数，上限 [MAX_CDN_SWITCHES] */
     private var cdnSwitchCount = 0
 
@@ -125,9 +132,13 @@ class ExoMediaPlayer(
         }
     }
 
-    @OptIn(UnstableApi::class)
+    private val playbackHttpClient = PlayerHttpClient.get(context)
+    private val landingRequestHeaders = buildMap {
+        options.userAgent?.let { put("User-Agent", it) }
+        options.referer?.let { put("Referer", it) }
+    }
     private val dataSourceFactory =
-        OkHttpDataSource.Factory(PlayerHttpClient.get(context)).apply {
+        OkHttpDataSource.Factory(playbackHttpClient).apply {
             options.userAgent?.let { setUserAgent(it) }
             options.referer?.let { setDefaultRequestProperties(mapOf("referer" to it)) }
         }
@@ -238,11 +249,19 @@ class ExoMediaPlayer(
     }
 
     private fun buildMediaSource(): MediaSource? {
+        discardSponsorSource()
+        val video = videoCandidates.candidateAt(candidateIndex)
+        val audio = audioCandidates.candidateAt(candidateIndex)
+        if (video == null && audio == null) return null
+        val progressiveFactory = if (video?.isHlsUrl() == false || audio?.isHlsUrl() == false) {
+            val cache = SponsorLandingCache(playbackHttpClient, landingRequestHeaders)
+            sponsorLandingCache = cache
+            cache.wrap(dataSourceFactory)
+        } else dataSourceFactory
         val mediaSources = listOfNotNull(
-            videoCandidates.candidateAt(candidateIndex)?.let { createMediaSource(it) },
-            audioCandidates.candidateAt(candidateIndex)?.let { createMediaSource(it) }
+            video?.let { createMediaSource(it, HevcInitGuardDataSource.Factory(progressiveFactory)) },
+            audio?.let { createMediaSource(it, progressiveFactory) },
         )
-        if (mediaSources.isEmpty()) return null
         return MergingMediaSource(*mediaSources.toTypedArray())
     }
 
@@ -250,21 +269,52 @@ class ExoMediaPlayer(
     private fun List<String>.candidateAt(index: Int): String? =
         getOrNull(index) ?: lastOrNull()
 
-    private fun createMediaSource(url: String): MediaSource {
-        val isHls = url
-            .substringBefore('?')
-            .trim()
-            .lowercase(Locale.US)
-            .endsWith(".m3u8")
-        return if (isHls) {
+    private fun String.isHlsUrl() = substringBefore('?').trim().endsWith(".m3u8", ignoreCase = true)
+
+    private fun createMediaSource(url: String, progressiveFactory: DataSource.Factory): MediaSource {
+        return if (url.isHlsUrl()) {
             HlsMediaSource
                 .Factory(dataSourceFactory)
                 .setPlaylistParserFactory(ExtXStartStrippingHlsPlaylistParserFactory())
                 .createMediaSource(MediaItem.fromUri(url))
         } else {
-            ProgressiveMediaSource.Factory(dataSourceFactory)
+            ProgressiveMediaSource.Factory(progressiveFactory)
                 .createMediaSource(MediaItem.fromUri(url))
         }
+    }
+
+    override fun scheduleSponsorMessage(positionMs: Long, onReached: () -> Unit): (() -> Unit)? {
+        val player = mPlayer ?: return null
+        if (positionMs < 0L || player.currentTimeline.isEmpty || player.isCurrentMediaItemLive) return null
+        val generation = sponsorSourceGeneration
+        var active = true
+        val message = player.createMessage { _, _ ->
+            if (active && generation == sponsorSourceGeneration) onReached()
+        }.setLooper(player.applicationLooper).setPosition(positionMs).setDeleteAfterDelivery(true).send()
+        return {
+            active = false
+            message.cancel()
+        }
+    }
+
+    override fun prefetchSponsorLanding(targetMs: Long) {
+        val cache = sponsorLandingCache ?: return
+        if (isLive || targetMs < 0L) return
+        // 已经连续缓冲到落点时，当前解码队列就能处理 seek，无需再向 CDN 读一遍。
+        if ((mPlayer?.bufferedPosition ?: 0L) > targetMs) return
+        val video = videoCandidates.candidateAt(candidateIndex)?.takeUnless { it.isHlsUrl() }
+        val audio = audioCandidates.candidateAt(candidateIndex)?.takeUnless { it.isHlsUrl() }
+        cache.prefetch(video, audio, targetMs)
+    }
+
+    override fun cancelSponsorPrefetch() {
+        sponsorLandingCache?.cancelPrefetch()
+    }
+
+    private fun discardSponsorSource() {
+        sponsorSourceGeneration++
+        sponsorLandingCache?.close()
+        sponsorLandingCache = null
     }
 
     override fun setCdnFailoverEnabled(enabled: Boolean) {
@@ -303,6 +353,7 @@ class ExoMediaPlayer(
     }
 
     override fun stop() {
+        cancelSponsorPrefetch()
         mPlayer?.stop()
     }
 
@@ -319,9 +370,12 @@ class ExoMediaPlayer(
     }
 
     override fun release() {
+        discardSponsorSource()
         stopStallWatchdog()
         sourceRefreshHandler = null
         mPlayer?.release()
+        mPlayer = null
+        mMediaSource = null
     }
 
     override val currentPosition: Long
