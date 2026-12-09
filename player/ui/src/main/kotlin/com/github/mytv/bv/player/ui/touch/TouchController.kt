@@ -234,16 +234,18 @@ internal fun TouchController(
     }
 
     val onMovingVolume: (Float) -> Unit = { move ->
-        val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
-        val maxVolume = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
-        if (!isMovingVolume) {
-            moveStartVolume = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
-            isMovingVolume = true
+        val audioManager = context.getSystemService(AudioManager::class.java)
+        if (audioManager != null) {
+            val maxVolume = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+            if (!isMovingVolume) {
+                moveStartVolume = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
+                isMovingVolume = true
+            }
+            val step = maxVolume.toFloat() / 600f
+            val newVolume = ((moveStartVolume - move * step).roundToInt()).coerceIn(0, maxVolume)
+            currentVolumeProgress = newVolume / maxVolume.toFloat()
+            audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, newVolume, 0)
         }
-        val step = maxVolume.toFloat() / 600f
-        val newVolume = ((moveStartVolume - move * step).roundToInt()).coerceIn(0, maxVolume)
-        currentVolumeProgress = newVolume / maxVolume.toFloat()
-        audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, newVolume, 0)
     }
 
     val nextItem: VideoListItemData? = remember(configData.availableVideoList, configData.currentVideoCid) {

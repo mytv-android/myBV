@@ -69,7 +69,8 @@ internal object WidgetRefresher {
 
     /** 桌面上没有放任何组件时不做周期网络请求。 */
     private suspend fun hasWidgets(context: Context): Boolean {
-        val manager = GlanceAppWidgetManager(context)
+        if (!WidgetSupport.isAvailable(context)) return false
+        val manager = runCatching { GlanceAppWidgetManager(context) }.getOrNull() ?: return false
         return runCatching { manager.getGlanceIds(ContinueWidget::class.java).isNotEmpty() }
             .getOrDefault(false) ||
                 runCatching { manager.getGlanceIds(LaterWidget::class.java).isNotEmpty() }
@@ -158,6 +159,7 @@ internal object WidgetRefresher {
         }
 
     suspend fun updateWidgets(context: Context) {
+        if (!WidgetSupport.isAvailable(context)) return
         widgets().forEach { widget ->
             runCatching { widget.updateAll(context) }
         }

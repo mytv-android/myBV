@@ -21,8 +21,17 @@ private const val UPDATE_FAILURE_NOTIFICATION_ID = 0x5551
 private val installReceiverLogger = KotlinLogging.logger("BvUpdateInstallReceiver")
 
 internal fun cancelUpdateNotifications(context: Context) {
-    NotificationManagerCompat.from(context).cancel(UPDATE_CONFIRM_NOTIFICATION_ID)
-    NotificationManagerCompat.from(context).cancel(UPDATE_FAILURE_NOTIFICATION_ID)
+    // 少数 OEM ROM 可能声明了通知能力，但实际没有 notification service。
+    // 通知不是更新主流程的依赖：服务缺失时直接跳过，不能阻断下载、安装或升级广播。
+    if (context.getSystemService(NotificationManager::class.java) == null) return
+    runCatching {
+        NotificationManagerCompat.from(context).apply {
+            cancel(UPDATE_CONFIRM_NOTIFICATION_ID)
+            cancel(UPDATE_FAILURE_NOTIFICATION_ID)
+        }
+    }.onFailure {
+        installReceiverLogger.warn(it) { "Failed to cancel update notifications" }
+    }
 }
 
 /**

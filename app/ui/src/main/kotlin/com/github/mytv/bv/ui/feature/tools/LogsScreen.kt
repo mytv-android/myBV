@@ -82,14 +82,18 @@ private val logsLogger = KotlinLogging.logger("BvLogsScreen")
 /** 局域网 IP（照抄旧电视 LogsScreen.getIpAddress）。 */
 @Suppress("DEPRECATION")
 private fun ipAddress(context: Context): String = runCatching {
-    val connectivityManager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-    val capabilities = connectivityManager.getNetworkCapabilities(connectivityManager.activeNetwork)
-    val isWifi = capabilities?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
+    val connectivityManager = context.getSystemService(ConnectivityManager::class.java)
+    val isWifi = connectivityManager != null && runCatching {
+        connectivityManager.getNetworkCapabilities(connectivityManager.activeNetwork)
+            ?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
+    }.getOrDefault(false)
     var ip = ""
     if (isWifi) {
-        val wifiManager = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
-        val ipNum = wifiManager.connectionInfo.ipAddress
-        ip = "${ipNum and 0xFF}.${ipNum shr 8 and 0xFF}.${ipNum shr 16 and 0xFF}.${ipNum shr 24 and 0xFF}"
+        val wifiManager = context.applicationContext.getSystemService(WifiManager::class.java)
+        if (wifiManager != null) {
+            val ipNum = wifiManager.connectionInfo.ipAddress
+            ip = "${ipNum and 0xFF}.${ipNum shr 8 and 0xFF}.${ipNum shr 16 and 0xFF}.${ipNum shr 24 and 0xFF}"
+        }
     }
     if (ip.isEmpty() || ip == "0.0.0.0") {
         ip = ""

@@ -28,6 +28,7 @@ internal class WidgetUpdateWorker(
     params: WorkerParameters,
 ) : CoroutineWorker(appContext, params) {
     override suspend fun doWork(): Result {
+        if (!WidgetSupport.isAvailable(applicationContext)) return Result.success()
         runCatching { WidgetRefresher.refreshAll(applicationContext, forceData = true) }
         return Result.success()
     }
@@ -39,6 +40,7 @@ internal class TimelineTickWorker(
     params: WorkerParameters,
 ) : CoroutineWorker(appContext, params) {
     override suspend fun doWork(): Result {
+        if (!WidgetSupport.isAvailable(applicationContext)) return Result.success()
         runCatching { WidgetRefresher.refreshTimelineAndUpdate(applicationContext) }
         return Result.success()
     }
@@ -51,10 +53,11 @@ internal object WidgetScheduler {
     /**
      * WorkManager 2.9+ 拒绝在设备加密（DE）存储上下文初始化：
      * 它的数据库在 CE，DE 下直接抛 "Cannot initialize WorkManager in direct boot mode"。
-     * 这部分设备上不存在可用的周期刷新，跳过调度即可，不能让它参与启动流程。
+     * AppWidget 服务缺失时也没有必要调度刷新；这些情况都不能参与启动流程。
      */
     private fun cannotSchedule(context: Context): Boolean =
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && context.isDeviceProtectedStorage
+        (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && context.isDeviceProtectedStorage) ||
+            !WidgetSupport.isAvailable(context)
 
     fun ensureScheduled(context: Context) {
         if (cannotSchedule(context)) return

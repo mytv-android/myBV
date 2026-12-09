@@ -1,8 +1,10 @@
 package com.github.mytv.bv.ui.feature.settings
 
 import android.Manifest
+import android.app.NotificationManager
 import android.content.pm.PackageManager
 import android.os.Build
+import android.util.Log
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.LinearEasing
@@ -134,7 +136,10 @@ private fun SettingsUpdateDialog(
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
-    val notificationsEnabled = NotificationManagerCompat.from(context).areNotificationsEnabled()
+    val notificationsEnabled = context.getSystemService(NotificationManager::class.java) != null &&
+        runCatching { NotificationManagerCompat.from(context).areNotificationsEnabled() }
+            .onFailure { Log.w("BvUpdateDialog", "Failed to query notification state", it) }
+            .getOrDefault(false)
     val busy = state.busy
     val ready = state.status == UpdateStatus.Ready
     // 安装中按钮禁用避免误触，但返回键必须能退出：安装完从安装器返回时卡片还停在「安装中」，

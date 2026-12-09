@@ -158,8 +158,7 @@ class BVApp : Application(), Configuration.Provider {
         BiliAppConf.osVersion = Build.VERSION.RELEASE
         BiliAppConf.model = Build.MODEL
         BiliAppConf.brand = Build.BRAND
-        BiliAppConf.currentNetwork = runCatching { detectNetworkType() }
-            .getOrDefault(BiliAppConf.NETWORK)
+        BiliAppConf.currentNetwork = runCatching { detectNetworkType() }.getOrDefault(0)
         BiliWebConf.webViewVersion = runCatching {
             WebViewCompat.getCurrentLoadedWebViewPackage()!!.versionName!!
                 .substringBefore(".").toInt()
@@ -168,7 +167,7 @@ class BVApp : Application(), Configuration.Provider {
     }
 
     private fun detectNetworkType(): Int {
-        val manager = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        val manager = getSystemService(ConnectivityManager::class.java) ?: return 0
         val network = manager.activeNetwork ?: return 0
         val capabilities = manager.getNetworkCapabilities(network) ?: return 0
         return when {
