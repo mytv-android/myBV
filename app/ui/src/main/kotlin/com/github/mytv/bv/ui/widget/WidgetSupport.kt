@@ -3,6 +3,7 @@ package com.github.mytv.bv.ui.widget
 import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import io.github.oshai.kotlinlogging.KotlinLogging
 import java.util.concurrent.atomic.AtomicBoolean
@@ -19,9 +20,14 @@ internal object WidgetSupport {
 
     fun isAvailable(context: Context): Boolean {
         val available = runCatching {
-            val manager = AppWidgetManager.getInstance(context)
-            manager != null &&
-                manager.getInstalledProvidersForPackage(context.packageName, null).isNotEmpty()
+            val manager = AppWidgetManager.getInstance(context) ?: return@runCatching false
+            val providers = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                manager.getInstalledProvidersForPackage(context.packageName, null)
+            } else {
+                // getInstalledProvidersForPackage 是 API 26，低版本先取全部再按包名过滤。
+                manager.installedProviders.filter { it.provider.packageName == context.packageName }
+            }
+            providers.isNotEmpty()
         }.getOrDefault(false)
         if (!available && unavailableReported.compareAndSet(false, true)) {
             widgetSupportLogger.warn { "AppWidget service unavailable; widget features disabled" }
