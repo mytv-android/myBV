@@ -89,6 +89,12 @@ data class VideoPlayerStateData(
     val showBackToHistory: Boolean = false,
 )
 
+/** 空降助手片段分类；[apiValue] 与上游接口保持一致。 */
+enum class SponsorSegmentCategory(val apiValue: String) {
+    Sponsor("sponsor"),
+    SelfPromo("selfpromo"),
+}
+
 /** 空降助手标注的推广片段，单位为秒（接口返回带小数）。 */
 data class SponsorSegment(
     val start: Double,

@@ -40,6 +40,7 @@ import com.github.mytv.bv.player.entity.PlayMode
 import com.github.mytv.bv.player.entity.RequestState
 import com.github.mytv.bv.player.entity.Resolution
 import com.github.mytv.bv.player.entity.SponsorSegment
+import com.github.mytv.bv.player.entity.SponsorSegmentCategory
 import com.github.mytv.bv.player.entity.VideoAspectRatio
 import com.github.mytv.bv.player.entity.VideoCodec
 import com.github.mytv.bv.player.entity.VideoListItemData
@@ -466,6 +467,38 @@ class VideoPlayerV3ViewModel(
                 }
             }
         }
+    }
+
+    /** 提交当前普通视频的一段空降标注；提交成功后按需刷新自动跳过数据。 */
+    suspend fun submitSponsorSegment(
+        start: Double,
+        end: Double,
+        category: SponsorSegmentCategory,
+        videoDuration: Double,
+    ): SponsorBlockApi.SubmissionResult = withContext(Dispatchers.IO) {
+        val aid = currentAid
+        val cid = currentCid
+        if (!SponsorBlockConfig.SUBMISSION_AVAILABLE || currentEpid != 0 ||
+            aid <= 0L || cid <= 0L || isPreviewPlayback || isInteractivePlayback
+        ) {
+            return@withContext SponsorBlockApi.SubmissionResult.Failure("当前视频不支持提交空降片段")
+        }
+
+        val result = SponsorBlockApi.submitSegment(
+            bvid = aid.toBv(),
+            cid = cid,
+            start = start,
+            end = end,
+            category = category,
+            userID = Prefs.sponsorBlockUserId,
+            videoDuration = videoDuration,
+        )
+        if (result is SponsorBlockApi.SubmissionResult.Success && Prefs.skipSponsorSegments) {
+            withContext(Dispatchers.Main) {
+                if (currentAid == aid && currentCid == cid) loadSponsorSegments(aid, cid)
+            }
+        }
+        result
     }
 
     // ---------------------------------------------------------------- 互动视频状态机

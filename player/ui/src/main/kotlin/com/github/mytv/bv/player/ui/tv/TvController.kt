@@ -162,6 +162,7 @@ internal fun TvController(
     controller: PlayerController,
     ownerName: String,
     onOpenComments: (() -> Unit)?,
+    onSubmitSponsorSegment: ((positionMs: Long, durationMs: Long) -> Unit)?,
     showRemoteControlHint: Boolean,
     onRemoteControlHintDismiss: () -> Unit,
     content: @Composable BoxScope.() -> Unit,
@@ -768,6 +769,15 @@ internal fun TvController(
                                     icon = painterResource(R.drawable.ic_chat_bubble_24),
                                     contentDescription = stringResource(R.string.player_ui_cd_comments),
                                     onClick = onOpenComments,
+                                )
+                            }
+                            if (onSubmitSponsorSegment != null) {
+                                TvControlButton(
+                                    icon = painterResource(R.drawable.ic_flag_24),
+                                    contentDescription = stringResource(R.string.player_ui_cd_submit_sponsor_segment),
+                                    onClick = {
+                                        onSubmitSponsorSegment(seekData.position, seekData.duration)
+                                    },
                                 )
                             }
                             // 不是 1× 时按钮直接显示当前倍速，一眼看出这次播放调过速

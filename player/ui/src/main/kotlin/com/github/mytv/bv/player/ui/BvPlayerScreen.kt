@@ -122,6 +122,7 @@ import kotlin.math.roundToInt
  * @param onEmbeddedMore 触摸端内嵌控制层右上角「更多」按钮；为 null 时不显示
  * @param onShare 触摸端「更多」面板的「分享」按钮；为 null 时不显示
  * @param onDownload 触摸端「更多」面板的「下载」按钮；为 null 时不显示
+ * @param onSubmitSponsorSegment 电视控制栏 / 触摸端「更多」的「提交空降片段」；为 null 时不显示
  * @param showRemoteControlHint 电视端：在播放器上方显示遥控器操作提示（是否只显示一次由调用方决定）
  * @param onRemoteControlHintDismiss 遥控器操作提示被关闭
  * @param reduceMotion 「减少动效」：形状变形直接跳到终态
@@ -169,6 +170,8 @@ fun BvPlayerScreen(
     onShare: (() -> Unit)? = null,
     /** 触摸端「更多」面板的「下载」；为 null 时不显示该行。电视端忽略 */
     onDownload: (() -> Unit)? = null,
+    /** 电视控制栏 / 触摸端「更多」的「提交空降片段」；为 null 时不显示。 */
+    onSubmitSponsorSegment: ((positionMs: Long, durationMs: Long) -> Unit)? = null,
     showRemoteControlHint: Boolean = false,
     onRemoteControlHintDismiss: () -> Unit = {},
     reduceMotion: Boolean = false,
@@ -763,6 +766,7 @@ fun BvPlayerScreen(
                     controller = controller,
                     ownerName = ownerName,
                     onOpenComments = onOpenComments,
+                    onSubmitSponsorSegment = onSubmitSponsorSegment,
                     showRemoteControlHint = showRemoteControlHint,
                     onRemoteControlHintDismiss = onRemoteControlHintDismiss,
                     content = videoSurface,
@@ -778,6 +782,7 @@ fun BvPlayerScreen(
                     onEmbeddedMore = onEmbeddedMore,
                     onShare = onShare,
                     onDownload = onDownload,
+                    onSubmitSponsorSegment = onSubmitSponsorSegment,
                     content = videoSurface,
                     zoomState = if (zoomEnabled) videoZoomState else null,
                 )

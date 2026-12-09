@@ -28,6 +28,7 @@
     <string name="player_ui_cd_fullscreen">全屏</string>
     <string name="player_ui_cd_exit_fullscreen">退出全屏</string>
     <string name="player_ui_cd_comments">评论</string>
+    <string name="player_ui_cd_submit_sponsor_segment">提交空降片段</string>
     <string name="player_ui_cd_settings">设置</string>
     <string name="player_ui_cd_speed">倍速</string>
 
@@ -57,8 +58,10 @@
     <string name="player_ui_subtitle_padding">底部边距</string>
     <string name="player_ui_panel_more">更多设置</string>
     <string name="player_ui_section_share_download">分享与下载</string>
+    <string name="player_ui_section_sponsor_block">空降助手</string>
     <string name="player_ui_action_share">分享</string>
     <string name="player_ui_action_download">下载</string>
+    <string name="player_ui_action_submit_sponsor_segment">提交空降片段</string>
     <string name="player_ui_section_play_mode">播放模式</string>
     <string name="player_ui_section_aspect_ratio">画面比例</string>
     <!-- 播放器自身的音量，与系统音量（侧键 / 遥控音量键）互不影响 -->

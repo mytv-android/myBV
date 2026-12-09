@@ -674,6 +674,20 @@ object Prefs {
             }
         }
 
+    /** 空降助手匿名用户 ID；首次提交时生成并持久化，不随 B 站账号变化。 */
+    var sponsorBlockUserId: String
+        get() = runBlocking {
+            val id = dsm.getPreferenceFlow(PrefKeys.prefSponsorBlockUserIdRequest).first()
+            if (id.length >= 30) {
+                id
+            } else {
+                val random = UUID.randomUUID().toString().replace("-", "")
+                sponsorBlockUserId = random
+                random
+            }
+        }
+        set(value) = runBlocking { dsm.editPreference(PrefKeys.prefSponsorBlockUserIdKey, value) }
+
     /** 电视端长按确认键行为，默认加速播放（照搬 fantasy） */
     var playerLongPressAction: PlayerLongPressAction
         get() = runBlocking {
@@ -850,6 +864,7 @@ object PrefKeys {
     val prefShowPlayerLogsKey = booleanPreferencesKey("show_player_logs")
     val prefShowDebugInfoKey = booleanPreferencesKey("show_debug_info")
     val prefSkipSponsorSegmentsKey = booleanPreferencesKey("skip_sponsor_segments")
+    val prefSponsorBlockUserIdKey = stringPreferencesKey("sponsor_block_user_id")
     val prefPlayerLongPressActionKey = intPreferencesKey("player_long_press_action")
     val prefPlayerLongPressSpeedKey = floatPreferencesKey("player_long_press_speed")
     val prefBlacklistUserKey = booleanPreferencesKey("blacklist_user")
@@ -955,6 +970,7 @@ object PrefKeys {
     val prefShowPlayerLogsRequest = PreferenceRequest(prefShowPlayerLogsKey, true)
     val prefShowDebugInfoRequest = PreferenceRequest(prefShowDebugInfoKey, false)
     val prefSkipSponsorSegmentsRequest = PreferenceRequest(prefSkipSponsorSegmentsKey, false)
+    val prefSponsorBlockUserIdRequest = PreferenceRequest(prefSponsorBlockUserIdKey, "")
     val prefPlayerLongPressActionRequest =
         PreferenceRequest(prefPlayerLongPressActionKey, PlayerLongPressAction.SpeedUp.ordinal)
     val prefPlayerLongPressSpeedRequest = PreferenceRequest(prefPlayerLongPressSpeedKey, 2f)

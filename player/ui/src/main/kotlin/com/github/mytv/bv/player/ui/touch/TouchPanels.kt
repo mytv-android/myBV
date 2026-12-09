@@ -92,6 +92,7 @@ internal fun TouchSidePanel(
     onPlayNewVideo: (VideoListItem) -> Unit,
     onShare: (() -> Unit)? = null,
     onDownload: (() -> Unit)? = null,
+    onSubmitSponsorSegment: (() -> Unit)? = null,
     /** 点击分享 / 下载后收起面板；由 [TouchController] 提供 */
     onLeavePanel: () -> Unit = {},
     modifier: Modifier = Modifier,
@@ -122,7 +123,7 @@ internal fun TouchSidePanel(
                         TouchPanel.Speed -> SpeedPanel(menuState)
                         TouchPanel.Danmaku -> DanmakuPanel(menuState)
                         TouchPanel.Subtitle -> SubtitlePanel(menuState)
-                        TouchPanel.More -> MorePanel(menuState, onShare, onDownload, onLeavePanel)
+                        TouchPanel.More -> MorePanel(menuState, onShare, onDownload, onSubmitSponsorSegment, onLeavePanel)
                         else -> {}
                     }
                 }
@@ -510,6 +511,7 @@ private fun MorePanel(
     menuState: PlayerMenuState,
     onShare: (() -> Unit)?,
     onDownload: (() -> Unit)?,
+    onSubmitSponsorSegment: (() -> Unit)?,
     /** 点击会离开播放器的动作后先收起面板，避免系统选择器 / 下载弹窗盖在开着侧的面板上 */
     onLeavePanel: () -> Unit,
 ) {
@@ -534,6 +536,15 @@ private fun MorePanel(
                     )
                 }
             }
+        }
+    }
+    if (onSubmitSponsorSegment != null) {
+        PanelSection(stringResource(R.string.player_ui_section_sponsor_block)) {
+            MoreActionRow(
+                icon = painterResource(R.drawable.ic_flag_24),
+                text = stringResource(R.string.player_ui_action_submit_sponsor_segment),
+                onClick = { onLeavePanel(); onSubmitSponsorSegment() },
+            )
         }
     }
     PanelSection(stringResource(R.string.player_ui_section_play_mode)) {

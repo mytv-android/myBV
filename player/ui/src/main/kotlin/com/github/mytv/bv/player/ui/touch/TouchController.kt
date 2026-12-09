@@ -102,6 +102,7 @@ internal fun TouchController(
     onEmbeddedMore: (() -> Unit)?,
     onShare: (() -> Unit)? = null,
     onDownload: (() -> Unit)? = null,
+    onSubmitSponsorSegment: ((positionMs: Long, durationMs: Long) -> Unit)? = null,
     content: @Composable BoxScope.() -> Unit,
     zoomState: VideoZoomState? = null,
 ) {
@@ -431,6 +432,11 @@ internal fun TouchController(
                     onPlayNewVideo = controller.playNewVideo,
                     onShare = onShare,
                     onDownload = onDownload,
+                    onSubmitSponsorSegment = onSubmitSponsorSegment?.let { submit ->
+                        {
+                            submit(seekData.position, seekData.duration)
+                        }
+                    },
                     // 分享 / 下载会拉起系统界面：先收面板，别让它盖在选择器或下载弹窗上
                     onLeavePanel = { closePanel(); poke() },
                 )

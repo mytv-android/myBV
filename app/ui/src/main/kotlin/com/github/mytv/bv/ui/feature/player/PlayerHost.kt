@@ -1,5 +1,6 @@
 package com.github.mytv.bv.ui.feature.player
 
+import android.widget.Toast
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -16,6 +17,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.github.mytv.bv.entity.ThemeSource
+import com.github.mytv.bv.network.SponsorBlockApi
+import com.github.mytv.bv.network.SponsorBlockConfig
 import com.github.mytv.bv.player.AbstractVideoPlayer
 import com.github.mytv.bv.player.danmaku.DanmakuView
 import com.github.mytv.bv.player.entity.LocalVideoPlayerConfigData
@@ -101,6 +104,23 @@ internal fun BvPlayerHost(
     val skipSponsorSegments = remember { Prefs.skipSponsorSegments }
     val showPlayerLogs = remember { Prefs.showPlayerLogs }
     var showDebugInfo by remember { mutableStateOf(Prefs.showDebugInfo) }
+    var sponsorSubmission by remember { mutableStateOf<SponsorSubmissionRequest?>(null) }
+    val canSubmitSponsorSegment = SponsorBlockConfig.SUBMISSION_AVAILABLE &&
+        playerVm.playingAid > 0L && playerVm.playingEpid == 0 && playerVm.currentCid > 0L &&
+        !playerVm.isPreviewPlayback && !playerVm.isInteractivePlayback
+    val onSubmitSponsorSegment: ((Long, Long) -> Unit)? = if (canSubmitSponsorSegment) {
+        { positionMs, durationMs ->
+            sponsorSubmission = SponsorSubmissionRequest(
+                aid = playerVm.playingAid,
+                cid = playerVm.currentCid,
+                positionMs = positionMs,
+                durationMs = durationMs,
+                currentPositionMs = { videoPlayer.currentPosition.coerceAtLeast(0L) },
+            )
+        }
+    } else {
+        null
+    }
     // 渲染方式进播放页时读一次；切换它只影响画面 View，不需要重建播放内核
     val videoRenderMode = remember { Prefs.videoRenderMode }
     // 播放器自身的音量：内核创建时已按它设好，菜单里调节后同步这里并回写 Prefs
@@ -361,10 +381,39 @@ internal fun BvPlayerHost(
                     onEmbeddedMore = onEmbeddedMore,
                     onShare = onShare,
                     onDownload = onDownload,
+                    onSubmitSponsorSegment = onSubmitSponsorSegment,
                     showRemoteControlHint = showRemoteControlHint,
                     onRemoteControlHintDismiss = onRemoteControlHintDismiss,
                     reduceMotion = themePrefs.reduceMotion,
                 )
+                sponsorSubmission?.let { request ->
+                    SponsorSegmentSubmitDialog(
+                        initialPositionMs = request.positionMs,
+                        durationMs = request.durationMs,
+                        currentPositionMs = request.currentPositionMs,
+                        onSubmit = { start, end, category, duration ->
+                            if (playerVm.playingAid != request.aid || playerVm.currentCid != request.cid) {
+                                "视频已切换，请重新打开提交窗口"
+                            } else {
+                                videoPlayer.pause()
+                                when (val result = playerVm.submitSponsorSegment(start, end, category, duration)) {
+                                    is SponsorBlockApi.SubmissionResult.Success -> {
+                                        Toast.makeText(
+                                            context,
+                                            R.string.sponsor_block_submit_success,
+                                            Toast.LENGTH_SHORT,
+                                        ).show()
+                                        null
+                                    }
+
+                                    is SponsorBlockApi.SubmissionResult.Failure ->
+                                        result.message ?: context.getString(R.string.sponsor_block_submit_failed)
+                                }
+                            }
+                        },
+                        onDismiss = { sponsorSubmission = null },
+                    )
+                }
                 // 互动视频选项弹窗：节点播完弹出（Dialog 独立窗口，浮在播放器上）
                 val interactiveData = LocalVideoPlayerInteractiveData.current
                 if (interactiveData.isInteractive &&
@@ -383,3 +432,11 @@ internal fun BvPlayerHost(
         }
     }
 }
+
+private data class SponsorSubmissionRequest(
+    val aid: Long,
+    val cid: Long,
+    val positionMs: Long,
+    val durationMs: Long,
+    val currentPositionMs: () -> Long,
+)

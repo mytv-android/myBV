@@ -1,4 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="settings_play_skip_sponsor_segments_unavailable">上游空降助手服务已停止，功能暂不可用</string>
+    <string name="sponsor_block_submit_title">提交空降片段</string>
+    <string name="sponsor_block_submit_note">可让视频继续播放，分别点开始 / 结束的「当前」记录时间；错误标注会被社区投票隐藏。</string>
+    <string name="sponsor_block_submit_start">开始时间</string>
+    <string name="sponsor_block_submit_end">结束时间</string>
+    <string name="sponsor_block_submit_minus_5_seconds">-5 秒</string>
+    <string name="sponsor_block_submit_plus_5_seconds">+5 秒</string>
+    <string name="sponsor_block_submit_use_current">当前</string>
+    <string name="sponsor_block_submit_category">片段类型</string>
+    <string name="sponsor_block_submit_category_sponsor">赞助广告</string>
+    <string name="sponsor_block_submit_category_selfpromo">UP 主推广</string>
+    <string name="sponsor_block_submit_submit">提交</string>
+    <string name="sponsor_block_submit_submitting">提交中…</string>
+    <string name="sponsor_block_submit_success">空降片段已提交</string>
+    <string name="sponsor_block_submit_failed">提交失败，请稍后重试</string>
+    <string name="sponsor_block_submit_invalid_range">结束时间必须晚于开始时间</string>
 </resources>
