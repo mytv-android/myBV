@@ -1,5 +1,6 @@
 package com.github.mytv.bv.network
 
+import com.github.mytv.bv.player.entity.SponsorSegment
 import com.github.mytv.bv.player.entity.SponsorSegmentCategory
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -51,7 +52,7 @@ class SponsorBlockApiTest {
 
     @Test
     fun `valid empty response is different from invalid json`() {
-        assertEquals(emptyList<Any>(), SponsorBlockApi.parseSegments("[]"))
+        assertEquals(emptyList<SponsorSegment>(), SponsorBlockApi.parseSegments("[]"))
         assertNull(SponsorBlockApi.parseSegments("not-json"))
     }
 
