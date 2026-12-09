@@ -16,6 +16,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.github.mytv.bv.appui.R
 import com.github.mytv.bv.entity.ThemeSource
 import com.github.mytv.bv.network.SponsorBlockApi
 import com.github.mytv.bv.network.SponsorBlockConfig
