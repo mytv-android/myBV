@@ -52,6 +52,7 @@ internal enum class UpdateStatus {
  * @param downloadProgress 0..1 的下载进度，未知时为 null（首字节还没到）。
  * @param awaitingPermission 已跳去「安装未知应用」授权页，等用户从设置页回来再重试。
  * @param awaitingConfirmation 系统要求用户确认，保留通知和应用内按钮两个入口。
+ * @param awaitingSystemInstaller APK 已交给 ROM 自带安装器，本应用不再提交 PackageInstaller 会话。
  * @param silentInstallExpected 当前安装源是否允许 Android 12+ 尝试静默更新，仅用于文案。
  */
 internal data class UpdateUiState(
@@ -61,6 +62,7 @@ internal data class UpdateUiState(
     val errorDetail: String? = null,
     val awaitingPermission: Boolean = false,
     val awaitingConfirmation: Boolean = false,
+    val awaitingSystemInstaller: Boolean = false,
     val silentInstallExpected: Boolean = false,
     val settingsAttempts: Int = 0,
     /** 启动时的静默检查：检查中不弹卡片，只有发现新版本才把状态推成 Ready。 */
@@ -178,6 +180,7 @@ internal object UpdateManager {
                 downloadProgress = null,
                 awaitingPermission = false,
                 awaitingConfirmation = false,
+                awaitingSystemInstaller = false,
                 silentInstallExpected = silentInstallExpected(context),
                 settingsAttempts = 0,
                 silent = false,
@@ -260,6 +263,7 @@ internal object UpdateManager {
                 silent = false,
                 awaitingPermission = false,
                 awaitingConfirmation = false,
+                awaitingSystemInstaller = false,
             )
         }
     }
@@ -287,6 +291,21 @@ internal object UpdateManager {
 
     /** 错误卡片的「再试一次」：安装失败复用已校验 APK，下载失败重新下载，其余重新检查。 */
     fun retry(context: Context) {
+        // 已交给 ROM 安装器时不能再提交 PackageInstaller 会话（会重复安装），只能重新拉起它。
+        if (_state.value.awaitingSystemInstaller) {
+            val apk = installingApk
+            if (apk != null && launchSystemInstaller(context, apk)) return
+            _state.update {
+                it.copy(
+                    awaitingSystemInstaller = false,
+                    status = UpdateStatus.InstallError,
+                    errorDetail = context.getString(
+                        com.github.mytv.bv.appui.R.string.settings_update_install_no_installer
+                    ),
+                )
+            }
+            return
+        }
         when (_state.value.status) {
             UpdateStatus.InstallError -> {
                 val apk = installingApk
@@ -314,6 +333,7 @@ internal object UpdateManager {
                 downloadProgress = null,
                 awaitingPermission = false,
                 awaitingConfirmation = false,
+                awaitingSystemInstaller = false,
                 silentInstallExpected = silentInstallExpected(context),
             )
         }
@@ -350,8 +370,9 @@ internal object UpdateManager {
     }
 
     /**
-     * 权限预检未通过时引导用户去设置；设置页打不开或已达尝试上限时导出 APK，
-     * 至少给用户一个可操作的手动安装入口。
+     * 权限预检未通过时引导用户去设置；设置页打不开或已达尝试上限时，把已校验的 APK
+     * 交给 ROM 自带安装器（安装以它的身份进行，不受本应用 appop 限制）；只有连安装器都
+     * 拉不起来，才导出 APK 让用户手动装。
      */
     private suspend fun onInstallPermissionRequired(context: Context, apk: File) {
         val attempts = _state.value.settingsAttempts
@@ -361,7 +382,21 @@ internal object UpdateManager {
                     settingsAttempts = attempts + 1,
                     awaitingPermission = true,
                     awaitingConfirmation = false,
+                    awaitingSystemInstaller = false,
                     status = UpdateStatus.Installing,
+                )
+            }
+            return
+        }
+        if (launchSystemInstaller(context, apk)) {
+            updateLogger.info { "Handed verified update APK to the ROM installer" }
+            _state.update {
+                it.copy(
+                    status = UpdateStatus.Installing,
+                    awaitingPermission = false,
+                    awaitingConfirmation = false,
+                    awaitingSystemInstaller = true,
+                    errorDetail = null,
                 )
             }
             return
@@ -377,6 +412,7 @@ internal object UpdateManager {
                 status = UpdateStatus.InstallError,
                 awaitingPermission = false,
                 awaitingConfirmation = false,
+                awaitingSystemInstaller = false,
                 errorDetail = detail,
             )
         }
@@ -412,6 +448,7 @@ internal object UpdateManager {
                 status = UpdateStatus.Installing,
                 awaitingPermission = false,
                 awaitingConfirmation = true,
+                awaitingSystemInstaller = false,
                 errorDetail = null,
             )
         }
@@ -456,6 +493,7 @@ internal object UpdateManager {
                 status = UpdateStatus.InstallError,
                 awaitingPermission = false,
                 awaitingConfirmation = false,
+                awaitingSystemInstaller = false,
                 errorDetail = detail,
             )
         }

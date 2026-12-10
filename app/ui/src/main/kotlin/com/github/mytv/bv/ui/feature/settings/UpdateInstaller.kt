@@ -8,6 +8,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import androidx.core.content.FileProvider
 import com.github.mytv.bv.appui.R
 import com.github.mytv.bv.migration.LegacyMigrationContract
 import io.github.oshai.kotlinlogging.KotlinLogging
@@ -50,6 +51,38 @@ internal fun openInstallPermissionSettings(context: Context): Boolean {
         runCatching { context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
             .onFailure { installerLogger.warn(it) { "No activity handled settings intent: ${intent.action}" } }
             .isSuccess
+    }
+}
+
+/**
+ * 授权设置页全部拉不起来时的兜底：把已下载并校验过的 APK 以 content:// 交给 ROM 自带的
+ * 安装器。安装以 ROM 安装器自己的身份发起，不受本应用 appop 限制——电视应用市场走的都是这条路。
+ *
+ * 先试 ACTION_VIEW（Android 7 起系统安装器都认），再退到老 ROM 只认的 ACTION_INSTALL_PACKAGE。
+ *
+ * @return 是否真的拉起了某个安装器。
+ */
+@Suppress("DEPRECATION") // ACTION_INSTALL_PACKAGE 是老 ROM 唯一的安装入口，不能换掉
+internal fun launchSystemInstaller(context: Context, apk: File): Boolean {
+    if (!apk.exists()) return false
+    val uri = runCatching {
+        FileProvider.getUriForFile(context, "${context.packageName}.provider", apk)
+    }.onFailure {
+        installerLogger.warn(it) { "Failed to expose update APK via FileProvider" }
+    }.getOrNull() ?: return false
+    val intents = listOf(
+        Intent(Intent.ACTION_VIEW),
+        Intent(Intent.ACTION_INSTALL_PACKAGE),
+    )
+    return intents.any { intent ->
+        intent
+            .setDataAndType(uri, "application/vnd.android.package-archive")
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        runCatching {
+            context.startActivity(intent)
+        }.onFailure {
+            installerLogger.warn(it) { "No system installer handled ${intent.action}" }
+        }.isSuccess
     }
 }
 

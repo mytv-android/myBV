@@ -149,8 +149,9 @@ private fun SettingsUpdateDialog(
     val confirmRequester = remember { FocusRequester() }
     val hasConfirm = ready || state.status == UpdateStatus.CheckError ||
         state.status == UpdateStatus.DownloadError || state.status == UpdateStatus.InstallError ||
-        (state.status == UpdateStatus.Installing && state.awaitingConfirmation)
-    LaunchedEffect(state.status, state.awaitingConfirmation) {
+        (state.status == UpdateStatus.Installing &&
+            (state.awaitingConfirmation || state.awaitingSystemInstaller))
+    LaunchedEffect(state.status, state.awaitingConfirmation, state.awaitingSystemInstaller) {
         withFrameNanos { }
         if (hasConfirm) confirmRequester.tryFocusEnter() else dismissRequester.tryFocusEnter()
     }
@@ -204,6 +205,9 @@ private fun SettingsUpdateDialog(
             else -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 val bodyText = when (state.status) {
                     UpdateStatus.Installing -> when {
+                        state.awaitingSystemInstaller ->
+                            stringResource(R.string.settings_update_body_system_installer)
+
                         state.awaitingPermission ->
                             // 已跳去授权页：告诉用户回来会自动重试，这是第几次
                             stringResource(
@@ -244,10 +248,10 @@ private fun SettingsUpdateDialog(
         SettingsDialogActions(
             confirm = when (state.status) {
                 UpdateStatus.Ready -> stringResource(R.string.settings_update_now)
-                UpdateStatus.Installing -> if (state.awaitingConfirmation) {
-                    stringResource(R.string.settings_update_open_confirm)
-                } else {
-                    null
+                UpdateStatus.Installing -> when {
+                    state.awaitingConfirmation -> stringResource(R.string.settings_update_open_confirm)
+                    state.awaitingSystemInstaller -> stringResource(R.string.settings_update_retry)
+                    else -> null
                 }
 
                 UpdateStatus.CheckError, UpdateStatus.DownloadError, UpdateStatus.InstallError ->
@@ -266,7 +270,7 @@ private fun SettingsUpdateDialog(
                 }
             ),
             onDismiss = dismiss,
-            dismissEnabled = !busy || state.awaitingConfirmation,
+            dismissEnabled = !busy || state.awaitingConfirmation || state.awaitingSystemInstaller,
             confirmRequester = confirmRequester,
             dismissRequester = dismissRequester,
         )

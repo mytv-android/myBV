@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths>
     <cache-path name="cache" path="."/>
+    <!-- 应用内更新包：filesDir/updates，交给 ROM 安装器时转成 content:// -->
+    <files-path name="updates" path="updates/"/>
 </paths>
