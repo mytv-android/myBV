@@ -15,6 +15,7 @@
     <string name="video_detail_fans">粉丝 %s</string>
     <string name="video_detail_play_count">%s播放</string>
     <string name="video_detail_danmaku_count">%s弹幕</string>
+    <string name="video_detail_watching">%s人正在看</string>
     <string name="video_detail_like_count">%s点赞</string>
     <string name="video_detail_coin_count">%s投币</string>
     <string name="video_detail_parts">选集</string>

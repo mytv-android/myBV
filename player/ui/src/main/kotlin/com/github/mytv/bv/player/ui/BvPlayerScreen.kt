@@ -164,6 +164,8 @@ fun BvPlayerScreen(
     onEnterFullScreen: () -> Unit = {},
     onExitFullScreen: () -> Unit = {},
     ownerName: String = "",
+    /** 左下角常驻「N人正在看」；空字符串不显示 */
+    watchingCountText: String = "",
     onOpenComments: (() -> Unit)? = null,
     onEmbeddedMore: (() -> Unit)? = null,
     /** 触摸端「更多」面板的「分享」；为 null 时不显示该行。电视端忽略 */
@@ -786,6 +788,7 @@ fun BvPlayerScreen(
                     modifier = modifier,
                     controller = controller,
                     ownerName = ownerName,
+                    watchingCountText = watchingCountText,
                     onOpenComments = onOpenComments,
                     onSubmitSponsorSegment = onSubmitSponsorSegment,
                     showRemoteControlHint = showRemoteControlHint,
@@ -797,6 +800,7 @@ fun BvPlayerScreen(
                     modifier = modifier,
                     controller = controller,
                     isTablet = isTablet,
+                    watchingCountText = watchingCountText,
                     isFullScreen = isFullScreen,
                     onEnterFullScreen = onEnterFullScreen,
                     onExitFullScreen = onExitFullScreen,

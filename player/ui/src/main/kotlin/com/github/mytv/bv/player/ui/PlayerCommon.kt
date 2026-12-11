@@ -146,6 +146,29 @@ internal fun rememberPartLabel(): String? {
 }
 
 // ---------------------------------------------------------------------------------------------
+// 在线观看人数
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * 画面左下角的「N人正在看」：半透明黑底、12sp 白字，常驻显示（控制层淡出也不消失）。
+ * 文案由服务端直接给（视频）或直播页面拼好（人气 / 看过），这里只负责样式。
+ */
+@Composable
+fun WatchingCountBadge(text: String, modifier: Modifier = Modifier) {
+    if (text.isBlank()) return
+    Text(
+        text = text,
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(Color.Black.copy(alpha = 0.42f))
+            .padding(horizontal = 8.dp, vertical = 4.dp),
+        style = PlayerType.Label,
+        color = Color.White.copy(alpha = 0.92f),
+        maxLines = 1,
+    )
+}
+
+// ---------------------------------------------------------------------------------------------
 // 字幕
 // ---------------------------------------------------------------------------------------------
 

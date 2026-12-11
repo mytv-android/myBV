@@ -90,6 +90,7 @@ import com.github.mytv.bv.player.danmaku.DanmakuConfig
 import com.github.mytv.bv.player.danmaku.DanmakuView
 import com.github.mytv.bv.player.danmaku.model.Danmaku
 import com.github.mytv.bv.player.impl.exo.ExoPlayerFactory
+import com.github.mytv.bv.player.ui.WatchingCountBadge
 import com.github.mytv.bv.ui.designsystem.adaptive.LocalDeviceProfile
 import com.github.mytv.bv.ui.designsystem.component.BvButton
 import com.github.mytv.bv.ui.designsystem.component.BvButtonStyle
@@ -564,8 +565,6 @@ fun LivePlayerScreen(nav: NavController, route: LivePlayerRoute) {
                     nav = nav,
                     title = vm.roomInfo?.title.orEmpty(),
                     uname = vm.roomInfo?.uname.orEmpty(),
-                    watchedText = { watchedText },
-                    popularity = { popularity },
                     modifier = Modifier.align(Alignment.TopStart),
                 )
                 if (!isTv) {
@@ -605,6 +604,18 @@ fun LivePlayerScreen(nav: NavController, route: LivePlayerRoute) {
                 }
             }
         }
+
+        // 常驻人数：控制层淡出后也留在左下角
+        LiveWatchingBadge(
+            watchedText = { watchedText },
+            popularity = { popularity },
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .padding(
+                    start = 16.dp,
+                    bottom = if (controlsVisible && !menuOpen) 76.dp else 16.dp,
+                ),
+        )
 
         // 右侧菜单：画质 / 线路 / 弹幕
         LiveMenuPanel(
@@ -686,8 +697,6 @@ private fun LiveInfoBar(
     nav: NavController,
     title: String,
     uname: String,
-    watchedText: () -> String?,
-    popularity: () -> Int,
     modifier: Modifier = Modifier,
 ) {
     Row(
@@ -721,13 +730,20 @@ private fun LiveInfoBar(
                 )
             }
         }
-        Text(
-            text = liveStatsLine(watchedText(), popularity()),
-            style = BvType.Small,
-            color = Color.White.copy(alpha = 0.7f),
-            maxLines = 1,
-        )
     }
+}
+
+/** 只看人数变化的子树，避免 WS 每次更新人气都把整个播放页重组。 */
+@Composable
+private fun LiveWatchingBadge(
+    watchedText: () -> String?,
+    popularity: () -> Int,
+    modifier: Modifier = Modifier,
+) {
+    WatchingCountBadge(
+        text = liveStatsLine(watchedText(), popularity()),
+        modifier = modifier,
+    )
 }
 
 @Composable

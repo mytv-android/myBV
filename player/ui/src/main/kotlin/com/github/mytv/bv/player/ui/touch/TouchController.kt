@@ -68,6 +68,7 @@ import com.github.mytv.bv.player.ui.PlayerController
 import com.github.mytv.bv.player.ui.PlayerDebugInfoText
 import com.github.mytv.bv.player.ui.PreviewTip
 import com.github.mytv.bv.player.ui.R
+import com.github.mytv.bv.player.ui.WatchingCountBadge
 import com.github.mytv.bv.player.ui.formatSpeed
 import com.github.mytv.bv.player.ui.nextAfter
 import com.github.mytv.bv.player.ui.rememberPartLabel
@@ -96,6 +97,7 @@ internal fun TouchController(
     modifier: Modifier,
     controller: PlayerController,
     isTablet: Boolean,
+    watchingCountText: String = "",
     isFullScreen: Boolean,
     onEnterFullScreen: () -> Unit,
     onExitFullScreen: () -> Unit,
@@ -279,6 +281,16 @@ internal fun TouchController(
             }
 
             BottomSubtitle()
+
+            // 常驻「N人正在看」：控制层淡出后也留着，续播提示出现时先让位
+            if (watchingCountText.isNotBlank() && !stateData.showBackToHistory) {
+                WatchingCountBadge(
+                    text = watchingCountText,
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(start = 16.dp, bottom = if (showControls) 88.dp else 16.dp),
+                )
+            }
 
             // 手势层
             Box(

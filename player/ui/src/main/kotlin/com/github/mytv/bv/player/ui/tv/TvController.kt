@@ -95,6 +95,7 @@ import com.github.mytv.bv.player.ui.PlayerController
 import com.github.mytv.bv.player.ui.PlayerDebugInfoText
 import com.github.mytv.bv.player.ui.PreviewTip
 import com.github.mytv.bv.player.ui.R
+import com.github.mytv.bv.player.ui.WatchingCountBadge
 import com.github.mytv.bv.player.ui.SeekPreviewRow
 import com.github.mytv.bv.player.ui.design.BvKey
 import com.github.mytv.bv.player.ui.design.CinemaScrim
@@ -164,6 +165,7 @@ internal fun TvController(
     modifier: Modifier,
     controller: PlayerController,
     ownerName: String,
+    watchingCountText: String = "",
     onOpenComments: (() -> Unit)?,
     onSubmitSponsorSegment: ((positionMs: Long, durationMs: Long) -> Unit)?,
     showRemoteControlHint: Boolean,
@@ -632,6 +634,16 @@ internal fun TvController(
             }
 
             BottomSubtitle()
+
+            // 常驻「N人正在看」：控制层淡出后也留着，续播提示出现时先让位
+            if (watchingCountText.isNotBlank() && !stateData.showBackToHistory) {
+                WatchingCountBadge(
+                    text = watchingCountText,
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(start = 48.dp, bottom = if (controlsVisible) 104.dp else 27.dp),
+                )
+            }
 
             // 长按确认键加速中的提示
             if (longPressSpeedUp) {

@@ -140,17 +140,18 @@ class VideoDetailRepository(
                             )
                             val playerIcon =
                                 VideoDetail.PlayerIcon.fromPlayerIcon(videoModeInfo.playerIcon)
-                            history to playerIcon
+                            Triple(history, playerIcon, videoModeInfo.onlineCount)
                         }.onFailure {
                             println("Get video history failed: $it")
-                        }.getOrDefault(VideoDetail.History(0, 0) to null)
+                        }.getOrDefault(Triple(VideoDetail.History(0, 0), null, 0))
                     }
 
                     videoDetailWithoutUserActions.await().apply {
                         userActions.favorite = isFavoured.await()
-                        val (history, playerIcon) = historyAndPlayerIcon.await()
+                        val (history, playerIcon, onlineCount) = historyAndPlayerIcon.await()
                         this.history = history
                         this.playerIcon = playerIcon
+                        this.onlineCount = onlineCount
                         fillInteractiveInfo(this, knownInteractive = this.isInteractive)
                     }
                 }

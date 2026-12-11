@@ -23,6 +23,7 @@ import dev.aaa1115910.biliapi.http.BiliHttpApi
 import dev.aaa1115910.biliapi.http.entity.RiskControlException
 import dev.aaa1115910.biliapi.http.entity.video.ClipInfo
 import dev.aaa1115910.biliapi.repositories.AuthRepository
+import dev.aaa1115910.biliapi.repositories.PlayerOnlineRepository
 import dev.aaa1115910.biliapi.repositories.VideoPlayRepository
 import dev.aaa1115910.biliapi.util.toBv
 import dev.aaa1115910.bilisubtitle.SubtitleParser
@@ -71,6 +72,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.koin.android.annotation.KoinViewModel
@@ -102,6 +104,7 @@ class VideoPlayerV3ViewModel(
     private val videoPlayRepository: VideoPlayRepository,
     private val authRepository: AuthRepository,
     private val playbackCdnController: PlaybackCdnController,
+    private val playerOnlineRepository: PlayerOnlineRepository,
 ) : ViewModel() {
     private val logger = KotlinLogging.logger { }
     private val playUrlResolver = PlayUrlResolver(videoPlayRepository)
@@ -252,6 +255,35 @@ class VideoPlayerV3ViewModel(
     /** 当前在播的 epid；非 PGC 为 0 */
     val playingEpid: Int get() = currentEpid
 
+    // ---------------------------------------------------------------- 在线观看人数
+
+    /** 播放器左下角「N人正在看」；空字符串表示不显示 */
+    var onlineWatchingText by mutableStateOf("")
+        private set
+
+    private var onlineWatchingJob: Job? = null
+
+    /** 换集 / 起播时按 aid+cid 重新轮询；服务端给了 sec_next 就按它来，否则 60 秒一次。 */
+    private fun restartOnlineWatching(avid: Long, cid: Long) {
+        onlineWatchingJob?.cancel()
+        onlineWatchingText = ""
+        if (avid <= 0L || cid <= 0L) return
+        onlineWatchingJob = viewModelScope.launch {
+            while (isActive) {
+                val info = runCatchingCancellable {
+                    playerOnlineRepository.getPlayerOnline(aid = avid, cid = cid)
+                }.getOrNull()
+                // 期间已经换到别的选集：这次结果作废，轮询也结束
+                if (currentAid != avid || currentCid != cid) return@launch
+                if (info != null) {
+                    onlineWatchingText = if (info.bottomShow) info.text else ""
+                }
+                val interval = info?.secNext?.takeIf { it in 10..600 }?.times(1000L) ?: 60_000L
+                delay(interval)
+            }
+        }
+    }
+
     // ---------------------------------------------------------------- 互动视频（stein gate）
 
     /** 当前播放的是互动视频（节点图上下文已加载且 aid 匹配，避免残留上下文污染普通视频） */
@@ -301,6 +333,7 @@ class VideoPlayerV3ViewModel(
         currentAid = avid
         currentCid = cid
         currentEpid = epid ?: 0
+        restartOnlineWatching(avid, cid)
         syncCurrentInteractivePointersFromList()
         if (!isInteractivePlayback && availableVideoList.none { it is VideoListInteractiveNode }) {
             currentInteractiveNodeId = 0L

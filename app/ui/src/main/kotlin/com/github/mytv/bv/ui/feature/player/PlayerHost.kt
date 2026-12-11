@@ -379,6 +379,7 @@ internal fun BvPlayerHost(
                     onEnterFullScreen = onEnterFullScreen,
                     onExitFullScreen = onExitFullScreen,
                     ownerName = ownerName,
+                    watchingCountText = playerVm.onlineWatchingText,
                     onOpenComments = onOpenComments,
                     onEmbeddedMore = onEmbeddedMore,
                     onShare = onShare,

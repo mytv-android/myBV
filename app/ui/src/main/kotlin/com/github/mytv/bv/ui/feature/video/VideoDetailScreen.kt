@@ -353,6 +353,9 @@ private fun buildVideoDetailUi(
     val danmaku = context.getString(R.string.video_detail_danmaku_count, context.formatCount(d.stat.danmaku))
     val likes = context.getString(R.string.video_detail_like_count, context.formatCount(d.stat.like + likeDelta))
     val coins = context.getString(R.string.video_detail_coin_count, context.formatCount(d.stat.coin + coinDelta))
+    val watching = d.onlineCount
+        .takeIf { it > 0 }
+        ?.let { context.getString(R.string.video_detail_watching, context.formatCount(it)) }
     val date = formatShortDate(d.publishDate)
 
     val rows = buildList<DetailEpisodeRow> {
@@ -454,9 +457,11 @@ private fun buildVideoDetailUi(
         upFace = d.author.face,
         upMid = d.author.mid,
         upMeta = fans.orEmpty(),
-        metaPhone = listOf(play, danmaku, date, d.bvid).filter { it.isNotEmpty() }.joinToString(" · "),
-        metaTablet = listOfNotNull(fans, play, date).joinToString(" · "),
-        metaTv = listOfNotNull(fans, play, likes, coins).joinToString(" · "),
+        metaPhone = listOfNotNull(watching, play, danmaku, date, d.bvid)
+            .filter { it.isNotEmpty() }
+            .joinToString(" · "),
+        metaTablet = listOfNotNull(fans, watching, play, date).joinToString(" · "),
+        metaTv = listOfNotNull(fans, watching, play, likes, coins).joinToString(" · "),
         rows = rows,
         // 相关推荐同样用 avid 做 key，重复下发（或 avid 为 0 的占位）会抛重复 key
         related = related.distinctBy { it.avid },

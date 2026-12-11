@@ -30,7 +30,9 @@ data class VideoDetail(
     var interactiveNodes: List<InteractiveNode> = emptyList(),
     val userActions: UserActions,
     var history: History,
-    var playerIcon: PlayerIcon? = null
+    var playerIcon: PlayerIcon? = null,
+    /** 所有终端总计在线人数（`x/player/v2` 的 online_count），拿不到为 0 */
+    var onlineCount: Int = 0,
 ) {
     companion object {
         fun fromViewReply(viewReply: ViewReply): VideoDetail {
