@@ -11,8 +11,11 @@
     <string name="tools_logs_manual">手动</string>
     <string name="tools_logs_crash">崩溃</string>
     <string name="tools_logs_item">%1$s · %2$d KB</string>
-    <string name="tools_logs_qr_title">扫码下载日志</string>
-    <string name="tools_logs_qr_hint">选择一个日志文件，用同一局域网内的设备扫码下载</string>
+    <string name="tools_logs_qr_title">下载日志</string>
+    <string name="tools_logs_qr_hint">选择一个日志文件，扫码下载或直接保存到下载文件夹</string>
+    <string name="tools_logs_export">保存到下载文件夹</string>
+    <string name="tools_logs_exported">已保存到 %1$s</string>
+    <string name="tools_logs_export_failed">保存失败，请检查存储空间</string>
     <!-- Android 17 起本地网络保护：内置服务的入站连接需要 ACCESS_LOCAL_NETWORK -->
     <string name="tools_logs_permission_hint">扫码下载需要「本地网络」权限，否则同一局域网的设备连不上本机</string>
     <string name="tools_logs_permission_grant">授予权限</string>

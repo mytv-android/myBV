@@ -2,6 +2,7 @@ package com.github.mytv.bv.ui.feature.tools
 
 import android.Manifest
 import android.app.Activity
+import android.content.ContentValues
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
@@ -9,6 +10,9 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.Uri
 import android.net.wifi.WifiManager
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
 import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -142,6 +146,50 @@ private fun loadLogFiles(): List<LogEntry> = runCatching {
 }.getOrDefault(emptyList())
 
 /**
+ * 把日志复制到公共「下载」目录，返回给提示用的展示路径；失败返回 null。
+ *
+ * Android 10+ 走 MediaStore，不需要任何存储权限；更老的系统写公共目录要
+ * WRITE_EXTERNAL_STORAGE（清单里没有声明），退到应用外部目录，至少能通过
+ * 文件管理器或 USB 取到。
+ */
+private fun exportLogToDownloads(context: Context, log: File): String? = runCatching {
+    // 日志文件名里带冒号，落进外部存储或拷到 Windows 时容易被文件管理器拒绝
+    val name = log.name.replace(':', '-')
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+        val external = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
+            ?: return@runCatching null
+        val dir = File(external, "logs")
+        if (!dir.exists()) dir.mkdirs()
+        val target = File(dir, name)
+        log.copyTo(target, overwrite = true)
+        return@runCatching target.absolutePath
+    }
+    val resolver = context.contentResolver
+    val values = ContentValues().apply {
+        put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+        put(MediaStore.MediaColumns.MIME_TYPE, "text/plain")
+        put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+        put(MediaStore.MediaColumns.IS_PENDING, 1)
+    }
+    val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+        ?: return@runCatching null
+    try {
+        resolver.openOutputStream(uri)?.use { output ->
+            log.inputStream().use { input -> input.copyTo(output) }
+        } ?: error("openOutputStream returned null")
+        // IS_PENDING 归零之后文件才对其他应用可见
+        values.clear()
+        values.put(MediaStore.MediaColumns.IS_PENDING, 0)
+        resolver.update(uri, values, null, null)
+    } catch (t: Throwable) {
+        // 半截文件留在下载目录比没有文件更让人困惑
+        runCatching { resolver.delete(uri, null, null) }
+        throw t
+    }
+    "${Environment.DIRECTORY_DOWNLOADS}/$name"
+}.getOrNull()
+
+/**
  * 日志（第 9.11 节模板；逻辑照抄旧电视 LogsScreen）：
  * 「手动保存日志」+ 日志文件列表；选中文件后显示下载二维码（应用内 HttpServer 的 /api/logs/{name}），
  * 同一局域网的设备扫码即可下载。平板 / 电视：右侧常驻二维码面板（电视聚焦即选中）；手机：点文件弹出二维码。
@@ -159,6 +207,7 @@ fun LogsScreen(nav: NavController) {
     var selected by remember { mutableStateOf<File?>(null) }
     var showQrDialog by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
+    var exporting by remember { mutableStateOf(false) }
     val firstRequester = remember { FocusRequester() }
 
     // Android 17 的本地网络保护：扫码下载是局域网入站连接，没有 ACCESS_LOCAL_NETWORK 时
@@ -225,6 +274,25 @@ fun LogsScreen(nav: NavController) {
             }
         }
     }
+    val exportLog: (File) -> Unit = { file ->
+        if (!exporting) {
+            exporting = true
+            scope.launch {
+                val path = withContext(Dispatchers.IO) {
+                    exportLogToDownloads(context, file).also {
+                        if (it == null) logsLogger.warn { "export log failed: ${file.name}" }
+                    }
+                }
+                exporting = false
+                Toast.makeText(
+                    context,
+                    if (path != null) context.getString(R.string.tools_logs_exported, path)
+                    else context.getString(R.string.tools_logs_export_failed),
+                    Toast.LENGTH_LONG,
+                ).show()
+            }
+        }
+    }
     val qrContent = selected?.let { "http://$host:$port/api/logs/${it.name}" }.orEmpty()
 
     ToolPage(title = stringResource(R.string.tools_logs_title), onBack = { nav.popBackStack() }) { insets ->
@@ -284,6 +352,7 @@ fun LogsScreen(nav: NavController) {
                         permissionBlocked = localNetworkBlocked,
                         onGrantPermission = onGrantPermission,
                         onOpenPermissionSettings = onOpenPermissionSettings,
+                        onExport = { selected?.let(exportLog) },
                     )
                 }
             }
@@ -312,6 +381,7 @@ fun LogsScreen(nav: NavController) {
                         permissionBlocked = localNetworkBlocked,
                         onGrantPermission = onGrantPermission,
                         onOpenPermissionSettings = onOpenPermissionSettings,
+                        onExport = { selected?.let(exportLog) },
                     )
                     BvButton(
                         text = stringResource(R.string.tools_close),
@@ -397,7 +467,7 @@ private fun LogList(
     }
 }
 
-/** 二维码面板：白底圆角 24、内边距 14 的 Material 形状二维码 + 文件名；未选择时显示提示。 */
+/** 二维码面板：白底圆角 24、内边距 14 的 Material 形状二维码 + 文件名 + 保存到下载；未选择时显示提示。 */
 @Composable
 private fun LogQrPanel(
     qrContent: String,
@@ -406,6 +476,7 @@ private fun LogQrPanel(
     permissionBlocked: Boolean = false,
     onGrantPermission: () -> Unit = {},
     onOpenPermissionSettings: () -> Unit = {},
+    onExport: () -> Unit = {},
 ) {
     Column(
         Modifier.padding(24.dp),
@@ -432,6 +503,11 @@ private fun LogQrPanel(
                     style = BvType.Label,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
+                )
+                BvButton(
+                    text = stringResource(R.string.tools_logs_export),
+                    onClick = onExport,
+                    style = BvButtonStyle.Tonal,
                 )
             }
         }
