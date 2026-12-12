@@ -154,7 +154,7 @@ private val DebugInfoTop = 80.dp
  * | — | 上（抬起） | 打开选集 |
  * | — | 下（抬起） | 显示控制栏并聚焦按钮行（旧版为显示视频信息） |
  * | — | 左右、快退快进（按下，可连按加速） | 快进 / 快退 |
- * | — | 返回（遥控器 / 系统返回） | 暂停中直接退出；播放中 3 秒内连按两次退出 |
+ * | — | 返回（遥控器 / 系统返回） | 控制层可见时先收起；暂停中直接退出；播放中 3 秒内连按两次退出 |
  * | — | 播放/暂停媒体键（抬起） | 播放 / 暂停 |
  *
  * 焦点在控制栏按钮行时：左右在按钮间移动、确认点击按钮；上 / 返回回到画面；菜单键打开菜单。
@@ -279,8 +279,9 @@ internal fun TvController(
     BackHandler(enabled = !showRemoteControlHint) {
         when {
             panelOpen -> closePanels()
-            buttonsFocused -> hideControls()
             seeking -> seeking = false
+            // 控制层可见但焦点在画面上（比如短按确认键唤出）时，先收起再谈退出
+            controlsVisible -> hideControls()
             !videoPlayer.isPlaying -> {
                 logger.fInfo { "Exiting video player" }
                 controller.exit()
