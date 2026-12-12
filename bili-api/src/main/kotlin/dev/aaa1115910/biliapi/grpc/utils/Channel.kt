@@ -193,7 +193,9 @@ fun GrpcMetadata.putFawkesBin() {
     put(
         GrpcMetadata.Key.of("x-bili-fawkes-req-bin", GrpcMetadata.BINARY_BYTE_MARSHALLER),
         fawkesReq {
-            appkey = "android64"
+            // 必须与 metadata 里的 mobi_app 一致：官方 HD 端这里就是 android_hd。
+            // 混用手机端 appkey 会被风控判成不一致的客户端，部分稿件直接回 -404 啥都木有。
+            appkey = BiliAppConf.MOBI_APP
             env = "prod"
             sessionId = AppRequestContext.sessionId
         }.toByteArray()
@@ -300,7 +302,7 @@ fun HttpRequestBuilder.generateGrpcProxyHeaders(
     }.toByteArray()))
     header("x-bili-exps-bin", base64NoPadding(exps { }.toByteArray()))
     header("x-bili-fawkes-req-bin", base64NoPadding(fawkesReq {
-        appkey = "android64"
+        appkey = BiliAppConf.MOBI_APP
         env = "prod"
         sessionId = AppRequestContext.sessionId
     }.toByteArray()))
