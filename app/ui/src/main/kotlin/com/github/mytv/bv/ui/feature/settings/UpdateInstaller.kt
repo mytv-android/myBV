@@ -55,6 +55,30 @@ internal fun openInstallPermissionSettings(context: Context): Boolean {
 }
 
 /**
+ * 从 Manifest 合并结果里找本应用声明的 FileProvider authority，找不到才退回约定值。
+ * 不自己另造 authority：Manifest 里改了名字而这里没跟上，系统安装器会直接读不到包。
+ */
+internal fun updateFileProviderAuthority(context: Context): String {
+    val flags = PackageManager.GET_PROVIDERS
+    val info = runCatching {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            context.packageManager.getPackageInfo(
+                context.packageName,
+                PackageManager.PackageInfoFlags.of(flags.toLong()),
+            )
+        } else {
+            @Suppress("DEPRECATION")
+            context.packageManager.getPackageInfo(context.packageName, flags)
+        }
+    }.getOrNull()
+    return info?.providers
+        ?.firstOrNull { it.name == FileProvider::class.java.name }
+        ?.authority
+        ?.takeIf { it.isNotBlank() }
+        ?: "${context.packageName}.provider"
+}
+
+/**
  * 授权设置页全部拉不起来时的兜底：把已下载并校验过的 APK 以 content:// 交给 ROM 自带的
  * 安装器。安装以 ROM 安装器自己的身份发起，不受本应用 appop 限制——电视应用市场走的都是这条路。
  *
@@ -66,7 +90,7 @@ internal fun openInstallPermissionSettings(context: Context): Boolean {
 internal fun launchSystemInstaller(context: Context, apk: File): Boolean {
     if (!apk.exists()) return false
     val uri = runCatching {
-        FileProvider.getUriForFile(context, "${context.packageName}.provider", apk)
+        FileProvider.getUriForFile(context, updateFileProviderAuthority(context), apk)
     }.onFailure {
         installerLogger.warn(it) { "Failed to expose update APK via FileProvider" }
     }.getOrNull() ?: return false
@@ -214,6 +238,20 @@ internal suspend fun installViaSession(
             }
         }
     }
+}
+
+/**
+ * 这些失败不是安装包或设备本身的问题（会话被中止、被策略拦截、笼统失败），
+ * 换 ROM 自带安装器还有机会成功。INVALID / CONFLICT / STORAGE / INCOMPATIBLE
+ * 换安装器也没用，保留原始原因让用户知道该换包还是清空间。
+ */
+internal fun shouldFallbackToSystemInstaller(status: Int): Boolean = when (status) {
+    PackageInstaller.STATUS_FAILURE_ABORTED,
+    PackageInstaller.STATUS_FAILURE,
+    PackageInstaller.STATUS_FAILURE_BLOCKED,
+    -> true
+
+    else -> false
 }
 
 /** PackageInstaller 状态码转成用户可读原因。 */

@@ -62,7 +62,7 @@ class UpdateInstallReceiver : BroadcastReceiver() {
                         R.string.settings_update_install_failure_no_confirm,
                         message.orEmpty(),
                     )
-                    UpdateManager.onInstallFailure(status, detail)
+                    UpdateManager.onInstallFailure(context, status, detail)
                     showFailureNotification(context, detail)
                     return
                 }
@@ -81,8 +81,9 @@ class UpdateInstallReceiver : BroadcastReceiver() {
             else -> {
                 cancelUpdateNotifications(context)
                 val detail = describeInstallStatus(context, status, message)
-                UpdateManager.onInstallFailure(status, detail)
-                if (status != PackageInstaller.STATUS_FAILURE_ABORTED) {
+                // 可兜底的状态会由 UpdateManager 自动改用系统安装器接手，不再发失败通知。
+                val autoHandled = UpdateManager.onInstallFailure(context, status, detail)
+                if (!autoHandled && status != PackageInstaller.STATUS_FAILURE_ABORTED) {
                     showFailureNotification(context, detail)
                 }
             }

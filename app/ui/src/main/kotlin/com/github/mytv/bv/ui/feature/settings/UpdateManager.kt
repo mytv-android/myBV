@@ -10,6 +10,7 @@ import android.os.Environment
 import android.os.SystemClock
 import android.provider.MediaStore
 import com.github.mytv.bv.BuildConfig
+import com.github.mytv.bv.appui.R
 import com.github.mytv.bv.migration.LegacyMigrationContract
 import com.github.mytv.bv.network.GithubApi
 import com.github.mytv.bv.network.entity.Release
@@ -107,6 +108,19 @@ internal object UpdateManager {
     @Volatile
     private var activeSessionId: Int? = null
 
+    /** 本次安装是否已经自动改用 ROM 自带安装器；一次安装只兜底一次，防止系统安装器被取消后无限重开。 */
+    private var installFallbackTried = false
+
+    /** 失败回落到后台时先记下，等应用回到前台再拉起系统安装器（后台 startActivity 会被系统拦掉）。 */
+    private var installFallbackPending = false
+
+    /** 应用是否在前台，由 UpdatePromptHost 的生命周期回调维护。 */
+    @Volatile
+    private var appForeground = false
+
+    /** 已自动拉起过安装的 APK；同一个文件只自动安装一次，手动重试不走这个去重。 */
+    private var autoInstalledApk: File? = null
+
     /**
      * 检查更新；[silent] 为 true 时只有存在更高版本才会把状态推到 Ready
      * （启动时静默检查用，避免把「没有更新」也当成一次要展示的结果）。
@@ -171,6 +185,9 @@ internal object UpdateManager {
         installingApk = null
         pendingConfirmation = null
         activeSessionId = null
+        installFallbackTried = false
+        installFallbackPending = false
+        autoInstalledApk = null
         cancelUpdateNotifications(context)
         _state.update {
             it.copy(
@@ -216,7 +233,7 @@ internal object UpdateManager {
                     runCatching { CacheManager(context).checkCache() }
                 }
                 installingApk = file
-                retryInstall(context, file)
+                autoInstall(context, file)
             }.onFailure {
                 // 用户主动取消（离开 App / 取消下载）不算失败
                 if (it is CancellationException) return@onFailure
@@ -229,6 +246,21 @@ internal object UpdateManager {
                 }
             }
         }
+    }
+
+    /**
+     * 下载完成后的自动安装入口。按 APK 文件去重：同一个文件只自动拉起一次会话，
+     * 避免失败后状态回到可安装阶段时再起一个会话，把刚提交的会话在清理阶段 abandon 掉
+     * （系统会因此回报 STATUS_FAILURE_ABORTED，界面看起来就是「一重试就安装已取消」）。
+     * 用户手动点「再试一次」走 [retry]，不经过这里。
+     */
+    private suspend fun autoInstall(context: Context, apk: File) {
+        if (autoInstalledApk?.absolutePath == apk.absolutePath) {
+            updateLogger.info { "Skipping duplicate automatic install for ${apk.name}" }
+            return
+        }
+        autoInstalledApk = apk
+        retryInstall(context, apk)
     }
 
     /** 下载中的真实进度：Ktor 的网络分块可能非常频繁，UI 最多 10Hz 更新一次。 */
@@ -257,6 +289,7 @@ internal object UpdateManager {
     /** 用户关掉提示卡：回到 Idle，本进程不再自动弹出；下载中的话状态不受影响。 */
     fun dismissPrompt() {
         pendingConfirmation = null
+        installFallbackPending = false
         _state.update {
             it.copy(
                 status = UpdateStatus.Idle,
@@ -273,6 +306,16 @@ internal object UpdateManager {
      * 安装成功 / 失败由 PackageInstaller 广播为准，这里不再用轮询把「仍在安装」误判成取消。
      */
     fun onResume(context: Context) {
+        appForeground = true
+        if (installFallbackPending) {
+            installFallbackPending = false
+            val apk = installingApk
+            if (apk != null && apk.exists() && canInstallPackages(context)) {
+                // 失败发生在后台时被推迟的兜底，现在应用在前台，可以安全拉起系统安装器。
+                scope.launch { launchSystemInstallerFallback(context, apk) }
+                return
+            }
+        }
         if (!_state.value.awaitingPermission) return
         val apk = installingApk
         _state.update { it.copy(awaitingPermission = false) }
@@ -287,6 +330,11 @@ internal object UpdateManager {
                 onInstallPermissionRequired(context, apk)
             }
         }
+    }
+
+    /** 应用退到后台：此时失败回调不能直接 startActivity，兜底要推迟到下次前台。 */
+    fun onPause() {
+        appForeground = false
     }
 
     /** 错误卡片的「再试一次」：安装失败复用已校验 APK，下载失败重新下载，其余重新检查。 */
@@ -322,8 +370,11 @@ internal object UpdateManager {
     }
 
     private suspend fun retryInstall(context: Context, apk: File) {
+        // 每次真正开始安装都重新给一次兜底机会；installFallbackTried 只拦截同一次安装的重复回调。
+        installFallbackTried = false
+        installFallbackPending = false
         if (!apk.exists()) {
-            onInstallFailure(PackageInstaller.STATUS_FAILURE_INVALID, "安装包不存在，请重新下载")
+            onInstallFailure(context, PackageInstaller.STATUS_FAILURE_INVALID, "安装包不存在，请重新下载")
             return
         }
         _state.update {
@@ -362,6 +413,7 @@ internal object UpdateManager {
             is SessionInstallResult.Failed -> {
                 activeSessionId = null
                 onInstallFailure(
+                    context,
                     PackageInstaller.STATUS_FAILURE,
                     result.error.message ?: result.error::class.simpleName.orEmpty(),
                 )
@@ -426,6 +478,9 @@ internal object UpdateManager {
         installingApk = null
         pendingConfirmation = null
         activeSessionId = null
+        installFallbackTried = false
+        installFallbackPending = false
+        autoInstalledApk = null
         _state.value = UpdateUiState()
     }
 
@@ -485,9 +540,45 @@ internal object UpdateManager {
         finishInstalled()
     }
 
-    fun onInstallFailure(status: Int, detail: String) {
+    /**
+     * PackageInstaller 会话失败。ABORTED / FAILURE / BLOCKED 且已有安装权限时不再停在错误卡片，
+     * 自动改用系统安装器继续；其余状态（包损坏、冲突、空间不足、不兼容）换安装器也没用，
+     * 保留原始原因。
+     *
+     * @return 是否已经自动接手（兜底或转权限卡片）；false 时调用方仍应展示失败通知。
+     */
+    fun onInstallFailure(context: Context, status: Int, detail: String): Boolean {
         updateLogger.warn { "Install failed status=$status detail=$detail" }
         pendingConfirmation = null
+        installFallbackPending = false
+
+        val apk = installingApk
+        val permitted = canInstallPackages(context)
+        if (shouldFallbackToSystemInstaller(status) && permitted && !installFallbackTried &&
+            apk != null && apk.exists()
+        ) {
+            installFallbackTried = true
+            if (appForeground) {
+                scope.launch { launchSystemInstallerFallback(context, apk) }
+            } else {
+                // 系统安装器界面盖在前面时直接 startActivity 会被系统拦掉，回到前台再拉起。
+                installFallbackPending = true
+                updateLogger.info { "Deferring system installer fallback until app is foreground" }
+                setInstallError(detail)
+            }
+            return true
+        }
+
+        if (status == PackageInstaller.STATUS_FAILURE_BLOCKED && !permitted && apk != null) {
+            // 没有「安装未知应用」权限：不兜底，仍走权限卡片。
+            scope.launch { onInstallPermissionRequired(context, apk) }
+            return true
+        }
+        setInstallError(detail)
+        return false
+    }
+
+    private fun setInstallError(detail: String) {
         _state.update {
             it.copy(
                 status = UpdateStatus.InstallError,
@@ -497,6 +588,31 @@ internal object UpdateManager {
                 errorDetail = detail,
             )
         }
+    }
+
+    /** 会话失败后的自动兜底：改用 ROM 自带安装器；连安装器都拉不起来就把 APK 导出给用户手动装。 */
+    private suspend fun launchSystemInstallerFallback(context: Context, apk: File) {
+        installFallbackPending = false
+        if (launchSystemInstaller(context, apk)) {
+            updateLogger.info { "Auto-fallback: handed update APK to the ROM installer" }
+            _state.update {
+                it.copy(
+                    status = UpdateStatus.Installing,
+                    awaitingPermission = false,
+                    awaitingConfirmation = false,
+                    awaitingSystemInstaller = true,
+                    errorDetail = null,
+                )
+            }
+            return
+        }
+        val exported = withContext(Dispatchers.IO) { exportApkForSystemInstallerFallback(context, apk) }
+        val detail = if (exported != null) {
+            context.getString(R.string.settings_update_install_fallback_manual, exported)
+        } else {
+            context.getString(R.string.settings_update_install_fallback_export_failed)
+        }
+        setInstallError(detail)
     }
 }
 
@@ -508,6 +624,14 @@ private fun exportApkForManualInstall(context: Context, apk: File): String? = ru
     exportToDownloads(context, apk)?.let { return@runCatching it }
     val dir = File(context.getExternalFilesDir(null), MANUAL_INSTALL_DIR)
     if (!dir.exists()) dir.mkdirs()
+    val target = File(dir, apk.name)
+    apk.copyTo(target, overwrite = true)
+    target.absolutePath
+}.getOrNull()
+
+/** 系统安装器也拉不起来时，把 APK 复制到应用的外部文件目录，让用户用文件管理器安装。 */
+private fun exportApkForSystemInstallerFallback(context: Context, apk: File): String? = runCatching {
+    val dir = context.getExternalFilesDir(null) ?: context.filesDir
     val target = File(dir, apk.name)
     apk.copyTo(target, overwrite = true)
     target.absolutePath

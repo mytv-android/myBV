@@ -105,7 +105,11 @@ fun UpdatePromptHost() {
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) UpdateManager.onResume(context)
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> UpdateManager.onResume(context)
+                Lifecycle.Event.ON_PAUSE -> UpdateManager.onPause()
+                else -> Unit
+            }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
@@ -250,7 +254,7 @@ private fun SettingsUpdateDialog(
                 UpdateStatus.Ready -> stringResource(R.string.settings_update_now)
                 UpdateStatus.Installing -> when {
                     state.awaitingConfirmation -> stringResource(R.string.settings_update_open_confirm)
-                    state.awaitingSystemInstaller -> stringResource(R.string.settings_update_retry)
+                    state.awaitingSystemInstaller -> stringResource(R.string.settings_update_open_installer)
                     else -> null
                 }
 
