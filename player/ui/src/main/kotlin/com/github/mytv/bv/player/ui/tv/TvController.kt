@@ -171,6 +171,8 @@ internal fun TvController(
     showRemoteControlHint: Boolean,
     onRemoteControlHintDismiss: () -> Unit,
     content: @Composable BoxScope.() -> Unit,
+    /** 「画中画」入口；为 null 时不显示 */
+    onEnterPictureInPicture: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -811,6 +813,13 @@ internal fun TvController(
                                 contentDescription = stringResource(R.string.player_ui_cd_subtitle),
                                 onClick = { openMenu(TvMenuCategory.Subtitle) },
                             )
+                            if (onEnterPictureInPicture != null) {
+                                TvControlButton(
+                                    icon = painterResource(R.drawable.ic_picture_in_picture_alt_24),
+                                    contentDescription = stringResource(R.string.player_ui_action_picture_in_picture),
+                                    onClick = onEnterPictureInPicture,
+                                )
+                            }
                             TvControlButton(
                                 icon = painterResource(R.drawable.ic_tune_24),
                                 contentDescription = stringResource(R.string.player_ui_cd_settings),

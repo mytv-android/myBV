@@ -10,6 +10,7 @@ package com.github.mytv.bv.player.ui
 import android.os.SystemClock
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
@@ -36,6 +37,7 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Constraints
@@ -72,6 +74,7 @@ import com.github.mytv.bv.player.entity.VideoListItem
 import com.github.mytv.bv.player.entity.VideoPlayerDebugInfoData
 import com.github.mytv.bv.player.entity.VideoPlayerSeekData
 import com.github.mytv.bv.player.entity.VideoPlayerStateData
+import com.github.mytv.bv.player.entity.VideoRenderMode
 import com.github.mytv.bv.player.ui.design.LocalPlayerDpad
 import com.github.mytv.bv.player.ui.design.LocalPlayerFocusColor
 import com.github.mytv.bv.player.ui.design.LocalPlayerReduceMotion
@@ -127,6 +130,9 @@ import kotlin.math.roundToInt
  * @param onRemoteControlHintDismiss 遥控器操作提示被关闭
  * @param reduceMotion 「减少动效」：形状变形直接跳到终态
  * @param menuState 菜单状态，见 [PlayerMenuState]
+ * @param isInPictureInPictureMode 画中画小窗：只保留画面，收起控制层、弹幕与提示
+ * @param onEnterPictureInPicture 「画中画」入口（触摸端「更多」/ 电视控制栏）；为 null 时不显示
+ * @param onPlaybackStateChange 播放状态变化，调用方用来维护小窗的播放 / 暂停动作
  */
 @Composable
 fun BvPlayerScreen(
@@ -178,6 +184,12 @@ fun BvPlayerScreen(
     onRemoteControlHintDismiss: () -> Unit = {},
     reduceMotion: Boolean = false,
     menuState: PlayerMenuState = rememberPlayerMenuState(),
+    /** 画中画窗口：只保留画面，收起控制层、弹幕与各种提示 */
+    isInPictureInPictureMode: Boolean = false,
+    /** 「画中画」入口；为 null 时不显示（设备不支持 / 内嵌播放器） */
+    onEnterPictureInPicture: (() -> Unit)? = null,
+    /** 播放状态变化，供调用方维护画中画小窗参数 */
+    onPlaybackStateChange: ((Boolean) -> Unit)? = null,
 ) {
     val logger = remember { KotlinLogging.logger("BvPlayerScreen") }
     // 心跳不跟随组合的生命周期：退出播放器时最后一次上报不能因为 scope 取消而丢失
@@ -197,6 +209,7 @@ fun BvPlayerScreen(
 
     val latestVideoInfo by rememberUpdatedState(videoInfoData)
     val latestIsTv by rememberUpdatedState(isTv)
+    val latestOnPlaybackStateChange by rememberUpdatedState(onPlaybackStateChange)
     val latestOnSendHeartbeat by rememberUpdatedState(onSendHeartbeat)
     val latestOnLoadNextVideo by rememberUpdatedState(onLoadNextVideo)
     val latestOnClearBackToHistoryData by rememberUpdatedState(onClearBackToHistoryData)
@@ -205,6 +218,12 @@ fun BvPlayerScreen(
     val mDanmakuView by rememberUpdatedState(danmakuView)
 
     var isPlaying by rememberSaveable { mutableStateOf(false) }
+
+    // 画中画小窗的播放 / 暂停动作要靠它决定图标，播放状态变化时上报给调用方
+    LaunchedEffect(isPlaying) {
+        latestOnPlaybackStateChange?.invoke(isPlaying)
+    }
+
     var isError by remember { mutableStateOf(false) }
     var isBuffering by remember { mutableStateOf(false) }
     var exception by remember { mutableStateOf<Exception?>(null) }
@@ -751,17 +770,25 @@ fun BvPlayerScreen(
                     },
                 videoPlayer = videoPlayer,
                 playerListener = videoPlayerListener,
-                renderMode = configData.currentVideoRenderMode,
+                // 小窗期间改用 TextureView：部分机型 SurfaceView 在画中画里会黑屏
+                renderMode = if (isInPictureInPictureMode) {
+                    VideoRenderMode.TextureView
+                } else {
+                    configData.currentVideoRenderMode
+                },
             )
         }
 
-        // 弹幕层：显示区域 / 透明度 / 蒙版都由引擎 config 内部处理，View 铺满视频区域即可
-        BvDanmakuPlayer(
-            modifier = Modifier
-                .align(Alignment.Center)
-                .matchParentSize(),
-            danmakuView = mDanmakuView,
-        )
+        // 弹幕层：显示区域 / 透明度 / 蒙版都由引擎 config 内部处理，View 铺满视频区域即可。
+        // 画中画小窗缩得只剩画面，弹幕看不清也挡画面，不显示。
+        if (!isInPictureInPictureMode) {
+            BvDanmakuPlayer(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .matchParentSize(),
+                danmakuView = mDanmakuView,
+            )
+        }
     }
 
     val dpad = rememberDpadMode(isTv)
@@ -783,8 +810,17 @@ fun BvPlayerScreen(
         LocalSponsorSkipFlickerGate provides sponsorFlickerGate,
     ) {
         PlayerSeekDataProvider(videoPlayer) {
-            if (isTv) {
-                TvController(
+            when {
+                // 画中画：只画画面本身，控制层 / 字幕 / 提示都收起（系统小窗自带展开与关闭）
+                isInPictureInPictureMode -> Box(
+                    modifier = modifier
+                        .fillMaxSize()
+                        .background(Color.Black)
+                ) {
+                    videoSurface()
+                }
+
+                isTv -> TvController(
                     modifier = modifier,
                     controller = controller,
                     ownerName = ownerName,
@@ -793,10 +829,11 @@ fun BvPlayerScreen(
                     onSubmitSponsorSegment = onSubmitSponsorSegment,
                     showRemoteControlHint = showRemoteControlHint,
                     onRemoteControlHintDismiss = onRemoteControlHintDismiss,
+                    onEnterPictureInPicture = onEnterPictureInPicture,
                     content = videoSurface,
                 )
-            } else {
-                TouchController(
+
+                else -> TouchController(
                     modifier = modifier,
                     controller = controller,
                     isTablet = isTablet,
@@ -808,6 +845,7 @@ fun BvPlayerScreen(
                     onShare = onShare,
                     onDownload = onDownload,
                     onSubmitSponsorSegment = onSubmitSponsorSegment,
+                    onEnterPictureInPicture = onEnterPictureInPicture,
                     content = videoSurface,
                     zoomState = if (zoomEnabled) videoZoomState else null,
                 )

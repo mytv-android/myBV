@@ -93,6 +93,8 @@ internal fun TouchSidePanel(
     onShare: (() -> Unit)? = null,
     onDownload: (() -> Unit)? = null,
     onSubmitSponsorSegment: (() -> Unit)? = null,
+    /** 「画中画」入口；为 null 时不显示 */
+    onEnterPictureInPicture: (() -> Unit)? = null,
     /** 点击分享 / 下载后收起面板；由 [TouchController] 提供 */
     onLeavePanel: () -> Unit = {},
     modifier: Modifier = Modifier,
@@ -123,7 +125,14 @@ internal fun TouchSidePanel(
                         TouchPanel.Speed -> SpeedPanel(menuState)
                         TouchPanel.Danmaku -> DanmakuPanel(menuState)
                         TouchPanel.Subtitle -> SubtitlePanel(menuState)
-                        TouchPanel.More -> MorePanel(menuState, onShare, onDownload, onSubmitSponsorSegment, onLeavePanel)
+                        TouchPanel.More -> MorePanel(
+                            menuState = menuState,
+                            onShare = onShare,
+                            onDownload = onDownload,
+                            onSubmitSponsorSegment = onSubmitSponsorSegment,
+                            onEnterPictureInPicture = onEnterPictureInPicture,
+                            onLeavePanel = onLeavePanel,
+                        )
                         else -> {}
                     }
                 }
@@ -512,12 +521,26 @@ private fun MorePanel(
     onShare: (() -> Unit)?,
     onDownload: (() -> Unit)?,
     onSubmitSponsorSegment: (() -> Unit)?,
+    onEnterPictureInPicture: (() -> Unit)?,
     /** 点击会离开播放器的动作后先收起面板，避免系统选择器 / 下载弹窗盖在开着侧的面板上 */
     onLeavePanel: () -> Unit,
 ) {
     val context = LocalContext.current
     PanelTitle(stringResource(R.string.player_ui_panel_more))
-    // 分享 / 下载是离开播放器或拉起系统界面的动作，放在面板最上面
+    // 会离开全屏播放器的动作放在面板最上面
+    if (onEnterPictureInPicture != null) {
+        PanelSection(stringResource(R.string.player_ui_section_playback)) {
+            MoreActionRow(
+                icon = painterResource(R.drawable.ic_picture_in_picture_alt_24),
+                text = stringResource(R.string.player_ui_action_picture_in_picture),
+                onClick = {
+                    onLeavePanel()
+                    onEnterPictureInPicture()
+                },
+            )
+        }
+    }
+    // 分享 / 下载会拉起系统界面，同样放在面板上半部分
     if (onShare != null || onDownload != null) {
         PanelSection(stringResource(R.string.player_ui_section_share_download)) {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {

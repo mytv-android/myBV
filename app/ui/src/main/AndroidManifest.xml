@@ -15,6 +15,7 @@
             android:exported="true"
             android:launchMode="singleTop"
             android:resizeableActivity="true"
+            android:supportsPictureInPicture="true"
             android:theme="@style/Theme.BV.Starting">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -116,6 +117,15 @@
                 android:name="beidouui_icon"
                 android:value="tcl_launcher_card.png" />
         </activity>
+
+        <!-- 画中画小窗里的播放 / 暂停按钮 -->
+        <receiver
+            android:name="com.github.mytv.bv.ui.feature.player.PictureInPictureActionReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="${applicationId}.action.PIP_TOGGLE_PLAYBACK" />
+            </intent-filter>
+        </receiver>
 
         <!-- PackageInstaller 会话安装的结果回调；系统往 Intent 里写安装状态 -->
         <receiver

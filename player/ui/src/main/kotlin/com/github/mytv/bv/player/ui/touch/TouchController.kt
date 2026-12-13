@@ -105,6 +105,8 @@ internal fun TouchController(
     onShare: (() -> Unit)? = null,
     onDownload: (() -> Unit)? = null,
     onSubmitSponsorSegment: ((positionMs: Long, durationMs: Long) -> Unit)? = null,
+    /** 「画中画」入口；为 null 时不显示 */
+    onEnterPictureInPicture: (() -> Unit)? = null,
     content: @Composable BoxScope.() -> Unit,
     zoomState: VideoZoomState? = null,
 ) {
@@ -451,6 +453,7 @@ internal fun TouchController(
                             submit(seekData.position, seekData.duration)
                         }
                     },
+                    onEnterPictureInPicture = onEnterPictureInPicture,
                     // 分享 / 下载会拉起系统界面：先收面板，别让它盖在选择器或下载弹窗上
                     onLeavePanel = { closePanel(); poke() },
                 )

@@ -69,6 +69,8 @@ fun PlayerScreen(nav: NavController, route: PlayerRoute) {
     val scope = rememberCoroutineScope()
     val lifecycleOwner = LocalLifecycleOwner.current
     val configuration = LocalConfiguration.current
+    val activity = remember(context) { context.findActivity() }
+    val pipSupported = remember(context) { PictureInPicture.isSupported(context) }
 
     val videoPlayer = remember { createVideoPlayer(context) }
     // 自研弹幕引擎 View：每个播放页一个实例，交给 ViewModel 喂数据，离开页面时释放
@@ -78,6 +80,8 @@ fun PlayerScreen(nav: NavController, route: PlayerRoute) {
     var showRemoteHint by remember { mutableStateOf(isTv && !Prefs.showedRemoteControllerPanelDemo) }
     var showComments by rememberSaveable { mutableStateOf(false) }
     var showDownload by rememberSaveable { mutableStateOf(false) }
+    // 播放状态只用于维护画中画小窗参数，不参与播放器内部逻辑
+    var playerIsPlaying by remember { mutableStateOf(false) }
     val playerFocus = remember { FocusRequester() }
     val commentPictures = rememberCommentPictures()
 
@@ -149,9 +153,57 @@ fun PlayerScreen(nav: NavController, route: PlayerRoute) {
         )
     }
 
+    // 画中画：随播放状态更新小窗比例与播放 / 暂停动作；Android 12+ 播放中按 Home 直接进小窗
+    // （电视端不自动进，只提供控制栏里的显式入口）
+    LaunchedEffect(
+        pipSupported,
+        playerIsPlaying,
+        playerVm.currentCid,
+        playerVm.currentQuality,
+        PictureInPicture.isInPictureInPictureMode,
+    ) {
+        val act = activity
+        if (!pipSupported || act == null) return@LaunchedEffect
+        PictureInPicture.syncParams(
+            activity = act,
+            width = videoPlayer.videoWidth,
+            height = videoPlayer.videoHeight,
+            isPlaying = playerIsPlaying,
+            autoEnter = playerIsPlaying &&
+                    !PictureInPicture.isInPictureInPictureMode &&
+                    !isTv,
+        )
+    }
+
+    DisposableEffect(videoPlayer, pipSupported) {
+        if (pipSupported) {
+            // 小窗里的播放 / 暂停按钮：只控制画面，界面状态由播放器监听器回传
+            PictureInPicture.onTogglePlayback = {
+                if (videoPlayer.isPlaying) videoPlayer.pause() else videoPlayer.start()
+            }
+        }
+        onDispose {
+            PictureInPicture.onTogglePlayback = null
+            if (pipSupported) activity?.let { PictureInPicture.clear(it) }
+        }
+    }
+
+    val pipActivity = activity
+    val onEnterPip: (() -> Unit)? = if (pipSupported && pipActivity != null) {
+        {
+            PictureInPicture.enter(
+                activity = pipActivity,
+                width = videoPlayer.videoWidth,
+                height = videoPlayer.videoHeight,
+                isPlaying = videoPlayer.isPlaying,
+            )
+        }
+    } else {
+        null
+    }
+
     // 手机 / 平板：横屏（竖屏视频保持竖屏）+ 隐藏系统栏；离开时恢复
     if (!isTv) {
-        val activity = remember(context) { context.findActivity() }
         DisposableEffect(activity, route.isVerticalVideo) {
             val window = activity?.window
             val original = activity?.requestedOrientation ?: ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
@@ -209,6 +261,9 @@ fun PlayerScreen(nav: NavController, route: PlayerRoute) {
                 },
                 onShare = onShare,
                 onDownload = onDownload,
+                isInPictureInPictureMode = PictureInPicture.isInPictureInPictureMode,
+                onEnterPictureInPicture = onEnterPip,
+                onPlaybackStateChange = { playerIsPlaying = it },
             )
             if (showDownload) {
                 VideoDownloadDialog(

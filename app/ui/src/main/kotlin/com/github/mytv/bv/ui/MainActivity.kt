@@ -33,6 +33,7 @@ import com.github.mytv.bv.ui.designsystem.theme.resolveBvSeed
 import com.github.mytv.bv.ui.feature.accounts.UserLockGate
 import com.github.mytv.bv.ui.feature.login.DeepLinkEffect
 import com.github.mytv.bv.ui.feature.migration.LegacyMigrationPrompts
+import com.github.mytv.bv.ui.feature.player.PictureInPicture
 import com.github.mytv.bv.ui.feature.settings.LaunchUpdatePrompt
 import com.github.mytv.bv.ui.feature.settings.UpdatePromptHost
 import com.github.mytv.bv.ui.navigation.AppShell
@@ -171,6 +172,14 @@ class MainActivity : ComponentActivity() {
         super.onStop()
         // 回到桌面时让小组件拿到刚才在 App 里的改动（稍后再看、历史记录等）
         WidgetRefresher.refreshNow(applicationContext)
+    }
+
+    override fun onPictureInPictureModeChanged(
+        isInPictureInPictureMode: Boolean,
+        newConfig: Configuration,
+    ) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        PictureInPicture.dispatchModeChanged(isInPictureInPictureMode)
     }
 
     override fun onNewIntent(intent: Intent) {

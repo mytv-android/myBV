@@ -89,6 +89,12 @@ internal fun BvPlayerHost(
     showRemoteControlHint: Boolean = false,
     onRemoteControlHintDismiss: () -> Unit = {},
     onLoadNewVideo: ((VideoListItemData) -> Unit)? = null,
+    /** 画中画窗口里只保留画面，收起控制层与浮层 */
+    isInPictureInPictureMode: Boolean = false,
+    /** 「画中画」入口；为 null 时不显示（设备不支持 / 内嵌播放器） */
+    onEnterPictureInPicture: (() -> Unit)? = null,
+    /** 播放状态变化，供调用方更新画中画小窗参数 */
+    onPlaybackStateChange: ((Boolean) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -127,15 +133,52 @@ internal fun BvPlayerHost(
     // 播放器自身的音量：内核创建时已按它设好，菜单里调节后同步这里并回写 Prefs
     var playerVolume by remember { mutableStateOf(Prefs.playerVolume) }
 
+    val pipEnabled = onEnterPictureInPicture != null
+    // 进画中画前系统也会先发 onPause：这时不能暂停，否则小窗里是静止画面。
+    // 更常见的是 onPause 早于 onPictureInPictureModeChanged，先记下「本来在播」，进小窗后再补一次播放。
+    var pausedForPipEnter by remember { mutableStateOf(false) }
+
     // 旧播放页 onPause：暂停视频（弹幕引擎通过 isPlayingProvider 跟随，无需单独暂停）
     DisposableEffect(lifecycleOwner, videoPlayer) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_PAUSE) {
-                videoPlayer.pause()
+            when (event) {
+                Lifecycle.Event.ON_PAUSE -> {
+                    if (pipEnabled && PictureInPicture.isInPictureInPictureMode) {
+                        // 已经在画中画小窗里：保持播放
+                    } else {
+                        pausedForPipEnter = pipEnabled && videoPlayer.isPlaying
+                        videoPlayer.pause()
+                    }
+                }
+
+                // 小窗被关掉 / 整个界面退到后台：一定要暂停，不能只看 onPause 时的画中画状态
+                Lifecycle.Event.ON_STOP -> if (pipEnabled) {
+                    videoPlayer.pause()
+                    pausedForPipEnter = false
+                }
+
+                Lifecycle.Event.ON_RESUME -> pausedForPipEnter = false
+
+                else -> Unit
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    // 进入画中画后，把「onPause 时提前暂停」的那一次接上继续播放
+    DisposableEffect(videoPlayer, pipEnabled) {
+        if (pipEnabled) {
+            PictureInPicture.onModeChanged = { isInPictureInPictureMode ->
+                if (isInPictureInPictureMode && pausedForPipEnter) {
+                    pausedForPipEnter = false
+                    videoPlayer.start()
+                }
+            }
+        }
+        onDispose {
+            if (pipEnabled) PictureInPicture.onModeChanged = null
+        }
     }
 
     // 第 6.5 节「跟随内容」：开始播放一个视频时用它的封面色作为全局种子色
@@ -374,6 +417,9 @@ internal fun BvPlayerHost(
                         showDebugInfo = show
                         PreferenceWrites.enqueue { Prefs.showDebugInfo = show }
                     },
+                    isInPictureInPictureMode = isInPictureInPictureMode,
+                    onEnterPictureInPicture = onEnterPictureInPicture,
+                    onPlaybackStateChange = onPlaybackStateChange,
                     modifier = modifier,
                     isFullScreen = isFullScreen,
                     onEnterFullScreen = onEnterFullScreen,
