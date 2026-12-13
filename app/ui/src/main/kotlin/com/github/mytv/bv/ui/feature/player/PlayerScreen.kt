@@ -71,6 +71,8 @@ fun PlayerScreen(nav: NavController, route: PlayerRoute) {
     val configuration = LocalConfiguration.current
     val activity = remember(context) { context.findActivity() }
     val pipSupported = remember(context) { PictureInPicture.isSupported(context) }
+    // 设置里的「自动进入画中画」：关闭后按 Home 只暂停，仍可从「更多」里手动进入小窗
+    val autoPipEnabled = remember { Prefs.autoPictureInPicture }
 
     val videoPlayer = remember { createVideoPlayer(context) }
     // 自研弹幕引擎 View：每个播放页一个实例，交给 ViewModel 喂数据，离开页面时释放
@@ -170,6 +172,7 @@ fun PlayerScreen(nav: NavController, route: PlayerRoute) {
             height = videoPlayer.videoHeight,
             isPlaying = playerIsPlaying,
             autoEnter = playerIsPlaying &&
+                    autoPipEnabled &&
                     !PictureInPicture.isInPictureInPictureMode &&
                     !isTv,
         )

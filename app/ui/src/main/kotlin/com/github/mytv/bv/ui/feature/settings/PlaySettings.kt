@@ -30,6 +30,7 @@ import com.github.mytv.bv.player.entity.Resolution
 import com.github.mytv.bv.player.entity.VideoCodec
 import com.github.mytv.bv.player.entity.VideoRenderMode
 import com.github.mytv.bv.ui.PreferenceWrites
+import com.github.mytv.bv.ui.designsystem.adaptive.LocalDeviceProfile
 import com.github.mytv.bv.ui.designsystem.component.BvChip
 import com.github.mytv.bv.ui.designsystem.theme.BvType
 import com.github.mytv.bv.util.Prefs
@@ -58,6 +59,8 @@ private fun formatSpeed(speed: Float): String =
 @Composable
 internal fun PlaySettings(container: SettingsContainer) {
     val context = LocalContext.current
+    // 自动进入画中画只管触屏端；电视端仍从控制栏手动进入
+    val isTv = LocalDeviceProfile.current.isTv
     val initial = rememberPreferenceSnapshot {
         PlayPreferences(
             quality = Prefs.defaultQuality,
@@ -78,6 +81,7 @@ internal fun PlaySettings(container: SettingsContainer) {
             showPlayerLogs = Prefs.showPlayerLogs,
             showDebugInfo = Prefs.showDebugInfo,
             showWatchingCount = Prefs.showWatchingCount,
+            autoPictureInPicture = Prefs.autoPictureInPicture,
             longPressAction = Prefs.playerLongPressAction,
             longPressSpeed = Prefs.playerLongPressSpeed,
         )
@@ -100,6 +104,7 @@ internal fun PlaySettings(container: SettingsContainer) {
     var showPlayerLogs by remember { mutableStateOf(initial.showPlayerLogs) }
     var showDebugInfo by remember { mutableStateOf(initial.showDebugInfo) }
     var showWatchingCount by remember { mutableStateOf(initial.showWatchingCount) }
+    var autoPictureInPicture by remember { mutableStateOf(initial.autoPictureInPicture) }
     var longPressAction by remember { mutableStateOf(initial.longPressAction) }
     var longPressSpeed by remember { mutableFloatStateOf(initial.longPressSpeed) }
 
@@ -307,6 +312,17 @@ internal fun PlaySettings(container: SettingsContainer) {
                 PreferenceWrites.enqueue { Prefs.showWatchingCount = it }
             },
         )
+        if (!isTv) {
+            SettingSwitchRow(
+                title = stringResource(R.string.settings_play_auto_picture_in_picture),
+                subtitle = stringResource(R.string.settings_play_auto_picture_in_picture_desc),
+                checked = autoPictureInPicture,
+                onCheckedChange = {
+                    autoPictureInPicture = it
+                    PreferenceWrites.enqueue { Prefs.autoPictureInPicture = it }
+                },
+            )
+        }
         SettingChoiceGroup(
             label = stringResource(R.string.settings_play_long_press_action),
             options = PlayerLongPressAction.entries,
@@ -350,6 +366,7 @@ private data class PlayPreferences(
     val showPlayerLogs: Boolean,
     val showDebugInfo: Boolean,
     val showWatchingCount: Boolean,
+    val autoPictureInPicture: Boolean,
     val longPressAction: PlayerLongPressAction,
     val longPressSpeed: Float,
     val renderMode: VideoRenderMode,

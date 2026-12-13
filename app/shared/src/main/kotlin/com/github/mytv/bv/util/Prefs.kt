@@ -672,6 +672,15 @@ object Prefs {
             dsm.editPreference(PrefKeys.prefShowWatchingCountKey, value)
         }
 
+    /** 播放中按 Home 离开 App 时自动进入画中画，默认开启；关闭后离开即暂停 */
+    var autoPictureInPicture: Boolean
+        get() = runBlocking {
+            dsm.getPreferenceFlow(PrefKeys.prefAutoPictureInPictureRequest).first()
+        }
+        set(value) = runBlocking {
+            dsm.editPreference(PrefKeys.prefAutoPictureInPictureKey, value)
+        }
+
     /** 使用空降助手标注自动跳过 UP 推广/赞助片段；上游服务停止后强制关闭 */
     var skipSponsorSegments: Boolean
         get() = SponsorBlockConfig.AVAILABLE && runBlocking {
@@ -873,6 +882,7 @@ object PrefKeys {
     val prefShowPlayerLogsKey = booleanPreferencesKey("show_player_logs")
     val prefShowDebugInfoKey = booleanPreferencesKey("show_debug_info")
     val prefShowWatchingCountKey = booleanPreferencesKey("show_watching_count")
+    val prefAutoPictureInPictureKey = booleanPreferencesKey("auto_picture_in_picture")
     val prefSkipSponsorSegmentsKey = booleanPreferencesKey("skip_sponsor_segments")
     val prefSponsorBlockUserIdKey = stringPreferencesKey("sponsor_block_user_id")
     val prefPlayerLongPressActionKey = intPreferencesKey("player_long_press_action")
@@ -980,6 +990,7 @@ object PrefKeys {
     val prefShowPlayerLogsRequest = PreferenceRequest(prefShowPlayerLogsKey, true)
     val prefShowDebugInfoRequest = PreferenceRequest(prefShowDebugInfoKey, false)
     val prefShowWatchingCountRequest = PreferenceRequest(prefShowWatchingCountKey, true)
+    val prefAutoPictureInPictureRequest = PreferenceRequest(prefAutoPictureInPictureKey, true)
     val prefSkipSponsorSegmentsRequest = PreferenceRequest(prefSkipSponsorSegmentsKey, false)
     val prefSponsorBlockUserIdRequest = PreferenceRequest(prefSponsorBlockUserIdKey, "")
     val prefPlayerLongPressActionRequest =
