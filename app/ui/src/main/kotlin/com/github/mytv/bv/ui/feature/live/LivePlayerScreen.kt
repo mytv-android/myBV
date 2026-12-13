@@ -190,6 +190,7 @@ fun LivePlayerScreen(nav: NavController, route: LivePlayerRoute) {
     var danmakuEnabled by rememberSaveable { mutableStateOf(Prefs.defaultDanmakuEnabled) }
     var danmakuFilterLevel by rememberSaveable { mutableIntStateOf(Prefs.defaultLiveDanmakuFilterLevel) }
     var barsVisible by rememberSaveable { mutableStateOf(false) }
+    val showWatchingCount = remember { Prefs.showWatchingCount }
 
     // 人气 / 看过人数：初始取 roomInfo，WS 事件更新
     var watchedText by remember { mutableStateOf<String?>(null) }
@@ -606,16 +607,18 @@ fun LivePlayerScreen(nav: NavController, route: LivePlayerRoute) {
         }
 
         // 常驻人数：控制层淡出后也留在左下角
-        LiveWatchingBadge(
-            watchedText = { watchedText },
-            popularity = { popularity },
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .padding(
-                    start = 16.dp,
-                    bottom = if (controlsVisible && !menuOpen) 76.dp else 16.dp,
-                ),
-        )
+        if (showWatchingCount) {
+            LiveWatchingBadge(
+                watchedText = { watchedText },
+                popularity = { popularity },
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(
+                        start = 16.dp,
+                        bottom = if (controlsVisible && !menuOpen) 76.dp else 16.dp,
+                    ),
+            )
+        }
 
         // 右侧菜单：画质 / 线路 / 弹幕
         LiveMenuPanel(

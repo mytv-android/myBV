@@ -267,6 +267,7 @@ class VideoPlayerV3ViewModel(
     private fun restartOnlineWatching(avid: Long, cid: Long) {
         onlineWatchingJob?.cancel()
         onlineWatchingText = ""
+        if (!Prefs.showWatchingCount) return
         if (avid <= 0L || cid <= 0L) return
         onlineWatchingJob = viewModelScope.launch {
             while (isActive) {

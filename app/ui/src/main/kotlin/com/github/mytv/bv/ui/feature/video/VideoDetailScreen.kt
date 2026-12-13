@@ -32,6 +32,7 @@ import com.github.mytv.bv.ui.navigation.SpaceRoute
 import com.github.mytv.bv.ui.navigation.TagRoute
 import com.github.mytv.bv.ui.navigation.VideoRoute
 import com.github.mytv.bv.ui.navigation.openVideo
+import com.github.mytv.bv.util.Prefs
 import com.github.mytv.bv.viewmodel.CommentViewModel
 import com.github.mytv.bv.viewmodel.VideoPlayerV3ViewModel
 import com.github.mytv.bv.viewmodel.video.VideoActionsViewModel
@@ -353,9 +354,13 @@ private fun buildVideoDetailUi(
     val danmaku = context.getString(R.string.video_detail_danmaku_count, context.formatCount(d.stat.danmaku))
     val likes = context.getString(R.string.video_detail_like_count, context.formatCount(d.stat.like + likeDelta))
     val coins = context.getString(R.string.video_detail_coin_count, context.formatCount(d.stat.coin + coinDelta))
-    val watching = d.onlineCount
-        .takeIf { it > 0 }
-        ?.let { context.getString(R.string.video_detail_watching, context.formatCount(it)) }
+    val watching = if (Prefs.showWatchingCount) {
+        d.onlineCount
+            .takeIf { it > 0 }
+            ?.let { context.getString(R.string.video_detail_watching, context.formatCount(it)) }
+    } else {
+        null
+    }
     val date = formatShortDate(d.publishDate)
 
     val rows = buildList<DetailEpisodeRow> {

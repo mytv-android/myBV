@@ -96,6 +96,8 @@
     <string name="settings_play_show_player_logs_desc">进入视频时在左下角显示加载、弹幕初始化等状态日志</string>
     <string name="settings_play_show_debug_info">显示播放器调试信息</string>
     <string name="settings_play_show_debug_info_desc">在播放器左上角显示时间、分辨率、码率与编码；播放菜单里也能随时切换</string>
+    <string name="settings_play_show_watching_count">显示在线观看人数</string>
+    <string name="settings_play_show_watching_count_desc">在播放器左下角与视频详情页显示「N人正在看」</string>
     <string name="settings_play_long_press_action">长按确认键行为（电视）</string>
     <string name="settings_play_long_press_speed">长按加速倍速</string>
 

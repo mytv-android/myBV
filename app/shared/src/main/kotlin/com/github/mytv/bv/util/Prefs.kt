@@ -663,6 +663,15 @@ object Prefs {
             dsm.editPreference(PrefKeys.prefShowDebugInfoKey, value)
         }
 
+    /** 播放器左下角与详情页显示在线观看人数（「N人正在看」），默认开启 */
+    var showWatchingCount: Boolean
+        get() = runBlocking {
+            dsm.getPreferenceFlow(PrefKeys.prefShowWatchingCountRequest).first()
+        }
+        set(value) = runBlocking {
+            dsm.editPreference(PrefKeys.prefShowWatchingCountKey, value)
+        }
+
     /** 使用空降助手标注自动跳过 UP 推广/赞助片段；上游服务停止后强制关闭 */
     var skipSponsorSegments: Boolean
         get() = SponsorBlockConfig.AVAILABLE && runBlocking {
@@ -863,6 +872,7 @@ object PrefKeys {
     val prefSkipPgcIntroOutroKey = booleanPreferencesKey("skip_pgc_intro_outro")
     val prefShowPlayerLogsKey = booleanPreferencesKey("show_player_logs")
     val prefShowDebugInfoKey = booleanPreferencesKey("show_debug_info")
+    val prefShowWatchingCountKey = booleanPreferencesKey("show_watching_count")
     val prefSkipSponsorSegmentsKey = booleanPreferencesKey("skip_sponsor_segments")
     val prefSponsorBlockUserIdKey = stringPreferencesKey("sponsor_block_user_id")
     val prefPlayerLongPressActionKey = intPreferencesKey("player_long_press_action")
@@ -969,6 +979,7 @@ object PrefKeys {
     val prefSkipPgcIntroOutroRequest = PreferenceRequest(prefSkipPgcIntroOutroKey, false)
     val prefShowPlayerLogsRequest = PreferenceRequest(prefShowPlayerLogsKey, true)
     val prefShowDebugInfoRequest = PreferenceRequest(prefShowDebugInfoKey, false)
+    val prefShowWatchingCountRequest = PreferenceRequest(prefShowWatchingCountKey, true)
     val prefSkipSponsorSegmentsRequest = PreferenceRequest(prefSkipSponsorSegmentsKey, false)
     val prefSponsorBlockUserIdRequest = PreferenceRequest(prefSponsorBlockUserIdKey, "")
     val prefPlayerLongPressActionRequest =

@@ -77,6 +77,7 @@ internal fun PlaySettings(container: SettingsContainer) {
             skipSponsorSegments = Prefs.skipSponsorSegments,
             showPlayerLogs = Prefs.showPlayerLogs,
             showDebugInfo = Prefs.showDebugInfo,
+            showWatchingCount = Prefs.showWatchingCount,
             longPressAction = Prefs.playerLongPressAction,
             longPressSpeed = Prefs.playerLongPressSpeed,
         )
@@ -98,6 +99,7 @@ internal fun PlaySettings(container: SettingsContainer) {
     var skipSponsorSegments by remember { mutableStateOf(initial.skipSponsorSegments) }
     var showPlayerLogs by remember { mutableStateOf(initial.showPlayerLogs) }
     var showDebugInfo by remember { mutableStateOf(initial.showDebugInfo) }
+    var showWatchingCount by remember { mutableStateOf(initial.showWatchingCount) }
     var longPressAction by remember { mutableStateOf(initial.longPressAction) }
     var longPressSpeed by remember { mutableFloatStateOf(initial.longPressSpeed) }
 
@@ -296,6 +298,15 @@ internal fun PlaySettings(container: SettingsContainer) {
                 PreferenceWrites.enqueue { Prefs.showDebugInfo = it }
             },
         )
+        SettingSwitchRow(
+            title = stringResource(R.string.settings_play_show_watching_count),
+            subtitle = stringResource(R.string.settings_play_show_watching_count_desc),
+            checked = showWatchingCount,
+            onCheckedChange = {
+                showWatchingCount = it
+                PreferenceWrites.enqueue { Prefs.showWatchingCount = it }
+            },
+        )
         SettingChoiceGroup(
             label = stringResource(R.string.settings_play_long_press_action),
             options = PlayerLongPressAction.entries,
@@ -338,6 +349,7 @@ private data class PlayPreferences(
     val skipSponsorSegments: Boolean,
     val showPlayerLogs: Boolean,
     val showDebugInfo: Boolean,
+    val showWatchingCount: Boolean,
     val longPressAction: PlayerLongPressAction,
     val longPressSpeed: Float,
     val renderMode: VideoRenderMode,
