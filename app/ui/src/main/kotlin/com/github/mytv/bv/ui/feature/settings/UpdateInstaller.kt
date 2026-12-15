@@ -7,6 +7,7 @@ import android.content.pm.PackageInstaller
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.StrictMode
 import android.provider.Settings
 import androidx.core.content.FileProvider
 import com.github.mytv.bv.appui.R
@@ -79,33 +80,53 @@ internal fun updateFileProviderAuthority(context: Context): String {
 }
 
 /**
- * 授权设置页全部拉不起来时的兜底：把已下载并校验过的 APK 以 content:// 交给 ROM 自带的
- * 安装器。安装以 ROM 安装器自己的身份发起，不受本应用 appop 限制——电视应用市场走的都是这条路。
+ * 授权设置页全部拉不起来时的兜底：把已下载并校验过的 APK 交给 ROM 自带的安装器。
+ * 安装以 ROM 安装器自己的身份发起，不受本应用 appop 限制——电视应用市场走的都是这条路。
  *
- * 先试 ACTION_VIEW（Android 7 起系统安装器都认），再退到老 ROM 只认的 ACTION_INSTALL_PACKAGE。
+ * 先试 FileProvider 的 content://，再退到老 ROM 只认的 file://。两种 URI 都依次尝试
+ * ACTION_VIEW 与 ACTION_INSTALL_PACKAGE，避免个别固件只注册其中一个 action。
  *
  * @return 是否真的拉起了某个安装器。
  */
 @Suppress("DEPRECATION") // ACTION_INSTALL_PACKAGE 是老 ROM 唯一的安装入口，不能换掉
 internal fun launchSystemInstaller(context: Context, apk: File): Boolean {
     if (!apk.exists()) return false
-    val uri = runCatching {
+    val contentUri = runCatching {
         FileProvider.getUriForFile(context, updateFileProviderAuthority(context), apk)
     }.onFailure {
         installerLogger.warn(it) { "Failed to expose update APK via FileProvider" }
-    }.getOrNull() ?: return false
+    }.getOrNull()
+    if (contentUri != null && launchSystemInstallerIntents(context, contentUri, grantRead = true)) {
+        return true
+    }
+
+    // 少数电视 ROM 的安装器只认 file://；Android 7+ 默认会拦截跨应用 file URI。
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+        runCatching {
+            StrictMode.setVmPolicy(StrictMode.VmPolicy.Builder().build())
+        }.onFailure {
+            installerLogger.warn(it) { "Failed to allow file URI exposure for system installer" }
+        }
+    }
+    return launchSystemInstallerIntents(context, Uri.fromFile(apk), grantRead = false)
+}
+
+@Suppress("DEPRECATION")
+private fun launchSystemInstallerIntents(context: Context, uri: Uri, grantRead: Boolean): Boolean {
     val intents = listOf(
         Intent(Intent.ACTION_VIEW),
         Intent(Intent.ACTION_INSTALL_PACKAGE),
     )
-    return intents.any { intent ->
-        intent
+    return intents.any { action ->
+        val flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+            (if (grantRead) Intent.FLAG_GRANT_READ_URI_PERMISSION else 0)
+        val intent = Intent(action)
             .setDataAndType(uri, "application/vnd.android.package-archive")
-            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            .addFlags(flags)
         runCatching {
             context.startActivity(intent)
         }.onFailure {
-            installerLogger.warn(it) { "No system installer handled ${intent.action}" }
+            installerLogger.warn(it) { "No system installer handled $action for ${uri.scheme} URI" }
         }.isSuccess
     }
 }

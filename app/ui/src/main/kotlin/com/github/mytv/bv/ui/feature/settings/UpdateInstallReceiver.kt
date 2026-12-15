@@ -126,7 +126,7 @@ internal fun showConfirmationNotification(context: Context, confirm: Intent) {
         .onFailure { installReceiverLogger.warn(it) { "Failed to show install confirmation notification" } }
 }
 
-private fun showFailureNotification(context: Context, detail: String) {
+internal fun showFailureNotification(context: Context, detail: String) {
     ensureNotificationChannel(context)
     val launchIntent = Intent(context, MainActivity::class.java).apply {
         flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP

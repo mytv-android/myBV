@@ -1,14 +1,11 @@
 package com.github.mytv.bv.ui.feature.settings
 
-import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInstaller
 import android.content.pm.PackageManager
 import android.os.Build
-import android.os.Environment
 import android.os.SystemClock
-import android.provider.MediaStore
 import com.github.mytv.bv.BuildConfig
 import com.github.mytv.bv.appui.R
 import com.github.mytv.bv.migration.LegacyMigrationContract
@@ -37,8 +34,8 @@ private val updateLogger = KotlinLogging.logger("BvUpdateManager")
 /** 授权页跳转次数上限：授权页打得开但固件不认这个开关时，防止「回前台 → 重试 → 再跳授权页」死循环。 */
 internal const val MAX_SETTINGS_ATTEMPTS = 2
 
-/** 手动安装时导出 APK 的目录名（Android 10+ 是公共下载目录下的子目录，更老的系统退到外部应用目录）。 */
-private const val MANUAL_INSTALL_DIR = "update"
+/** 旧版本导出 APK 的目录名；仅用于清理历史文件，不再写入。 */
+private const val LEGACY_EXPORT_DIR = "update"
 
 /** 检查更新、下载、安装的状态机。 */
 internal enum class UpdateStatus {
@@ -181,6 +178,7 @@ internal object UpdateManager {
     fun download(context: Context, release: Release? = _state.value.release) {
         val latest = release ?: return
         if (_state.value.busy) return
+        deleteExportedCopy(context)
         downloadJob?.cancel()
         installingApk = null
         pendingConfirmation = null
@@ -312,7 +310,7 @@ internal object UpdateManager {
             val apk = installingApk
             if (apk != null && apk.exists() && canInstallPackages(context)) {
                 // 失败发生在后台时被推迟的兜底，现在应用在前台，可以安全拉起系统安装器。
-                scope.launch { launchSystemInstallerFallback(context, apk) }
+                scope.launch { fallbackToSystemInstaller(context, apk) }
                 return
             }
         }
@@ -342,15 +340,10 @@ internal object UpdateManager {
         // 已交给 ROM 安装器时不能再提交 PackageInstaller 会话（会重复安装），只能重新拉起它。
         if (_state.value.awaitingSystemInstaller) {
             val apk = installingApk
-            if (apk != null && launchSystemInstaller(context, apk)) return
-            _state.update {
-                it.copy(
-                    awaitingSystemInstaller = false,
-                    status = UpdateStatus.InstallError,
-                    errorDetail = context.getString(
-                        com.github.mytv.bv.appui.R.string.settings_update_install_no_installer
-                    ),
-                )
+            if (apk != null && apk.exists()) {
+                fallbackToSystemInstaller(context, apk)
+            } else {
+                showSystemInstallerFailure(context)
             }
             return
         }
@@ -423,8 +416,7 @@ internal object UpdateManager {
 
     /**
      * 权限预检未通过时引导用户去设置；设置页打不开或已达尝试上限时，把已校验的 APK
-     * 交给 ROM 自带安装器（安装以它的身份进行，不受本应用 appop 限制）；只有连安装器都
-     * 拉不起来，才导出 APK 让用户手动装。
+     * 交给 ROM 自带安装器。两种 URI 都拉不起来时保留 APK，只提示用户稍后重试。
      */
     private suspend fun onInstallPermissionRequired(context: Context, apk: File) {
         val attempts = _state.value.settingsAttempts
@@ -440,34 +432,7 @@ internal object UpdateManager {
             }
             return
         }
-        if (launchSystemInstaller(context, apk)) {
-            updateLogger.info { "Handed verified update APK to the ROM installer" }
-            _state.update {
-                it.copy(
-                    status = UpdateStatus.Installing,
-                    awaitingPermission = false,
-                    awaitingConfirmation = false,
-                    awaitingSystemInstaller = true,
-                    errorDetail = null,
-                )
-            }
-            return
-        }
-        val exported = withContext(Dispatchers.IO) { exportApkForManualInstall(context, apk) }
-        val detail = if (exported != null) {
-            context.getString(com.github.mytv.bv.appui.R.string.settings_update_install_manual, exported)
-        } else {
-            context.getString(com.github.mytv.bv.appui.R.string.settings_update_install_export_failed)
-        }
-        _state.update {
-            it.copy(
-                status = UpdateStatus.InstallError,
-                awaitingPermission = false,
-                awaitingConfirmation = false,
-                awaitingSystemInstaller = false,
-                errorDetail = detail,
-            )
-        }
+        fallbackToSystemInstaller(context, apk)
     }
 
     /** 安装成功时清空状态和已提交的 APK；进程随后会被系统替换。 */
@@ -559,7 +524,7 @@ internal object UpdateManager {
         ) {
             installFallbackTried = true
             if (appForeground) {
-                scope.launch { launchSystemInstallerFallback(context, apk) }
+                scope.launch { fallbackToSystemInstaller(context, apk) }
             } else {
                 // 系统安装器界面盖在前面时直接 startActivity 会被系统拦掉，回到前台再拉起。
                 installFallbackPending = true
@@ -590,78 +555,46 @@ internal object UpdateManager {
         }
     }
 
-    /** 会话失败后的自动兜底：改用 ROM 自带安装器；连安装器都拉不起来就把 APK 导出给用户手动装。 */
-    private suspend fun launchSystemInstallerFallback(context: Context, apk: File) {
+    /** 会话失败后的自动兜底：先记录等待安装器状态，再依次尝试 content:// 与 file://。 */
+    private fun fallbackToSystemInstaller(context: Context, apk: File) {
         installFallbackPending = false
+        _state.update {
+            it.copy(
+                status = UpdateStatus.Installing,
+                awaitingPermission = false,
+                awaitingConfirmation = false,
+                awaitingSystemInstaller = true,
+                errorDetail = null,
+            )
+        }
+        updateLogger.info { "Update install stage=STAGE_WAITING_INSTALLER apk=${apk.name}" }
+        cancelUpdateNotifications(context)
         if (launchSystemInstaller(context, apk)) {
-            updateLogger.info { "Auto-fallback: handed update APK to the ROM installer" }
-            _state.update {
-                it.copy(
-                    status = UpdateStatus.Installing,
-                    awaitingPermission = false,
-                    awaitingConfirmation = false,
-                    awaitingSystemInstaller = true,
-                    errorDetail = null,
-                )
-            }
+            updateLogger.info { "Handed verified update APK to the ROM installer" }
             return
         }
-        val exported = withContext(Dispatchers.IO) { exportApkForSystemInstallerFallback(context, apk) }
-        val detail = if (exported != null) {
-            context.getString(R.string.settings_update_install_fallback_manual, exported)
-        } else {
-            context.getString(R.string.settings_update_install_fallback_export_failed)
-        }
+        showSystemInstallerFailure(context)
+    }
+
+    private fun showSystemInstallerFailure(context: Context) {
+        val detail = context.getString(R.string.settings_update_install_system_installer_unavailable)
+        updateLogger.warn { "System installer could not be launched; keeping update APK for retry" }
         setInstallError(detail)
+        showFailureNotification(context, detail)
     }
 }
 
-/**
- * 授权页全打不开：把已下载并校验过的 APK 复制到用户够得着的地方，让文件管理器 / U 盘能装上。
- * 返回给界面看的路径，null 表示导出失败。
- */
-private fun exportApkForManualInstall(context: Context, apk: File): String? = runCatching {
-    exportToDownloads(context, apk)?.let { return@runCatching it }
-    val dir = File(context.getExternalFilesDir(null), MANUAL_INSTALL_DIR)
-    if (!dir.exists()) dir.mkdirs()
-    val target = File(dir, apk.name)
-    apk.copyTo(target, overwrite = true)
-    target.absolutePath
-}.getOrNull()
-
-/** 系统安装器也拉不起来时，把 APK 复制到应用的外部文件目录，让用户用文件管理器安装。 */
-private fun exportApkForSystemInstallerFallback(context: Context, apk: File): String? = runCatching {
-    val dir = context.getExternalFilesDir(null) ?: context.filesDir
-    val target = File(dir, apk.name)
-    apk.copyTo(target, overwrite = true)
-    target.absolutePath
-}.getOrNull()
-
-/**
- * Android 10+：写进公共「下载」目录（MediaStore），不需要存储权限，文件管理器直接能看到。
- * 返回形如 Download/update/xxx.apk 的展示路径；更低版本或写失败返回 null。
- */
-private fun exportToDownloads(context: Context, apk: File): String? {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return null
-    return runCatching {
-        val relativePath = "${Environment.DIRECTORY_DOWNLOADS}/$MANUAL_INSTALL_DIR"
-        val values = ContentValues().apply {
-            put(MediaStore.MediaColumns.DISPLAY_NAME, apk.name)
-            put(MediaStore.MediaColumns.MIME_TYPE, "application/vnd.android.package-archive")
-            put(MediaStore.MediaColumns.RELATIVE_PATH, relativePath)
-            put(MediaStore.MediaColumns.IS_PENDING, 1)
-        }
-        val resolver = context.contentResolver
-        val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: return@runCatching null
-        resolver.openOutputStream(uri)?.use { output ->
-            apk.inputStream().use { input -> input.copyTo(output) }
-        } ?: return@runCatching null
-        // IS_PENDING 归零之后文件才对其他应用可见
-        values.clear()
-        values.put(MediaStore.MediaColumns.IS_PENDING, 0)
-        resolver.update(uri, values, null, null)
-        "$relativePath/${apk.name}"
-    }.getOrNull()
+/** 清理旧版本导出到应用外部目录的 APK；新版本不再导出安装包。 */
+private fun deleteExportedCopy(context: Context) {
+    runCatching {
+        val dir = context.getExternalFilesDir(null)?.let { File(it, LEGACY_EXPORT_DIR) }
+            ?: return@runCatching
+        dir.listFiles()
+            ?.filter { it.isFile && it.extension.equals("apk", ignoreCase = true) }
+            ?.forEach { it.delete() }
+    }.onFailure {
+        updateLogger.warn(it) { "Failed to delete legacy exported update APKs" }
+    }
 }
 
 
