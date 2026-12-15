@@ -97,6 +97,7 @@ import com.github.mytv.bv.player.ui.PreviewTip
 import com.github.mytv.bv.player.ui.R
 import com.github.mytv.bv.player.ui.WatchingCountBadge
 import com.github.mytv.bv.player.ui.SeekPreviewRow
+import com.github.mytv.bv.player.ui.design.BottomProgressBar
 import com.github.mytv.bv.player.ui.design.BvKey
 import com.github.mytv.bv.player.ui.design.CinemaScrim
 import com.github.mytv.bv.player.ui.design.LocalPlayerDpad
@@ -623,6 +624,11 @@ internal fun TvController(
                 .focusable()
         ) {
             content()
+
+            // 底部细进度条：播放中常驻，不随控制栏一起淡出
+            if (configData.showProgressBar && stateData.isPlaying) {
+                BottomProgressBar(modifier = Modifier.align(Alignment.BottomCenter))
+            }
 
             if (configData.showDebugInfo) {
                 Box(

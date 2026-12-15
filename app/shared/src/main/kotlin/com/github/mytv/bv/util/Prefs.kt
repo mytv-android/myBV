@@ -672,6 +672,15 @@ object Prefs {
             dsm.editPreference(PrefKeys.prefShowWatchingCountKey, value)
         }
 
+    /** 播放中在屏幕底部显示细进度条，默认关闭 */
+    var playerProgressBarEnabled: Boolean
+        get() = runBlocking {
+            dsm.getPreferenceFlow(PrefKeys.prefPlayerProgressBarRequest).first()
+        }
+        set(value) = runBlocking {
+            dsm.editPreference(PrefKeys.prefPlayerProgressBarKey, value)
+        }
+
     /** 播放中按 Home 离开 App 时自动进入画中画，默认开启；关闭后离开即暂停 */
     var autoPictureInPicture: Boolean
         get() = runBlocking {
@@ -882,6 +891,7 @@ object PrefKeys {
     val prefShowPlayerLogsKey = booleanPreferencesKey("show_player_logs")
     val prefShowDebugInfoKey = booleanPreferencesKey("show_debug_info")
     val prefShowWatchingCountKey = booleanPreferencesKey("show_watching_count")
+    val prefPlayerProgressBarKey = booleanPreferencesKey("player_progress_bar")
     val prefAutoPictureInPictureKey = booleanPreferencesKey("auto_picture_in_picture")
     val prefSkipSponsorSegmentsKey = booleanPreferencesKey("skip_sponsor_segments")
     val prefSponsorBlockUserIdKey = stringPreferencesKey("sponsor_block_user_id")
@@ -990,6 +1000,7 @@ object PrefKeys {
     val prefShowPlayerLogsRequest = PreferenceRequest(prefShowPlayerLogsKey, true)
     val prefShowDebugInfoRequest = PreferenceRequest(prefShowDebugInfoKey, false)
     val prefShowWatchingCountRequest = PreferenceRequest(prefShowWatchingCountKey, true)
+    val prefPlayerProgressBarRequest = PreferenceRequest(prefPlayerProgressBarKey, false)
     val prefAutoPictureInPictureRequest = PreferenceRequest(prefAutoPictureInPictureKey, true)
     val prefSkipSponsorSegmentsRequest = PreferenceRequest(prefSkipSponsorSegmentsKey, false)
     val prefSponsorBlockUserIdRequest = PreferenceRequest(prefSponsorBlockUserIdKey, "")

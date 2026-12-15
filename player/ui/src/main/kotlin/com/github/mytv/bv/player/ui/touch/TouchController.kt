@@ -69,6 +69,7 @@ import com.github.mytv.bv.player.ui.PlayerDebugInfoText
 import com.github.mytv.bv.player.ui.PreviewTip
 import com.github.mytv.bv.player.ui.R
 import com.github.mytv.bv.player.ui.WatchingCountBadge
+import com.github.mytv.bv.player.ui.design.BottomProgressBar
 import com.github.mytv.bv.player.ui.formatSpeed
 import com.github.mytv.bv.player.ui.nextAfter
 import com.github.mytv.bv.player.ui.rememberPartLabel
@@ -269,6 +270,13 @@ internal fun TouchController(
                 .background(Color.Black)
         ) {
             content()
+
+            // 底部细进度条：全屏播放中常驻，拖动进度条时让位
+            if (isFullScreen && configData.showProgressBar && stateData.isPlaying &&
+                progressDragFraction == null
+            ) {
+                BottomProgressBar(modifier = Modifier.align(Alignment.BottomCenter))
+            }
 
             if (configData.showDebugInfo) {
                 Box(

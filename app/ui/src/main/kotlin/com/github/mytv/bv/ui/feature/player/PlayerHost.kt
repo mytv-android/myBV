@@ -110,6 +110,7 @@ internal fun BvPlayerHost(
     val skipPgcIntroOutro = remember { Prefs.skipPgcIntroOutro }
     val skipSponsorSegments = remember { Prefs.skipSponsorSegments }
     val showPlayerLogs = remember { Prefs.showPlayerLogs }
+    val showProgressBar = remember { Prefs.playerProgressBarEnabled }
     var showDebugInfo by remember { mutableStateOf(Prefs.showDebugInfo) }
     var sponsorSubmission by remember { mutableStateOf<SponsorSubmissionRequest?>(null) }
     val canSubmitSponsorSegment = SponsorBlockConfig.SUBMISSION_AVAILABLE &&
@@ -260,6 +261,7 @@ internal fun BvPlayerHost(
                     highEnergyCurve = playerVm.highEnergyCurve,
                     showPlayerLogs = showPlayerLogs,
                     showDebugInfo = showDebugInfo,
+                    showProgressBar = showProgressBar,
                     currentVideoRenderMode = videoRenderMode,
                     currentVideoVolume = playerVolume,
                 ),

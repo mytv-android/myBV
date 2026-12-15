@@ -81,6 +81,7 @@ internal fun PlaySettings(container: SettingsContainer) {
             showPlayerLogs = Prefs.showPlayerLogs,
             showDebugInfo = Prefs.showDebugInfo,
             showWatchingCount = Prefs.showWatchingCount,
+            showProgressBar = Prefs.playerProgressBarEnabled,
             autoPictureInPicture = Prefs.autoPictureInPicture,
             longPressAction = Prefs.playerLongPressAction,
             longPressSpeed = Prefs.playerLongPressSpeed,
@@ -104,6 +105,7 @@ internal fun PlaySettings(container: SettingsContainer) {
     var showPlayerLogs by remember { mutableStateOf(initial.showPlayerLogs) }
     var showDebugInfo by remember { mutableStateOf(initial.showDebugInfo) }
     var showWatchingCount by remember { mutableStateOf(initial.showWatchingCount) }
+    var showProgressBar by remember { mutableStateOf(initial.showProgressBar) }
     var autoPictureInPicture by remember { mutableStateOf(initial.autoPictureInPicture) }
     var longPressAction by remember { mutableStateOf(initial.longPressAction) }
     var longPressSpeed by remember { mutableFloatStateOf(initial.longPressSpeed) }
@@ -312,6 +314,15 @@ internal fun PlaySettings(container: SettingsContainer) {
                 PreferenceWrites.enqueue { Prefs.showWatchingCount = it }
             },
         )
+        SettingSwitchRow(
+            title = stringResource(R.string.settings_play_show_progress_bar),
+            subtitle = stringResource(R.string.settings_play_show_progress_bar_desc),
+            checked = showProgressBar,
+            onCheckedChange = {
+                showProgressBar = it
+                PreferenceWrites.enqueue { Prefs.playerProgressBarEnabled = it }
+            },
+        )
         if (!isTv) {
             SettingSwitchRow(
                 title = stringResource(R.string.settings_play_auto_picture_in_picture),
@@ -366,6 +377,7 @@ private data class PlayPreferences(
     val showPlayerLogs: Boolean,
     val showDebugInfo: Boolean,
     val showWatchingCount: Boolean,
+    val showProgressBar: Boolean,
     val autoPictureInPicture: Boolean,
     val longPressAction: PlayerLongPressAction,
     val longPressSpeed: Float,
