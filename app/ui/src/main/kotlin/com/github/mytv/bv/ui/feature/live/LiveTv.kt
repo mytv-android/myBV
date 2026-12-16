@@ -283,7 +283,7 @@ private fun TvAreaContent(
     onEntryDone: () -> Unit,
 ) {
     val parentNames = vm.areaParents.map { it.name }
-    val childNames = vm.areaParents.getOrNull(vm.selectedParent)?.list?.map { it.name }.orEmpty()
+    val childNames = rememberChildAreaNames(vm.areaParents.getOrNull(vm.selectedParent))
     val openRoom: (LiveRoomItem) -> Unit = { nav.navigate(LivePlayerRoute(it.roomId)) }
     val gridRequester = remember { FocusRequester() }
     gridState.LoadMoreEffect { vm.loadMoreAreaRooms() }

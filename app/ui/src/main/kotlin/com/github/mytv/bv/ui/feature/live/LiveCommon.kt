@@ -27,6 +27,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import dev.aaa1115910.biliapi.http.entity.live.LiveAreaParent
 import dev.aaa1115910.biliapi.http.entity.live.LiveRoomItem
 import com.github.mytv.bv.appui.R
 import com.github.mytv.bv.ui.designsystem.adaptive.LocalDeviceProfile
@@ -182,6 +183,14 @@ internal fun LiveRoomGridPage(
             }
         }
     }
+}
+
+/** 子分区标签名：首位为「全部」，对应 ViewModel 的 selectedChild = 0，后续为各子分区。 */
+@Composable
+internal fun rememberChildAreaNames(parent: LiveAreaParent?): List<String> {
+    val all = stringResource(R.string.live_area_all)
+    if (parent == null || parent.list.isEmpty()) return emptyList()
+    return listOf(all) + parent.list.map { it.name }
 }
 
 /** 分区标签横排（电视上聚焦即选中，同 BvTabRow 的做法）。 */

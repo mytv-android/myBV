@@ -260,7 +260,7 @@ private fun LiveFold(
 private fun AreaChips(vm: LiveHomeViewModel, modifier: Modifier = Modifier) {
     LaunchedEffect(Unit) { vm.ensureAreaList() }
     val parentNames = vm.areaParents.map { it.name }
-    val childNames = vm.areaParents.getOrNull(vm.selectedParent)?.list?.map { it.name }.orEmpty()
+    val childNames = rememberChildAreaNames(vm.areaParents.getOrNull(vm.selectedParent))
 
     Column(
         modifier,

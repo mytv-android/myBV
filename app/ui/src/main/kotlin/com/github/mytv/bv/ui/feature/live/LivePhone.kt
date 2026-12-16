@@ -149,7 +149,7 @@ private fun PhoneGrid(
 private fun PhoneAreaPage(nav: NavController, vm: LiveHomeViewModel, columns: Int, bottom: Dp) {
     LaunchedEffect(Unit) { vm.ensureAreaList() }
     val parentNames = vm.areaParents.map { it.name }
-    val childNames = vm.areaParents.getOrNull(vm.selectedParent)?.list?.map { it.name }.orEmpty()
+    val childNames = rememberChildAreaNames(vm.areaParents.getOrNull(vm.selectedParent))
     val openRoom: (LiveRoomItem) -> Unit = { nav.navigate(LivePlayerRoute(it.roomId)) }
 
     Column(Modifier.fillMaxSize()) {
