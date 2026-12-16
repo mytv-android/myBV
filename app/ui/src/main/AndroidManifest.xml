@@ -118,6 +118,12 @@
                 android:value="tcl_launcher_card.png" />
         </activity>
 
+        <!-- 后台听：前台媒体服务 + MediaSession，提供熄屏播放与媒体控制 -->
+        <service
+            android:name="com.github.mytv.bv.ui.feature.player.BackgroundAudioService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
+
         <!-- 画中画小窗里的播放 / 暂停按钮 -->
         <receiver
             android:name="com.github.mytv.bv.ui.feature.player.PictureInPictureActionReceiver"

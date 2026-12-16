@@ -1,5 +1,10 @@
 package com.github.mytv.bv.ui.feature.settings
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -18,6 +23,7 @@ import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import com.github.mytv.bv.appui.R
 import com.github.mytv.bv.entity.PlayerType
 import com.github.mytv.bv.network.SponsorBlockConfig
@@ -83,6 +89,7 @@ internal fun PlaySettings(container: SettingsContainer) {
             showWatchingCount = Prefs.showWatchingCount,
             showProgressBar = Prefs.playerProgressBarEnabled,
             autoPictureInPicture = Prefs.autoPictureInPicture,
+            backgroundAudio = Prefs.backgroundAudio,
             longPressAction = Prefs.playerLongPressAction,
             longPressSpeed = Prefs.playerLongPressSpeed,
         )
@@ -107,6 +114,10 @@ internal fun PlaySettings(container: SettingsContainer) {
     var showWatchingCount by remember { mutableStateOf(initial.showWatchingCount) }
     var showProgressBar by remember { mutableStateOf(initial.showProgressBar) }
     var autoPictureInPicture by remember { mutableStateOf(initial.autoPictureInPicture) }
+    var backgroundAudio by remember { mutableStateOf(initial.backgroundAudio) }
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { }
     var longPressAction by remember { mutableStateOf(initial.longPressAction) }
     var longPressSpeed by remember { mutableFloatStateOf(initial.longPressSpeed) }
 
@@ -333,6 +344,23 @@ internal fun PlaySettings(container: SettingsContainer) {
                     PreferenceWrites.enqueue { Prefs.autoPictureInPicture = it }
                 },
             )
+            SettingSwitchRow(
+                title = stringResource(R.string.settings_play_background_audio),
+                subtitle = stringResource(R.string.settings_play_background_audio_desc),
+                checked = backgroundAudio,
+                onCheckedChange = { enabled ->
+                    backgroundAudio = enabled
+                    PreferenceWrites.enqueue { Prefs.backgroundAudio = enabled }
+                    if (enabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                        ContextCompat.checkSelfPermission(
+                            context,
+                            Manifest.permission.POST_NOTIFICATIONS,
+                        ) != PackageManager.PERMISSION_GRANTED
+                    ) {
+                        notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    }
+                },
+            )
         }
         SettingChoiceGroup(
             label = stringResource(R.string.settings_play_long_press_action),
@@ -379,6 +407,7 @@ private data class PlayPreferences(
     val showWatchingCount: Boolean,
     val showProgressBar: Boolean,
     val autoPictureInPicture: Boolean,
+    val backgroundAudio: Boolean,
     val longPressAction: PlayerLongPressAction,
     val longPressSpeed: Float,
     val renderMode: VideoRenderMode,

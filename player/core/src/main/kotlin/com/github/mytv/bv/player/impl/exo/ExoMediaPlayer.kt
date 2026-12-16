@@ -191,6 +191,9 @@ class ExoMediaPlayer(
             )
             .setSeekForwardIncrementMs(1000 * 10)
             .setSeekBackIncrementMs(1000 * 5)
+            // 后台听 / 媒体控制场景需要正确处理音频焦点与耳机拔出暂停
+            .setAudioAttributes(androidx.media3.common.AudioAttributes.DEFAULT, true)
+            .setHandleAudioBecomingNoisy(true)
             .build()
 
         initListener()

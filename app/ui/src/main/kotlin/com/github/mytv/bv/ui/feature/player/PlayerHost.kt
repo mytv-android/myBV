@@ -55,6 +55,7 @@ import com.github.mytv.bv.util.Prefs
 import com.github.mytv.bv.ui.PreferenceWrites
 import com.github.mytv.bv.viewmodel.VideoPlayerV3ViewModel
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -135,25 +136,60 @@ internal fun BvPlayerHost(
     var playerVolume by remember { mutableStateOf(Prefs.playerVolume) }
 
     val pipEnabled = onEnterPictureInPicture != null
+    // 后台听：仅触屏端设置里提供；开启时切后台 / 熄屏不暂停，交由前台媒体服务维持音频输出
+    val backgroundAudioEnabled = remember { !isTv && Prefs.backgroundAudio }
     // 进画中画前系统也会先发 onPause：这时不能暂停，否则小窗里是静止画面。
     // 更常见的是 onPause 早于 onPictureInPictureModeChanged，先记下「本来在播」，进小窗后再补一次播放。
     var pausedForPipEnter by remember { mutableStateOf(false) }
+
+    DisposableEffect(backgroundAudioEnabled, videoPlayer) {
+        if (backgroundAudioEnabled) BackgroundAudio.attach(context, videoPlayer)
+        onDispose {
+            if (backgroundAudioEnabled) BackgroundAudio.detach(context, videoPlayer)
+        }
+    }
+
+    LaunchedEffect(backgroundAudioEnabled, playerVm.title, playerVm.partTitle) {
+        if (backgroundAudioEnabled) {
+            BackgroundAudio.updateMetadata(playerVm.title, playerVm.partTitle)
+        }
+    }
+
+    LaunchedEffect(backgroundAudioEnabled, videoPlayer) {
+        if (!backgroundAudioEnabled) return@LaunchedEffect
+        while (true) {
+            BackgroundAudio.updatePlayback(
+                playing = videoPlayer.isPlaying,
+                positionMs = videoPlayer.currentPosition.coerceAtLeast(0L),
+                durationMs = videoPlayer.duration.coerceAtLeast(0L),
+            )
+            delay(500)
+        }
+    }
 
     // 旧播放页 onPause：暂停视频（弹幕引擎通过 isPlayingProvider 跟随，无需单独暂停）
     DisposableEffect(lifecycleOwner, videoPlayer) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_PAUSE -> {
-                    if (pipEnabled && PictureInPicture.isInPictureInPictureMode) {
-                        // 已经在画中画小窗里：保持播放
-                    } else {
-                        pausedForPipEnter = pipEnabled && videoPlayer.isPlaying
-                        videoPlayer.pause()
+                    when {
+                        backgroundAudioEnabled -> {
+                            // 后台听：熄屏 / 切后台继续输出音频
+                        }
+
+                        pipEnabled && PictureInPicture.isInPictureInPictureMode -> {
+                            // 已经在画中画小窗里：保持播放
+                        }
+
+                        else -> {
+                            pausedForPipEnter = pipEnabled && videoPlayer.isPlaying
+                            videoPlayer.pause()
+                        }
                     }
                 }
 
                 // 小窗被关掉 / 整个界面退到后台：一定要暂停，不能只看 onPause 时的画中画状态
-                Lifecycle.Event.ON_STOP -> if (pipEnabled) {
+                Lifecycle.Event.ON_STOP -> if (pipEnabled && !backgroundAudioEnabled) {
                     videoPlayer.pause()
                     pausedForPipEnter = false
                 }
