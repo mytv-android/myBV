@@ -68,6 +68,12 @@ internal fun PlaySettings(container: SettingsContainer) {
     // 自动进入画中画只管触屏端；电视端仍从控制栏手动进入
     val isTv = LocalDeviceProfile.current.isTv
     val initial = rememberPreferenceSnapshot {
+        val backgroundAudio = Prefs.backgroundAudio
+        val storedAutoPip = Prefs.autoPictureInPicture
+        // 画中画与后台听互斥：旧版本可能同时开启，以后台听为准并落盘修正
+        if (backgroundAudio && storedAutoPip) {
+            Prefs.autoPictureInPicture = false
+        }
         PlayPreferences(
             quality = Prefs.defaultQuality,
             codec = Prefs.defaultVideoCodec,
@@ -88,8 +94,8 @@ internal fun PlaySettings(container: SettingsContainer) {
             showDebugInfo = Prefs.showDebugInfo,
             showWatchingCount = Prefs.showWatchingCount,
             showProgressBar = Prefs.playerProgressBarEnabled,
-            autoPictureInPicture = Prefs.autoPictureInPicture,
-            backgroundAudio = Prefs.backgroundAudio,
+            autoPictureInPicture = storedAutoPip && !backgroundAudio,
+            backgroundAudio = backgroundAudio,
             longPressAction = Prefs.playerLongPressAction,
             longPressSpeed = Prefs.playerLongPressSpeed,
         )
@@ -339,9 +345,14 @@ internal fun PlaySettings(container: SettingsContainer) {
                 title = stringResource(R.string.settings_play_auto_picture_in_picture),
                 subtitle = stringResource(R.string.settings_play_auto_picture_in_picture_desc),
                 checked = autoPictureInPicture,
-                onCheckedChange = {
-                    autoPictureInPicture = it
-                    PreferenceWrites.enqueue { Prefs.autoPictureInPicture = it }
+                onCheckedChange = { enabled ->
+                    autoPictureInPicture = enabled
+                    PreferenceWrites.enqueue { Prefs.autoPictureInPicture = enabled }
+                    // 与「后台听」互斥：开启画中画时关闭后台听
+                    if (enabled && backgroundAudio) {
+                        backgroundAudio = false
+                        PreferenceWrites.enqueue { Prefs.backgroundAudio = false }
+                    }
                 },
             )
             SettingSwitchRow(
@@ -351,6 +362,11 @@ internal fun PlaySettings(container: SettingsContainer) {
                 onCheckedChange = { enabled ->
                     backgroundAudio = enabled
                     PreferenceWrites.enqueue { Prefs.backgroundAudio = enabled }
+                    // 与画中画互斥：开启后台听时关闭自动进入画中画
+                    if (enabled && autoPictureInPicture) {
+                        autoPictureInPicture = false
+                        PreferenceWrites.enqueue { Prefs.autoPictureInPicture = false }
+                    }
                     if (enabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                         ContextCompat.checkSelfPermission(
                             context,

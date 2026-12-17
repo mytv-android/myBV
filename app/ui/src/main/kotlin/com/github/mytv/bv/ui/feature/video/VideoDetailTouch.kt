@@ -242,8 +242,8 @@ internal fun TouchDetailHost(
 }
 
 /**
- * 详情页内嵌播放器：照抄旧手机 VideoPlayerActivity 创建播放内核（每次进入组合创建一个，离开时由
- * BvVideoPlayer 释放），按 [DetailPlaybackHolder.request] 播放；被重建时从上次的分 P 与进度继续。
+ * 详情页内嵌播放器：照抄旧手机 VideoPlayerActivity 创建播放内核（每次进入组合创建一个，离开组合时
+ * 释放），按 [DetailPlaybackHolder.request] 播放；被重建时从上次的分 P 与进度继续。
  */
 @Composable
 private fun DetailEmbeddedPlayer(
@@ -272,6 +272,7 @@ private fun DetailEmbeddedPlayer(
         playerVm.videoPlayer = videoPlayer
         onDispose {
             if (playerVm.videoPlayer === videoPlayer) playerVm.videoPlayer = null
+            videoPlayer.release()
         }
     }
 

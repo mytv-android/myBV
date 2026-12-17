@@ -89,6 +89,11 @@ object PictureInPicture {
         onModeChanged?.invoke(isInPictureInPictureMode)
     }
 
+    /** Activity 重建 / 重新启动时清掉上次可能残留的小窗状态（关闭小窗时系统不保证回调 false）。 */
+    fun resetMode() {
+        isInPictureInPictureMode = false
+    }
+
     private fun buildParams(
         context: Context,
         width: Int,

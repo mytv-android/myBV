@@ -31,6 +31,8 @@ import kotlinx.coroutines.delay
  *
  * @param renderMode 渲染方式。切换时会重建画面 View：旧方式的输出面先摘掉，
  *   新方式拿到 Surface 后再设，不会每次重组都重设一次。
+ * @param releasePlayerOnDispose 离开组合时是否释放播放内核。在有多个画面容器分支
+ *   （如画中画小窗）切换时由创建方自己负责释放，传 false 避免画面 View 重建把内核提前释放掉。
  */
 @OptIn(UnstableApi::class)
 @Composable
@@ -39,9 +41,10 @@ fun BvVideoPlayer(
     videoPlayer: AbstractVideoPlayer,
     playerListener: VideoPlayerListener,
     renderMode: VideoRenderMode = VideoRenderMode.SurfaceView,
+    releasePlayerOnDispose: Boolean = true,
 ) {
-    DisposableEffect(videoPlayer) {
-        onDispose { videoPlayer.release() }
+    DisposableEffect(videoPlayer, releasePlayerOnDispose) {
+        onDispose { if (releasePlayerOnDispose) videoPlayer.release() }
     }
     // 切换渲染方式 / 换播放内核 / 离开播放页：先把播放器当前持有的输出面摘掉，
     // 新的画面 View 拿到自己的 Surface 之后再设。不能「每次重组都重设一次」——

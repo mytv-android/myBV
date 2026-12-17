@@ -71,8 +71,11 @@ fun PlayerScreen(nav: NavController, route: PlayerRoute) {
     val configuration = LocalConfiguration.current
     val activity = remember(context) { context.findActivity() }
     val pipSupported = remember(context) { PictureInPicture.isSupported(context) }
+    // 后台听与画中画互斥：开启后台听时不提供画中画（不自动进入，也隐藏「更多」里的入口）
+    val backgroundAudioEnabled = remember { !isTv && Prefs.backgroundAudio }
+    val pipAllowed = pipSupported && !backgroundAudioEnabled
     // 设置里的「自动进入画中画」：关闭后按 Home 只暂停，仍可从「更多」里手动进入小窗
-    val autoPipEnabled = remember { Prefs.autoPictureInPicture }
+    val autoPipEnabled = remember { Prefs.autoPictureInPicture && !backgroundAudioEnabled }
 
     val videoPlayer = remember { createVideoPlayer(context) }
     // 自研弹幕引擎 View：每个播放页一个实例，交给 ViewModel 喂数据，离开页面时释放
@@ -117,6 +120,7 @@ fun PlayerScreen(nav: NavController, route: PlayerRoute) {
         playerVm.videoPlayer = videoPlayer
         onDispose {
             if (playerVm.videoPlayer === videoPlayer) playerVm.videoPlayer = null
+            videoPlayer.release()
         }
     }
 
@@ -159,6 +163,7 @@ fun PlayerScreen(nav: NavController, route: PlayerRoute) {
     // （电视端不自动进，只提供控制栏里的显式入口）
     LaunchedEffect(
         pipSupported,
+        pipAllowed,
         playerIsPlaying,
         playerVm.currentCid,
         playerVm.currentQuality,
@@ -166,6 +171,11 @@ fun PlayerScreen(nav: NavController, route: PlayerRoute) {
     ) {
         val act = activity
         if (!pipSupported || act == null) return@LaunchedEffect
+        if (!pipAllowed) {
+            // 后台听开启时禁用画中画：清掉可能残留的自动进入参数
+            PictureInPicture.clear(act)
+            return@LaunchedEffect
+        }
         PictureInPicture.syncParams(
             activity = act,
             width = videoPlayer.videoWidth,
@@ -178,8 +188,8 @@ fun PlayerScreen(nav: NavController, route: PlayerRoute) {
         )
     }
 
-    DisposableEffect(videoPlayer, pipSupported) {
-        if (pipSupported) {
+    DisposableEffect(videoPlayer, pipSupported, pipAllowed) {
+        if (pipSupported && pipAllowed) {
             // 小窗里的播放 / 暂停按钮：只控制画面，界面状态由播放器监听器回传
             PictureInPicture.onTogglePlayback = {
                 if (videoPlayer.isPlaying) videoPlayer.pause() else videoPlayer.start()
@@ -192,7 +202,7 @@ fun PlayerScreen(nav: NavController, route: PlayerRoute) {
     }
 
     val pipActivity = activity
-    val onEnterPip: (() -> Unit)? = if (pipSupported && pipActivity != null) {
+    val onEnterPip: (() -> Unit)? = if (pipAllowed && pipActivity != null) {
         {
             PictureInPicture.enter(
                 activity = pipActivity,

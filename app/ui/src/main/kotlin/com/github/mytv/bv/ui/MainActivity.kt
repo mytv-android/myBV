@@ -72,6 +72,7 @@ class MainActivity : ComponentActivity() {
         installSplashScreen().setKeepOnScreenCondition { !preferencesReady }
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        PictureInPicture.resetMode()
         deepLinkIntent = intent
         WidgetScheduler.ensureScheduled(applicationContext)
         observeWidgetSignals()

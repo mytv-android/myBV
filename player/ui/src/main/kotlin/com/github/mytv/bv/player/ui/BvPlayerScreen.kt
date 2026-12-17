@@ -776,6 +776,8 @@ fun BvPlayerScreen(
                 } else {
                     configData.currentVideoRenderMode
                 },
+                // 画中画分支切换会重建画面 View，内核由播放页创建方在离开时释放
+                releasePlayerOnDispose = false,
             )
         }
 
