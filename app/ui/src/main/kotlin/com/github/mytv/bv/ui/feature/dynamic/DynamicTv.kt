@@ -121,11 +121,12 @@ internal fun DynamicTv(state: DynamicPageState, actions: DynamicActions) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    stringResource(R.string.dynamic_title),
+                    // 纯净模式下这页就是首页
+                    stringResource(if (state.videoOnly) R.string.nav_home else R.string.dynamic_title),
                     style = BvType.PageTitle,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
-                if (state.isLogin) {
+                if (state.isLogin && !state.videoOnly) {
                     Row(
                         Modifier
                             .focusRequester(chipsRequester)

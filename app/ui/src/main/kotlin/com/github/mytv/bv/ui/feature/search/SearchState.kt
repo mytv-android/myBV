@@ -42,6 +42,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
+import com.github.mytv.bv.puremode.FollowedUpRepository
+import com.github.mytv.bv.ui.puremode.LocalPureMode
 import java.util.Locale
 
 /** 结果分类（原型的分类标签：综合 视频 番剧 影视 UP 主）。 */
@@ -73,7 +75,15 @@ internal class SearchUiState(
     private val scope: CoroutineScope,
     editingState: MutableState<Boolean>,
     categoryState: MutableState<SearchCategory>,
+    pureMode: Boolean = false,
 ) {
+    /**
+     * 纯净模式只搜 UP 主：要能找到并关注新的博主，但视频 / 番剧 / 影视结果都不请求。
+     * 分类标签同步隐藏（见 SearchCategoryChips）。
+     */
+    private val searchTypes: List<SearchType> =
+        if (pureMode) listOf(SearchType.BiliUser) else SearchType.entries
+
     /** 手机 / 平板：true 时显示联想（有输入）或历史 + 热搜（无输入），false 时显示结果。 */
     var editing by editingState
 
@@ -107,7 +117,7 @@ internal class SearchUiState(
     }
 
     fun isLoading(category: SearchCategory): Boolean = when (category) {
-        SearchCategory.All -> SearchType.entries.any { isLoading(it) }
+        SearchCategory.All -> searchTypes.any { isLoading(it) }
         SearchCategory.Video -> isLoading(SearchType.Video)
         SearchCategory.Bangumi -> isLoading(SearchType.MediaBangumi)
         SearchCategory.Ft -> isLoading(SearchType.MediaFt)
@@ -137,20 +147,22 @@ internal class SearchUiState(
         editing = false
         // 同一关键词已经在请求中就别再发一轮：B 站会把重复搜索当风控处理，
         // 返回 data 里只有 v_voucher 的降级响应，页面就变成「没有找到相关结果」
-        val loading = SearchType.entries.any { isLoading(it) }
-        if (kw != submitted || (!loading && SearchType.entries.all { resultOf(it).count == 0 })) refresh(kw)
+        val loading = searchTypes.any { isLoading(it) }
+        if (kw != submitted || (!loading && searchTypes.all { resultOf(it).count == 0 })) refresh(kw)
     }
 
-    /** 重新请求四类结果（旧电视版：关键词或筛选变化时 update()）。 */
+    /** 重新请求各类结果（旧电视版：关键词或筛选变化时 update()）。 */
     fun refresh(keyword: String = submitted) {
         val kw = keyword.trim()
         if (kw.isEmpty()) return
         result.keyword = kw
-        result.update()
-        SearchType.entries.forEach(::track)
+        result.update(searchTypes)
+        searchTypes.forEach(::track)
     }
 
     fun loadMore(type: SearchType) {
+        // 纯净模式只搜 UP 主：其余类型的触底加载直接忽略
+        if (type !in searchTypes) return
         if (submitted.isEmpty() || isLoading(type)) return
         result.loadMore(type)
         track(type)
@@ -211,9 +223,16 @@ internal fun rememberSearchUiState(route: SearchRoute): SearchUiState {
     val input: SearchInputViewModel = koinViewModel()
     val result: SearchResultViewModel = koinViewModel()
     val scope = rememberCoroutineScope()
+    val pureMode = LocalPureMode.current.enabled
+    // 纯净模式只有「UP 主」一类结果，分类固定在它上面
     val editing = rememberSaveable { mutableStateOf(route.query.isBlank()) }
-    val category = rememberSaveable { mutableStateOf(SearchCategory.All) }
-    val state = remember(input, result) { SearchUiState(input, result, scope, editing, category) }
+    val category = rememberSaveable { mutableStateOf(if (pureMode) SearchCategory.User else SearchCategory.All) }
+    val state = remember(input, result, pureMode) {
+        SearchUiState(input, result, scope, editing, category, pureMode = pureMode)
+    }
+    LaunchedEffect(pureMode) {
+        if (pureMode && state.category != SearchCategory.User) state.category = SearchCategory.User
+    }
     // 带关键词进入：直接打开结果（只在第一次进入时；从详情返回时 ViewModel 里已有结果）
     LaunchedEffect(Unit) {
         if (route.query.isNotBlank() && result.keyword.isEmpty()) state.search(route.query)
@@ -244,6 +263,7 @@ internal class FollowState(
     private val scope: CoroutineScope,
     private val context: Context,
     private val apiType: ApiType,
+    private val followedUps: FollowedUpRepository,
 ) {
     private val states = mutableStateMapOf<Long, Boolean>()
     private val checking = mutableSetOf<Long>()
@@ -273,7 +293,11 @@ internal class FollowState(
                     if (follow) repo.followUser(mid, apiType) else repo.unfollowUser(mid, apiType)
                 }.getOrDefault(false)
             }
-            if (ok) states[mid] = follow
+            if (ok) {
+                states[mid] = follow
+                // 纯净模式的关注名单跟着变
+                followedUps.onFollowChanged(mid, follow)
+            }
             Toast.makeText(
                 context,
                 when {
@@ -293,7 +317,10 @@ internal fun rememberFollowState(apiType: ApiType): FollowState {
     val repo: VideoActionRepository = koinInject()
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
-    return remember(repo, scope, context, apiType) { FollowState(repo, scope, context, apiType) }
+    val followedUps: FollowedUpRepository = koinInject()
+    return remember(repo, scope, context, apiType, followedUps) {
+        FollowState(repo, scope, context, apiType, followedUps)
+    }
 }
 
 // ---------- 结果 → 卡片数据 ----------

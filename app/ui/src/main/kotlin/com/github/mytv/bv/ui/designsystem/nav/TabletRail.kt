@@ -50,6 +50,7 @@ import com.github.mytv.bv.ui.designsystem.focus.bvFocus
 import com.github.mytv.bv.ui.designsystem.focus.focusContainerColor
 import com.github.mytv.bv.ui.designsystem.focus.focusContentColor
 import com.github.mytv.bv.ui.navigation.TopLevel
+import com.github.mytv.bv.ui.puremode.LocalPureMode
 import kotlinx.coroutines.launch
 
 /**
@@ -100,7 +101,7 @@ fun TabletRail(
                     Icon(painterResource(R.drawable.ic_search_24), contentDescription = stringResource(R.string.nav_search))
                 }
             }
-            TopLevel.entries.forEach { item ->
+            TopLevel.visible(LocalPureMode.current.enabled).forEach { item ->
                 CollapsedRailItem(
                     icon = if (item == current) item.iconSelected() else item.icon(),
                     label = stringResource(item.label),
@@ -169,7 +170,7 @@ private fun RailExpandedContent(
                 )
             }
         }
-        TopLevel.entries.forEach { item ->
+        TopLevel.visible(LocalPureMode.current.enabled).forEach { item ->
             ExpandedRailItem(
                 icon = if (item == current) item.iconSelected() else item.icon(),
                 label = stringResource(item.label),

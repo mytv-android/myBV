@@ -278,7 +278,20 @@ data class DynamicItem(
                     }
                 }
 
-                DynamicType.UgcSeason -> TODO()
+                // 与 Web 路径一致：合集动态按视频卡片展示，点开走视频详情
+                DynamicType.UgcSeason -> dynamicItem.video = item.getDynamicModule()?.dynUgcSeason?.let { ugcSeason ->
+                    DynamicVideoModule(
+                        aid = ugcSeason.avid,
+                        cid = ugcSeason.cid,
+                        title = ugcSeason.title,
+                        text = item.getDescModule()?.text ?: "",
+                        cover = ugcSeason.cover,
+                        duration = "",
+                        play = "",
+                        danmaku = ""
+                    )
+                }
+
                 DynamicType.Draw -> dynamicItem.draw =
                     item.getOpusSummaryModule()?.let { opusSummaryModule ->
                         DynamicDrawModule.fromModuleOpusSummaryAndModuleDynamic(

@@ -68,6 +68,7 @@ import com.github.mytv.bv.ui.designsystem.theme.BvType
 import com.github.mytv.bv.ui.navigation.SeasonRoute
 import com.github.mytv.bv.ui.navigation.SpaceRoute
 import com.github.mytv.bv.ui.navigation.openVideo
+import com.github.mytv.bv.ui.puremode.LocalPureMode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.koin.compose.koinInject
@@ -96,7 +97,7 @@ internal fun rememberSearchOpeners(nav: NavController, state: SearchUiState): Se
         )
     }
 
-/** 分类标签行：综合 视频 番剧 影视 UP 主。电视上聚焦即选中。 */
+/** 分类标签行：综合 视频 番剧 影视 UP 主。电视上聚焦即选中。纯净模式只有「UP 主」一类，不显示标签。 */
 @Composable
 internal fun SearchCategoryChips(
     selected: SearchCategory,
@@ -106,6 +107,8 @@ internal fun SearchCategoryChips(
     selectedRequester: FocusRequester? = null,
     large: Boolean = false,
 ) {
+    val pureMode = LocalPureMode.current.enabled
+    if (pureMode) return
     Row(
         modifier
             .focusRestorer()

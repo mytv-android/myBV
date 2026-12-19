@@ -19,6 +19,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.github.mytv.bv.ui.navigation.TopLevel
+import com.github.mytv.bv.ui.puremode.LocalPureMode
 
 /**
  * 原型 `.m-nbar`：ShortNavigationBar（surfaceContainer），5 项。图标 24dp 在 56×32 全圆角指示器里，
@@ -54,7 +55,7 @@ fun PhoneNavBar(
         modifier = modifier,
         containerColor = if (overVideo) Color.Black.copy(alpha = .72f) else scheme.surfaceContainer,
     ) {
-        TopLevel.entries.forEach { item ->
+        TopLevel.visible(LocalPureMode.current.enabled).forEach { item ->
             val selected = item == current
             ShortNavigationBarItem(
                 selected = selected,

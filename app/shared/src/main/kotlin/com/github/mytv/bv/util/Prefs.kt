@@ -218,6 +218,39 @@ object Prefs {
         get() = runBlocking { dsm.getPreferenceFlow(PrefKeys.prefIncognitoModeRequest).first() }
         set(value) = runBlocking { dsm.editPreference(PrefKeys.prefIncognitoModeKey, value) }
 
+    /**
+     * 纯净模式：只看已关注 UP 主的视频。这里只存开关状态；开启要求当前账号设有用户锁，
+     * 关闭要验证 [pureModeGuardLock]，两步都在界面层完成。
+     */
+    var pureMode: Boolean
+        get() = runBlocking { dsm.getPreferenceFlow(PrefKeys.prefPureModeRequest).first() }
+        set(value) = runBlocking { dsm.editPreference(PrefKeys.prefPureModeKey, value) }
+
+    val pureModeFlow: Flow<Boolean> by lazy { dsm.getPreferenceFlow(PrefKeys.prefPureModeRequest) }
+
+    /** 纯净模式的守护账号：退出或删除这个账号，都要先验证 [pureModeGuardLock]。 */
+    var pureModeGuardUid: Long
+        get() = runBlocking { dsm.getPreferenceFlow(PrefKeys.prefPureModeGuardUidRequest).first() }
+        set(value) = runBlocking { dsm.editPreference(PrefKeys.prefPureModeGuardUidKey, value) }
+
+    /**
+     * 纯净模式的密码：开启时守护账号的用户锁。单独存一份，不跟着账号记录走——
+     * 登录态失效被自动退出会连账号记录和锁一起删掉，重新登录的记录没有锁，否则就能绕过去。
+     * 和 UserDB.lock 一样是明文。
+     */
+    var pureModeGuardLock: String
+        get() = runBlocking { dsm.getPreferenceFlow(PrefKeys.prefPureModeGuardLockRequest).first() }
+        set(value) = runBlocking { dsm.editPreference(PrefKeys.prefPureModeGuardLockKey, value) }
+
+    /** 已关注 UP 主 mid 的本地缓存（逗号分隔）及其对应的账号；断网时沿用上次的名单。 */
+    var followedMidsCache: String
+        get() = runBlocking { dsm.getPreferenceFlow(PrefKeys.prefFollowedMidsCacheRequest).first() }
+        set(value) = runBlocking { dsm.editPreference(PrefKeys.prefFollowedMidsCacheKey, value) }
+
+    var followedMidsCacheUid: Long
+        get() = runBlocking { dsm.getPreferenceFlow(PrefKeys.prefFollowedMidsCacheUidRequest).first() }
+        set(value) = runBlocking { dsm.editPreference(PrefKeys.prefFollowedMidsCacheUidKey, value) }
+
     var defaultSubtitleFontSize: TextUnit
         get() = runBlocking {
             dsm.getPreferenceFlow(PrefKeys.prefDefaultSubtitleFontSizeRequest).first().sp
@@ -873,6 +906,11 @@ object PrefKeys {
     val prefDisableRcmdKey = booleanPreferencesKey("disable_rcmd")
     val prefTeenagersModeKey = booleanPreferencesKey("teenagers_mode")
     val prefTeenagersAgeKey = intPreferencesKey("teenagers_age")
+    val prefPureModeKey = booleanPreferencesKey("pure_mode")
+    val prefPureModeGuardUidKey = longPreferencesKey("pure_mode_guard_uid")
+    val prefPureModeGuardLockKey = stringPreferencesKey("pure_mode_guard_lock")
+    val prefFollowedMidsCacheKey = stringPreferencesKey("pure_followed_mids")
+    val prefFollowedMidsCacheUidKey = longPreferencesKey("pure_followed_mids_uid")
     val prefWebExtraCookiesKey = stringPreferencesKey("web_extra_cookies")
     val prefPlayerTypeKey = intPreferencesKey("pt")
     val prefVideoRenderModeKey = intPreferencesKey("video_render_mode")
@@ -972,6 +1010,11 @@ object PrefKeys {
     val prefDisableRcmdRequest = PreferenceRequest(prefDisableRcmdKey, false)
     val prefTeenagersModeRequest = PreferenceRequest(prefTeenagersModeKey, false)
     val prefTeenagersAgeRequest = PreferenceRequest(prefTeenagersAgeKey, 16)
+    val prefPureModeRequest = PreferenceRequest(prefPureModeKey, false)
+    val prefPureModeGuardUidRequest = PreferenceRequest(prefPureModeGuardUidKey, 0L)
+    val prefPureModeGuardLockRequest = PreferenceRequest(prefPureModeGuardLockKey, "")
+    val prefFollowedMidsCacheRequest = PreferenceRequest(prefFollowedMidsCacheKey, "")
+    val prefFollowedMidsCacheUidRequest = PreferenceRequest(prefFollowedMidsCacheUidKey, 0L)
     val prefWebExtraCookiesRequest = PreferenceRequest(prefWebExtraCookiesKey, "")
     val prefPlayerTypeRequest = PreferenceRequest(prefPlayerTypeKey, PlayerType.Media3.ordinal)
     val prefVideoRenderModeRequest =

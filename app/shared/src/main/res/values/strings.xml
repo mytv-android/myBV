@@ -119,6 +119,9 @@
     <string name="play_time_finish">已看完</string>
     <string name="play_time_history">%1$s / %2$s</string>
 
+    <string name="pure_mode_blocked_pgc">纯净模式已开启，不提供番剧和影视</string>
+    <string name="pure_mode_blocked_video">纯净模式已开启，只能观看已关注 UP 主的视频</string>
+
     <!-- 历史 / 稍后再看 / 收藏 / 追番 的删除结果提示 -->
     <string name="history_delete_success">已删除历史记录</string>
     <string name="history_delete_failed">删除历史记录失败</string>

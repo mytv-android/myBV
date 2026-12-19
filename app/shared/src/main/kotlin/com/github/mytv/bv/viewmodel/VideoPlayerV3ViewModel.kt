@@ -49,6 +49,7 @@ import com.github.mytv.bv.player.entity.VideoListItemData
 import com.github.mytv.bv.player.entity.VideoListInteractiveNode
 import com.github.mytv.bv.player.entity.toAudioLoudness
 import com.github.mytv.bv.player.highenergy.HighEnergyCurveLoader
+import com.github.mytv.bv.puremode.PureModeRepository
 import com.github.mytv.bv.repository.loadEngineDanmakus
 import com.github.mytv.bv.repository.PlayUrlResolver
 import com.github.mytv.bv.repository.PlaybackCdnController
@@ -105,6 +106,7 @@ class VideoPlayerV3ViewModel(
     private val authRepository: AuthRepository,
     private val playbackCdnController: PlaybackCdnController,
     private val playerOnlineRepository: PlayerOnlineRepository,
+    private val pureModeRepository: PureModeRepository,
 ) : ViewModel() {
     private val logger = KotlinLogging.logger { }
     private val playUrlResolver = PlayUrlResolver(videoPlayRepository)
@@ -357,6 +359,24 @@ class VideoPlayerV3ViewModel(
         epid?.let { this.epid = it }
         seasonId?.let { this.seasonId = it }
         viewModelScope.launch(Dispatchers.Default) {
+            // 纯净模式兜底：深链、小组件、电视桌面频道都能直达这里。是不是 PGC、作者是否已关注
+            // 都按详情判定（不看路由参数：epid / seasonId 传 0 和传 null 的调用都有）；
+            // 判定本身失败（比如详情请求失败）同样不起播。
+            if (pureModeRepository.enabled) {
+                val reason: String? = runCatchingCancellable<String?> {
+                    pureModeRepository.requireVideoAllowed(avid)
+                    null
+                }.getOrElse { it.localizedMessage ?: it.javaClass.simpleName }
+                if (reason != null) {
+                    addLogs("纯净模式已拦截：$reason")
+                    logger.fInfo { "Pure mode blocked playback: av$avid" }
+                    withContext(Dispatchers.Main) {
+                        errorMessage = reason
+                        loadState = RequestState.Failed
+                    }
+                    return@launch
+                }
+            }
             addLogs("加载视频中")
             clearDanmakuView()
             addLogs("初始化弹幕引擎")

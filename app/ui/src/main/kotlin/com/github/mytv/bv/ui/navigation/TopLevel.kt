@@ -27,5 +27,12 @@ enum class TopLevel(
     companion object {
         fun of(destination: NavDestination?): TopLevel? =
             destination?.let { dest -> entries.firstOrNull { dest.hasRoute(it.routeClass) } }
+
+        /**
+         * 导航里实际显示的入口。纯净模式不提供刷刷（推荐流）和影视（PGC）：
+         * 入口直接去掉，而不是进去后再拦截。
+         */
+        fun visible(pureMode: Boolean): List<TopLevel> =
+            if (pureMode) entries.filter { it != Shorts && it != Pgc } else entries
     }
 }

@@ -6,6 +6,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.navigation.NavController
@@ -18,6 +19,7 @@ import com.github.mytv.bv.ui.feature.video.CommentPicturePreviewerHost
 import com.github.mytv.bv.ui.feature.video.rememberCommentPictures
 import com.github.mytv.bv.ui.feature.video.show
 import com.github.mytv.bv.ui.navigation.LoginRoute
+import com.github.mytv.bv.ui.puremode.LocalPureMode
 import com.github.mytv.bv.viewmodel.CommentViewModel
 import com.github.mytv.bv.viewmodel.home.DynamicViewModel
 import com.github.mytv.bv.viewmodel.user.FollowViewModel
@@ -38,13 +40,19 @@ internal class DynamicActions(
 /**
  * 动态（第 9.7 节，原型 dynPhone / dynTablet / dynTv）。
  * 数据：DynamicViewModel（全部动态）、FollowViewModel（头像行）、CommentViewModel（平板右栏评论）。
+ * 纯净模式下作为首页时传 [videoOnly]：固定只看视频投稿。无论哪种用法，纯净模式都会按
+ * 「作者已关注」过滤列表（[PureModeState.allowsDynamic]）。
  */
 @Composable
-fun DynamicScreen(nav: NavController) {
+fun DynamicScreen(nav: NavController, videoOnly: Boolean = false) {
     val vm: DynamicViewModel = koinViewModel()
     val followVm: FollowViewModel = koinViewModel()
     val commentVm: CommentViewModel = koinViewModel()
-    val state = remember(vm, followVm, commentVm) { DynamicPageState(vm, followVm, commentVm) }
+    // 用 State 而不是快照：关注名单刷新后 DynamicPageState 的列表要重新过滤
+    val pureMode = rememberUpdatedState(LocalPureMode.current)
+    val state = remember(vm, followVm, commentVm, videoOnly) {
+        DynamicPageState(vm, followVm, commentVm, videoOnly = videoOnly, pureMode = pureMode)
+    }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val pictures = rememberCommentPictures()

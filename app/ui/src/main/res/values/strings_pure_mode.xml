@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 纯净模式：只看已关注 UP 主的视频，开关由用户锁保护 -->
+    <string name="pure_mode">纯净模式</string>
+    <string name="pure_mode_desc">只看已关注 UP 主的视频；关闭需要用户锁密码</string>
+    <string name="pure_mode_blocked_title">纯净模式已开启</string>
+    <string name="pure_mode_blocked_message">纯净模式下只能观看已关注 UP 主的视频</string>
+    <string name="pure_mode_blocked_space">纯净模式下只能查看已关注 UP 主的空间</string>
+    <string name="pure_mode_live_title">关注的主播</string>
+    <string name="pure_mode_space_not_followed">关注后才能查看 TA 的视频</string>
+    <string name="pure_mode_enable_login_required">登录后才能开启纯净模式</string>
+    <string name="pure_mode_enable_lock_required">请先为当前账号设置用户锁，再用它保护纯净模式</string>
+    <string name="pure_mode_disable_title">关闭纯净模式</string>
+    <string name="pure_mode_disable_verify">请输入开启纯净模式时的用户锁密码</string>
+    <string name="pure_mode_disabled">纯净模式已关闭</string>
+    <string name="pure_mode_verify_logout">退出「%s」前需要验证用户锁</string>
+    <string name="pure_mode_verify_delete">删除「%s」前需要验证用户锁</string>
+    <string name="pure_mode_lock_is_password">这个账号的用户锁是纯净模式的密码，纯净模式开启期间只能修改、不能移除</string>
+</resources>

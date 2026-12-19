@@ -1,21 +1,32 @@
 package com.github.mytv.bv.ui.feature.settings
 
+import android.widget.Toast
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.github.mytv.bv.BVApp
 import com.github.mytv.bv.appui.R
+import com.github.mytv.bv.puremode.PureModeRepository
+import com.github.mytv.bv.repository.UserRepository
 import com.github.mytv.bv.util.Prefs
 import com.github.mytv.bv.ui.PreferenceWrites
+import com.github.mytv.bv.ui.puremode.refreshLaunchersAfterPureModeChanged
 import com.github.mytv.bv.viewmodel.UserSwitchViewModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.koin.androidx.compose.koinViewModel
+import org.koin.compose.koinInject
 
 /**
- * 「账号与安全」：多账号管理（AccountsRoute）、用户锁（UserLockRoute）、无痕模式（Prefs.incognitoMode）。
+ * 「账号与安全」：多账号管理（AccountsRoute）、用户锁（UserLockRoute）、无痕模式（Prefs.incognitoMode）、纯净模式。
  */
 private data class AccountPrefs(
     val incognito: Boolean,
@@ -24,8 +35,18 @@ private data class AccountPrefs(
 )
 
 @Composable
-internal fun AccountSettings(onAccounts: () -> Unit, onUserLock: () -> Unit, container: SettingsContainer) {
+internal fun AccountSettings(
+    onAccounts: () -> Unit,
+    onUserLock: () -> Unit,
+    onDisablePureMode: () -> Unit,
+    onPureModeEnabled: () -> Unit,
+    container: SettingsContainer,
+) {
     val userSwitch: UserSwitchViewModel = koinViewModel()
+    val pureModeRepository: PureModeRepository = koinInject()
+    val userRepository: UserRepository = koinInject()
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val initial = rememberPreferenceSnapshot {
         AccountPrefs(
             incognito = Prefs.incognitoMode,
@@ -36,7 +57,41 @@ internal fun AccountSettings(onAccounts: () -> Unit, onUserLock: () -> Unit, con
     var incognito by remember { mutableStateOf(initial.incognito) }
     var disableRcmd by remember { mutableStateOf(initial.disableRcmd) }
     var teenagersMode by remember { mutableStateOf(initial.teenagersMode) }
+    // 纯净模式是在单独的验证页里关闭的，开关状态跟着仓库走，不用进页面时的快照
+    val pureMode by pureModeRepository.enabledFlow.collectAsStateWithLifecycle(initialValue = pureModeRepository.enabled)
     LaunchedEffect(Unit) { userSwitch.updateData() }
+
+    /**
+     * 开启纯净模式：要已登录，且当前账号设有用户锁——那把锁就是防止纯净模式被随手关掉的密码。
+     * 没设锁时先去设置用户锁，设置完回来再打开开关。
+     */
+    val enablePureMode: () -> Unit = {
+        when {
+            // 账号列表还没读出来时拿不到当前账号的锁，不能当成「没设锁」
+            userSwitch.loading -> Unit
+
+            !userRepository.isLogin ->
+                Toast.makeText(context, R.string.pure_mode_enable_login_required, Toast.LENGTH_SHORT).show()
+
+            userSwitch.currentUser.lock.isBlank() -> {
+                Toast.makeText(context, R.string.pure_mode_enable_lock_required, Toast.LENGTH_SHORT).show()
+                onUserLock()
+            }
+
+            else -> {
+                // 先把锁取出来：userSwitch 的列表在 IO 协程里可能被重新加载
+                val lock = userSwitch.currentUser.lock
+                scope.launch(Dispatchers.IO) {
+                    pureModeRepository.enable(lock)
+                    withContext(Dispatchers.Main) {
+                        // 刷刷 / 影视的入口没有了，正停在那一页的话导航里已经没有它：回首页
+                        onPureModeEnabled()
+                    }
+                    refreshLaunchersAfterPureModeChanged(context)
+                }
+            }
+        }
+    }
 
     val locked = userSwitch.currentUser.lock.isNotBlank()
     container {
@@ -89,6 +144,14 @@ internal fun AccountSettings(onAccounts: () -> Unit, onUserLock: () -> Unit, con
                     BVApp.instance?.refreshCustomParams()
                 }
             },
+        )
+
+        // 关闭要输入守护账号的用户锁密码，所以点「关」只是跳到验证页，开关在这里不动
+        SettingSwitchRow(
+            title = stringResource(R.string.pure_mode),
+            subtitle = stringResource(R.string.pure_mode_desc),
+            checked = pureMode,
+            onCheckedChange = { enable -> if (enable) enablePureMode() else onDisablePureMode() },
         )
     }
 }

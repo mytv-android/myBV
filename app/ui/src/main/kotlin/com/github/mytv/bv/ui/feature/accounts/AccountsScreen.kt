@@ -42,6 +42,7 @@ import androidx.navigation.NavController
 import com.github.mytv.bv.BVApp
 import com.github.mytv.bv.appui.R
 import com.github.mytv.bv.entity.db.UserDB
+import com.github.mytv.bv.puremode.PureModeRepository
 import com.github.mytv.bv.ui.designsystem.adaptive.BvInputMode
 import com.github.mytv.bv.ui.designsystem.adaptive.LocalDeviceProfile
 import com.github.mytv.bv.ui.designsystem.component.BvAvatar
@@ -118,6 +119,9 @@ internal fun AccountsContent(
     var busy by remember { mutableStateOf(false) }
     var unlockFor by remember { mutableStateOf<UserDB?>(null) }
     var deleteFor by remember { mutableStateOf<UserDB?>(null) }
+    // 纯净模式：删除守护账号等于绕过关闭纯净模式的密码，确认删除后要先验证它的用户锁
+    val pureMode: PureModeRepository = koinInject()
+    var verifyDeleteFor by remember { mutableStateOf<UserDB?>(null) }
     val initialRequester = remember { FocusRequester() }
     val addRequester = remember { FocusRequester() }
     var entryPending by remember { mutableStateOf(true) }
@@ -241,7 +245,8 @@ internal fun AccountsContent(
 
     unlockFor?.let { user ->
         AccountUnlockDialog(
-            user = user,
+            lock = user.lock,
+            title = stringResource(R.string.accounts_list_unlock_title, user.username),
             onDismiss = { unlockFor = null },
             onUnlocked = {
                 unlockFor = null
@@ -273,13 +278,28 @@ internal fun AccountsContent(
                     text = stringResource(R.string.accounts_list_confirm_delete),
                     onClick = {
                         deleteFor = null
-                        doDelete(user)
+                        if (pureMode.isGuardUser(user.uid) && pureMode.guardLock.isNotBlank()) {
+                            verifyDeleteFor = user
+                        } else {
+                            doDelete(user)
+                        }
                     },
                     containerColor = MaterialTheme.colorScheme.error,
                     contentColor = MaterialTheme.colorScheme.onError,
                 )
             }
         }
+    }
+    verifyDeleteFor?.let { user ->
+        AccountUnlockDialog(
+            lock = pureMode.guardLock,
+            title = stringResource(R.string.pure_mode_verify_delete, user.username),
+            onDismiss = { verifyDeleteFor = null },
+            onUnlocked = {
+                verifyDeleteFor = null
+                doDelete(user)
+            },
+        )
     }
 }
 
@@ -334,15 +354,19 @@ private fun BvKey.toLockChar(): Char? = when (this) {
 }
 
 /**
- * 切换到有用户锁的账号前输入密码（旧电视 UnlockSwitchUserContent 的逻辑：lock == 输入）。
+ * 输入一把用户锁密码（旧电视 UnlockSwitchUserContent 的逻辑：lock == 输入）。
  * 数字密码（触屏设置的 4 位）用数字键盘、输满自动校验；方向序列密码：电视上直接按方向键、确认键校验，
- * 触屏上显示方向键盘。
+ * 触屏上显示方向键盘。切换到上锁的账号、关闭纯净模式、退出或删除纯净模式的守护账号都用它。
  */
 @Composable
-private fun AccountUnlockDialog(user: UserDB, onDismiss: () -> Unit, onUnlocked: () -> Unit) {
+internal fun AccountUnlockDialog(
+    lock: String,
+    title: String,
+    onDismiss: () -> Unit,
+    onUnlocked: () -> Unit,
+) {
     val context = LocalContext.current
     val dpad = LocalDeviceProfile.current.input == BvInputMode.DPad
-    val lock = user.lock
     val numeric = lock.isNotEmpty() && lock.all { it.isDigit() }
     var input by remember { mutableStateOf("") }
     val captureRequester = remember { FocusRequester() }
@@ -365,7 +389,10 @@ private fun AccountUnlockDialog(user: UserDB, onDismiss: () -> Unit, onUnlocked:
     }
 
     LoginDialogFrame(onDismiss = onDismiss) {
-        Text(stringResource(R.string.accounts_list_unlock_title, user.username), style = BvType.PanelTitle)
+        Text(
+            title,
+            style = BvType.PanelTitle,
+        )
         Box(
             Modifier
                 .fillMaxWidth()

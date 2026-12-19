@@ -4,10 +4,12 @@ import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.res.painterResource
@@ -19,16 +21,20 @@ import dev.aaa1115910.biliapi.http.entity.user.MyInfoData
 import dev.aaa1115910.biliapi.repositories.HistoryRepository
 import dev.aaa1115910.biliapi.repositories.SeasonRepository
 import com.github.mytv.bv.appui.R
+import com.github.mytv.bv.puremode.PureModeRepository
 import com.github.mytv.bv.ui.designsystem.adaptive.DeviceLayout
 import com.github.mytv.bv.ui.designsystem.adaptive.LocalDeviceProfile
 import com.github.mytv.bv.ui.designsystem.adaptive.rememberFoldPanes
 import com.github.mytv.bv.ui.designsystem.component.TileRole
+import com.github.mytv.bv.ui.feature.accounts.AccountUnlockDialog
 import com.github.mytv.bv.ui.navigation.AccountsRoute
 import com.github.mytv.bv.ui.navigation.FavoriteRoute
 import com.github.mytv.bv.ui.navigation.FollowingRoute
 import com.github.mytv.bv.ui.navigation.FollowingSeasonRoute
 import com.github.mytv.bv.ui.navigation.HistoryRoute
 import com.github.mytv.bv.ui.navigation.ToViewRoute
+import com.github.mytv.bv.ui.puremode.LocalPureMode
+import com.github.mytv.bv.ui.puremode.PureModeState
 import com.github.mytv.bv.viewmodel.UserSwitchViewModel
 import com.github.mytv.bv.viewmodel.UserViewModel
 import com.github.mytv.bv.viewmodel.user.FavoriteViewModel
@@ -54,6 +60,11 @@ internal enum class MeEntry(
     companion object {
         /** 四个彩色入口卡（手机 2×2、电视一行 4 个）。 */
         val Tiles = listOf(History, Favorite, ToView, Seasons)
+
+        /** 纯净模式不提供追番（PGC），入口直接去掉。[tiles] 对应彩色卡片，另一条对应平板左侧列表。 */
+        fun tiles(pureMode: Boolean): List<MeEntry> = if (pureMode) Tiles.filter { it != Seasons } else Tiles
+
+        fun visible(pureMode: Boolean): List<MeEntry> = if (pureMode) entries.filter { it != Seasons } else entries
     }
 }
 
@@ -69,6 +80,11 @@ internal class MeState(
     val favorite: FavoriteViewModel,
     val toView: ToViewViewModel,
     val accounts: UserSwitchViewModel,
+    /**
+     * 纯净模式状态。用 State 而不是一次性快照：开关或关注名单变了，「继续观看」和
+     * 平板右栏的历史列表要立刻重新过滤，而这时列表数据本身并没有变。
+     */
+    private val pureMode: State<PureModeState> = mutableStateOf(PureModeState()),
 ) {
     val isLogin: Boolean get() = user.isLogin
     val info: MyInfoData? get() = user.responseData
@@ -76,9 +92,16 @@ internal class MeState(
     /**
      * 历史快照：只在 entries 变化时 toList() 一次，今日数量与「继续观看」共用，
      * 避免每个入口卡各自扫描 SnapshotStateList。
+     * 纯净模式下只留已关注 UP 主的视频（番剧 / 影视一并去掉），在展示层过滤而不是
+     * 加载时丢弃：这个页面的 ViewModel 会一直留着，开关切换后列表要马上跟着变。
      */
     private val historySnapshotState = derivedStateOf {
-        if (isLogin) data.entries.toList() else emptyList()
+        if (!isLogin) {
+            emptyList()
+        } else {
+            val pure = pureMode.value
+            data.entries.toList().filter { pure.allowsHistory(it) }
+        }
     }
 
     /** 继续观看：历史前 20 条（基于同一份历史快照缓存）。 */
@@ -156,8 +179,9 @@ fun MeScreen(nav: NavController) {
     val favorite: FavoriteViewModel = koinViewModel(key = "me_favorite_$uid")
     val toView: ToViewViewModel = koinViewModel(key = "me_toview_$uid")
     val accounts: UserSwitchViewModel = koinViewModel()
+    val pureModeState = rememberUpdatedState(LocalPureMode.current)
     val state = remember(uid, user, data, favorite, toView, accounts) {
-        MeState(uid, user, data, favorite, toView, accounts)
+        MeState(uid, user, data, favorite, toView, accounts, pureModeState)
     }
 
     // 进入页面（以及从其他页面返回、切换账号）时刷新，同旧电视 UserInfoScreen 的 ON_RESUME 刷新
@@ -168,6 +192,9 @@ fun MeScreen(nav: NavController) {
     val foldPanes = rememberFoldPanes()?.takeIf { it.vertical && it.isUsable(300.dp) }
 
     var showLogout by remember(uid) { mutableStateOf(false) }
+    // 纯净模式：退出守护账号会连它的用户锁一起删掉，所以先验证纯净模式的密码
+    val pureMode: PureModeRepository = koinInject()
+    var verifyLogout by remember { mutableStateOf(false) }
     val onLogout = { showLogout = true }
     when {
         foldPanes != null && layout != DeviceLayout.Tv -> MeTablet(nav, state, onLogout, foldPanes = foldPanes)
@@ -180,6 +207,21 @@ fun MeScreen(nav: NavController) {
             onDismiss = { showLogout = false },
             onConfirm = {
                 showLogout = false
+                if (pureMode.isGuardUser(uid) && pureMode.guardLock.isNotBlank()) {
+                    verifyLogout = true
+                } else {
+                    state.user.logout()
+                }
+            },
+        )
+    }
+    if (verifyLogout) {
+        AccountUnlockDialog(
+            lock = pureMode.guardLock,
+            title = stringResource(R.string.pure_mode_verify_logout, userRepository.username),
+            onDismiss = { verifyLogout = false },
+            onUnlocked = {
+                verifyLogout = false
                 state.user.logout()
             },
         )

@@ -18,6 +18,7 @@ import com.github.mytv.bv.appui.R
 import com.github.mytv.bv.entity.carddata.VideoCardData
 import com.github.mytv.bv.ui.navigation.SeasonRoute
 import com.github.mytv.bv.ui.navigation.openVideo
+import com.github.mytv.bv.ui.puremode.PureModeState
 import com.github.mytv.bv.util.Prefs
 import io.github.oshai.kotlinlogging.KotlinLogging
 import kotlinx.coroutines.CancellationException
@@ -36,6 +37,10 @@ internal data class HistoryEntry(
     val seasonId: Int?,
     val epId: Int?,
 )
+
+/** 纯净模式下这条历史能不能看：番剧 / 影视没有 UP 主，不放行；其余按作者是否已关注判定。 */
+internal fun PureModeState.allowsHistory(entry: HistoryEntry): Boolean =
+    allows(entry.card.upMid.takeIf { !entry.pgc })
 
 /** 平板右栏历史记录的筛选标签：全部 / 视频 / 番剧。 */
 internal enum class HistoryFilter(@param:StringRes val label: Int) {
