@@ -96,6 +96,7 @@ internal fun PlaySettings(container: SettingsContainer) {
             showProgressBar = Prefs.playerProgressBarEnabled,
             autoPictureInPicture = storedAutoPip && !backgroundAudio,
             backgroundAudio = backgroundAudio,
+            detailAutoFullscreen = Prefs.detailAutoFullscreen,
             longPressAction = Prefs.playerLongPressAction,
             longPressSpeed = Prefs.playerLongPressSpeed,
         )
@@ -121,6 +122,7 @@ internal fun PlaySettings(container: SettingsContainer) {
     var showProgressBar by remember { mutableStateOf(initial.showProgressBar) }
     var autoPictureInPicture by remember { mutableStateOf(initial.autoPictureInPicture) }
     var backgroundAudio by remember { mutableStateOf(initial.backgroundAudio) }
+    var detailAutoFullscreen by remember { mutableStateOf(initial.detailAutoFullscreen) }
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { }
@@ -342,6 +344,15 @@ internal fun PlaySettings(container: SettingsContainer) {
         )
         if (!isTv) {
             SettingSwitchRow(
+                title = stringResource(R.string.settings_play_detail_auto_fullscreen),
+                subtitle = stringResource(R.string.settings_play_detail_auto_fullscreen_desc),
+                checked = detailAutoFullscreen,
+                onCheckedChange = {
+                    detailAutoFullscreen = it
+                    PreferenceWrites.enqueue { Prefs.detailAutoFullscreen = it }
+                },
+            )
+            SettingSwitchRow(
                 title = stringResource(R.string.settings_play_auto_picture_in_picture),
                 subtitle = stringResource(R.string.settings_play_auto_picture_in_picture_desc),
                 checked = autoPictureInPicture,
@@ -424,6 +435,7 @@ private data class PlayPreferences(
     val showProgressBar: Boolean,
     val autoPictureInPicture: Boolean,
     val backgroundAudio: Boolean,
+    val detailAutoFullscreen: Boolean,
     val longPressAction: PlayerLongPressAction,
     val longPressSpeed: Float,
     val renderMode: VideoRenderMode,

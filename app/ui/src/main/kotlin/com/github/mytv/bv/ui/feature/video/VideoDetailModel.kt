@@ -146,6 +146,9 @@ internal class DetailPlaybackHolder : ViewModel() {
 
     var fullscreen by mutableStateOf(false)
 
+    /** 「详情页自动全屏」本次进入页面是否已经触发过 */
+    var autoFullscreenTriggered = false
+
     /** 已加载的内容（aid / 番剧 id），重新进入页面时不重复加载 */
     var loadedKey: Any? = null
     var loadError by mutableStateOf<String?>(null)

@@ -699,6 +699,15 @@ object Prefs {
             dsm.editPreference(PrefKeys.prefBackgroundAudioKey, value)
         }
 
+    /** 详情页自动全屏：进入视频详情页后自动全屏播放视频，默认关闭（仅触屏端内嵌播放器生效） */
+    var detailAutoFullscreen: Boolean
+        get() = runBlocking {
+            dsm.getPreferenceFlow(PrefKeys.prefDetailAutoFullscreenRequest).first()
+        }
+        set(value) = runBlocking {
+            dsm.editPreference(PrefKeys.prefDetailAutoFullscreenKey, value)
+        }
+
     /** 使用空降助手标注自动跳过 UP 推广/赞助片段；上游服务停止后强制关闭 */
     var skipSponsorSegments: Boolean
         get() = SponsorBlockConfig.AVAILABLE && runBlocking {
@@ -903,6 +912,7 @@ object PrefKeys {
     val prefPlayerProgressBarKey = booleanPreferencesKey("player_progress_bar")
     val prefAutoPictureInPictureKey = booleanPreferencesKey("auto_picture_in_picture")
     val prefBackgroundAudioKey = booleanPreferencesKey("background_audio")
+    val prefDetailAutoFullscreenKey = booleanPreferencesKey("detail_auto_fullscreen")
     val prefSkipSponsorSegmentsKey = booleanPreferencesKey("skip_sponsor_segments")
     val prefSponsorBlockUserIdKey = stringPreferencesKey("sponsor_block_user_id")
     val prefPlayerLongPressActionKey = intPreferencesKey("player_long_press_action")
@@ -1013,6 +1023,7 @@ object PrefKeys {
     val prefPlayerProgressBarRequest = PreferenceRequest(prefPlayerProgressBarKey, false)
     val prefAutoPictureInPictureRequest = PreferenceRequest(prefAutoPictureInPictureKey, true)
     val prefBackgroundAudioRequest = PreferenceRequest(prefBackgroundAudioKey, false)
+    val prefDetailAutoFullscreenRequest = PreferenceRequest(prefDetailAutoFullscreenKey, false)
     val prefSkipSponsorSegmentsRequest = PreferenceRequest(prefSkipSponsorSegmentsKey, false)
     val prefSponsorBlockUserIdRequest = PreferenceRequest(prefSponsorBlockUserIdKey, "")
     val prefPlayerLongPressActionRequest =

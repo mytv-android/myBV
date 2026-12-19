@@ -17,6 +17,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
@@ -36,8 +37,11 @@ import com.github.mytv.bv.ui.feature.player.PlayRequest
 import com.github.mytv.bv.ui.feature.player.createVideoPlayer
 import com.github.mytv.bv.ui.feature.player.findActivity
 import com.github.mytv.bv.ui.feature.player.startPlayback
+import com.github.mytv.bv.util.Prefs
 import com.github.mytv.bv.viewmodel.VideoPlayerV3ViewModel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** 内嵌播放器参数（随重组更新）。 */
 @Immutable
@@ -127,6 +131,21 @@ internal fun TouchDetailHost(
                 holder.fullscreen = false
             }
         }
+    }
+
+    // 详情页自动全屏：进入页面起播后自动切到全屏，每次进入页面只触发一次
+    val autoFullscreen = remember { Prefs.detailAutoFullscreen }
+    LaunchedEffect(autoFullscreen, holder.requestId) {
+        if (!autoFullscreen || holder.autoFullscreenTriggered || holder.request == null) {
+            return@LaunchedEffect
+        }
+        // 等视频流解析出尺寸再进入，竖屏视频保持竖屏；解析失败或超时按横屏视频处理
+        withTimeoutOrNull(1500L) {
+            snapshotFlow { playerVm.currentVideoWidth to playerVm.currentVideoHeight }
+                .first { (width, height) -> width > 0 && height > 0 }
+        }
+        if (!holder.fullscreen) enterFullscreen()
+        holder.autoFullscreenTriggered = true
     }
 
     // 退出全屏后锁定竖屏：手机真正竖回来后恢复原来的方向设置
