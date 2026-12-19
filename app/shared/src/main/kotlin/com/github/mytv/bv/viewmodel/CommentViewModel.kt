@@ -9,8 +9,10 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import dev.aaa1115910.biliapi.entity.reply.Comment
 import dev.aaa1115910.biliapi.entity.reply.CommentPage
+import dev.aaa1115910.biliapi.entity.reply.CommentRepliesData
 import dev.aaa1115910.biliapi.entity.reply.CommentReplyPage
 import dev.aaa1115910.biliapi.entity.reply.CommentSort
+import dev.aaa1115910.biliapi.entity.reply.CommentsData
 import dev.aaa1115910.biliapi.repositories.CommentRepository
 import com.github.mytv.bv.BVApp
 import com.github.mytv.bv.util.Prefs
@@ -18,8 +20,11 @@ import com.github.mytv.bv.util.fException
 import com.github.mytv.bv.util.fInfo
 import com.github.mytv.bv.util.toast
 import io.github.oshai.kotlinlogging.KotlinLogging
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.koin.android.annotation.KoinViewModel
 
@@ -53,19 +58,31 @@ class CommentViewModel(
     var refreshingReplies by mutableStateOf(false)
     var updatingComments by mutableStateOf(false)
     var updatingReplies by mutableStateOf(false)
+    var commentsLoadFailed by mutableStateOf(false)
+        private set
+    var repliesLoadFailed by mutableStateOf(false)
+        private set
+
+    private val commentsLoadMutex = Mutex()
+    private val repliesLoadMutex = Mutex()
+
+    internal var commentsRequestOverride: (suspend () -> CommentsData)? = null
+    internal var repliesRequestOverride: (suspend () -> CommentRepliesData)? = null
 
     suspend fun loadMoreComment() {
-        if (updatingComments) return
-        updatingComments = true
+        commentsLoadMutex.withLock { loadMoreCommentLocked() }
+    }
+
+    private suspend fun loadMoreCommentLocked() {
         if (!hasMoreComments) {
-            updatingComments = false
-            delay(300)
             refreshingComments = false
             return
         }
+        updatingComments = true
+        commentsLoadFailed = false
         logger.fInfo { "Load more comments: [commentId=$commentId, commentType=$commentType, page=$nextCommentPage]" }
-        runCatching {
-            val commentsData = commentRepository.getComments(
+        try {
+            val commentsData = commentsRequestOverride?.invoke() ?: commentRepository.getComments(
                 id = commentId,
                 type = commentType,
                 page = nextCommentPage,
@@ -90,15 +107,19 @@ class CommentViewModel(
                 comments.clear()
                 comments.addAll(ordered)
             }
-        }.onFailure {
-            logger.fException(it) { "Load more comments failed" }
+            delay(300)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            commentsLoadFailed = true
+            logger.fException(e) { "Load more comments failed" }
             withContext(Dispatchers.Main) {
-                "加载评论失败：${it.localizedMessage}".toast(BVApp.context)
+                "加载评论失败：${e.localizedMessage}".toast(BVApp.context)
             }
+        } finally {
+            updatingComments = false
+            refreshingComments = false
         }
-        updatingComments = false
-        delay(300)
-        refreshingComments = false
     }
 
     suspend fun switchCommentSort(newSort: CommentSort) {
@@ -108,26 +129,30 @@ class CommentViewModel(
     }
 
     suspend fun refreshComments() {
-        refreshingComments = true
-        logger.fInfo { "refresh comments" }
-        nextCommentPage = CommentPage()
-        hasMoreComments = true
-        comments.clear()
-        loadMoreComment()
+        commentsLoadMutex.withLock {
+            refreshingComments = true
+            logger.fInfo { "refresh comments" }
+            nextCommentPage = CommentPage()
+            hasMoreComments = true
+            comments.clear()
+            loadMoreCommentLocked()
+        }
     }
 
     suspend fun loadMoreReplies() {
-        if (updatingReplies) return
-        updatingReplies = true
+        repliesLoadMutex.withLock { loadMoreRepliesLocked() }
+    }
+
+    private suspend fun loadMoreRepliesLocked() {
         if (!hasMoreReplies) {
-            updatingReplies = false
-            delay(300)
             refreshingReplies = false
             return
         }
+        updatingReplies = true
+        repliesLoadFailed = false
         logger.fInfo { "Load more replies, commentId=$commentId, commentType=$commentType, page=$nextCommentReplyPage" }
-        runCatching {
-            val commentRepliesData = commentRepository.getCommentReplies(
+        try {
+            val commentRepliesData = repliesRequestOverride?.invoke() ?: commentRepository.getCommentReplies(
                 rpid = rpid,
                 type = commentType,
                 commentId = commentId,
@@ -139,19 +164,22 @@ class CommentViewModel(
             hasMoreReplies = commentRepliesData.hasNext
             if (replyRootComment == null) replyRootComment = commentRepliesData.rootComment
             replies.addAll(commentRepliesData.replies)
-        }.onFailure {
-            logger.fException(it) { "Load more replies failed" }
+            delay(300)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            repliesLoadFailed = true
+            logger.fException(e) { "Load more replies failed" }
             // 首屏就失败时提示：楼中楼此时只有根评论，不提示的话表现为「回复看不到」。
-            // 分页失败不提示，静默留给滑动到底部时重试
             if (replies.isEmpty()) {
                 withContext(Dispatchers.Main) {
-                    "加载回复失败：${it.localizedMessage}".toast(BVApp.context)
+                    "加载回复失败：${e.localizedMessage}".toast(BVApp.context)
                 }
             }
+        } finally {
+            updatingReplies = false
+            refreshingReplies = false
         }
-        updatingReplies = false
-        delay(300)
-        refreshingReplies = false
     }
 
     suspend fun switchReplySort(newSort: CommentSort) {
@@ -161,11 +189,13 @@ class CommentViewModel(
     }
 
     suspend fun refreshReplies() {
-        refreshingReplies = true
-        logger.fInfo { "refresh replies" }
-        nextCommentReplyPage = CommentReplyPage()
-        hasMoreReplies = true
-        replies.clear()
-        loadMoreReplies()
+        repliesLoadMutex.withLock {
+            refreshingReplies = true
+            logger.fInfo { "refresh replies" }
+            nextCommentReplyPage = CommentReplyPage()
+            hasMoreReplies = true
+            replies.clear()
+            loadMoreRepliesLocked()
+        }
     }
 }

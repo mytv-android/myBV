@@ -204,8 +204,7 @@ internal fun openDynamic(nav: NavController, context: Context, item: DynamicItem
 }
 
 /**
- * 把评论区切换到 [item]：等正在进行的加载结束后再刷新。不取消进行中的请求——
- * CommentViewModel.loadMoreComment 被取消时 updatingComments 会停在 true。
+ * 把评论区切换到 [item]：等正在进行的加载结束后再刷新，避免旧请求与新评论区交错。
  */
 internal fun CommentViewModel.showCommentsOf(item: DynamicItem): Job = viewModelScope.launch {
     snapshotFlow { updatingComments }.first { !it }

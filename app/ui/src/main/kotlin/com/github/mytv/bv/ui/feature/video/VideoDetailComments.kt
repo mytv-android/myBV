@@ -28,13 +28,13 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -64,6 +64,8 @@ import dev.aaa1115910.biliapi.entity.reply.CommentSort
 import com.github.mytv.bv.appui.R
 import com.github.mytv.bv.ui.designsystem.adaptive.BvInputMode
 import com.github.mytv.bv.ui.designsystem.adaptive.LocalDeviceProfile
+import com.github.mytv.bv.ui.designsystem.component.BvButton
+import com.github.mytv.bv.ui.designsystem.component.BvButtonStyle
 import com.github.mytv.bv.ui.designsystem.component.BvChip
 import com.github.mytv.bv.ui.designsystem.component.CommentItem
 import com.github.mytv.bv.ui.designsystem.component.commentCardAction
@@ -84,6 +86,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
 /** 最热 / 最新切换（BvChip）。 */
@@ -130,15 +133,17 @@ internal fun DetailCommentList(
     val listState = rememberLazyListState()
     val touchInput = LocalDeviceProfile.current.input == BvInputMode.Touch
     var qrLink by remember { mutableStateOf<String?>(null) }
-    val shouldLoadMore by remember {
-        derivedStateOf {
-            val last = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
-            last > listState.layoutInfo.totalItemsCount - 6
-        }
-    }
-    LaunchedEffect(shouldLoadMore, commentVm.comments.size, commentVm.commentId) {
-        if (shouldLoadMore && commentVm.commentId != 0L && commentVm.hasMoreComments && !commentVm.updatingComments) {
-            commentVm.loadMoreComment()
+    LaunchedEffect(commentVm.commentId) {
+        snapshotFlow {
+            val info = listState.layoutInfo
+            val last = info.visibleItemsInfo.lastOrNull()?.index ?: -1
+            (info.totalItemsCount > 0 && last > info.totalItemsCount - 6) to info.totalItemsCount
+        }.distinctUntilChanged().collect { (nearEnd, _) ->
+            if (nearEnd && commentVm.commentId != 0L && commentVm.hasMoreComments &&
+                !commentVm.updatingComments && !commentVm.commentsLoadFailed
+            ) {
+                commentVm.loadMoreComment()
+            }
         }
     }
     PullToRefreshBox(
@@ -173,6 +178,10 @@ internal fun DetailCommentList(
             }
             if (commentVm.updatingComments) {
                 item(key = "loading") { LoadMoreIndicator() }
+            } else if (commentVm.commentsLoadFailed) {
+                item(key = "retry") {
+                    CommentLoadRetry { scope.launch { commentVm.loadMoreComment() } }
+                }
             } else if (commentVm.comments.isEmpty() && !commentVm.refreshingComments) {
                 item(key = "empty") {
                     Box(
@@ -194,6 +203,28 @@ internal fun DetailCommentList(
     }
     qrLink?.let { link ->
         CommentQrCodeDialog(link = link, onDismiss = { qrLink = null })
+    }
+}
+
+@Composable
+internal fun CommentLoadRetry(onRetry: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            stringResource(R.string.ds_load_failed),
+            style = BvType.Small,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        BvButton(
+            text = stringResource(R.string.ds_retry),
+            onClick = onRetry,
+            style = BvButtonStyle.Outlined,
+        )
     }
 }
 
@@ -224,15 +255,17 @@ internal fun RepliesSheet(
             delay(80)
         }
     }
-    val shouldLoadMore by remember {
-        derivedStateOf {
-            val last = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
-            last > listState.layoutInfo.totalItemsCount - 6
-        }
-    }
-    LaunchedEffect(shouldLoadMore, commentVm.replies.size) {
-        if (shouldLoadMore && commentVm.hasMoreReplies && !commentVm.updatingReplies && !commentVm.refreshingReplies) {
-            commentVm.loadMoreReplies()
+    LaunchedEffect(commentVm.rpid) {
+        snapshotFlow {
+            val info = listState.layoutInfo
+            val last = info.visibleItemsInfo.lastOrNull()?.index ?: -1
+            (info.totalItemsCount > 0 && last > info.totalItemsCount - 6) to info.totalItemsCount
+        }.distinctUntilChanged().collect { (nearEnd, _) ->
+            if (nearEnd && commentVm.hasMoreReplies && !commentVm.updatingReplies &&
+                !commentVm.refreshingReplies && !commentVm.repliesLoadFailed
+            ) {
+                commentVm.loadMoreReplies()
+            }
         }
     }
     ModalBottomSheet(
@@ -321,6 +354,10 @@ internal fun RepliesSheet(
             }
             if (commentVm.updatingReplies || commentVm.refreshingReplies) {
                 item(key = "loading") { LoadMoreIndicator() }
+            } else if (commentVm.repliesLoadFailed) {
+                item(key = "retry") {
+                    CommentLoadRetry { scope.launch { commentVm.loadMoreReplies() } }
+                }
             }
             item(key = "nav") { Box(Modifier.navigationBarsPadding()) }
         }

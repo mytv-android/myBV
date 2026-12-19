@@ -23,13 +23,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -60,8 +60,11 @@ import com.github.mytv.bv.ui.designsystem.focus.TvColumnPivot
 import com.github.mytv.bv.ui.designsystem.focus.bvFocus
 import com.github.mytv.bv.ui.designsystem.theme.BvType
 import com.github.mytv.bv.ui.feature.timeline.tryRequestFocus
+import com.github.mytv.bv.ui.feature.video.CommentLoadRetry
 import com.github.mytv.bv.ui.feature.video.prepareReplies
 import com.github.mytv.bv.viewmodel.CommentViewModel
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
 /**
@@ -124,18 +127,20 @@ internal fun TvCommentsPanel(
         }
     }
 
-    val shouldLoadMore by remember {
-        derivedStateOf {
-            val last = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
-            last > listState.layoutInfo.totalItemsCount - 6
-        }
-    }
-    LaunchedEffect(shouldLoadMore, commentVm.comments.size, commentVm.replies.size, replyRoot) {
-        if (!shouldLoadMore) return@LaunchedEffect
-        if (replyRoot == null) {
-            if (commentVm.hasMoreComments && !commentVm.updatingComments) commentVm.loadMoreComment()
-        } else {
-            if (commentVm.hasMoreReplies && !commentVm.updatingReplies && !commentVm.refreshingReplies) {
+    LaunchedEffect(commentVm.commentId, replyRoot) {
+        snapshotFlow {
+            val info = listState.layoutInfo
+            val last = info.visibleItemsInfo.lastOrNull()?.index ?: -1
+            (info.totalItemsCount > 0 && last > info.totalItemsCount - 6) to info.totalItemsCount
+        }.distinctUntilChanged().collect { (nearEnd, _) ->
+            if (!nearEnd) return@collect
+            if (replyRoot == null) {
+                if (commentVm.hasMoreComments && !commentVm.updatingComments && !commentVm.commentsLoadFailed) {
+                    commentVm.loadMoreComment()
+                }
+            } else if (commentVm.hasMoreReplies && !commentVm.updatingReplies &&
+                !commentVm.refreshingReplies && !commentVm.repliesLoadFailed
+            ) {
                 commentVm.loadMoreReplies()
             }
         }
@@ -271,6 +276,10 @@ internal fun TvCommentsPanel(
                         }
                         if (commentVm.updatingReplies || commentVm.refreshingReplies) {
                             item(key = "loading") { LoadMoreIndicator() }
+                        } else if (commentVm.repliesLoadFailed) {
+                            item(key = "retry") {
+                                CommentLoadRetry { scope.launch { commentVm.loadMoreReplies() } }
+                            }
                         } else if (commentVm.replies.isEmpty()) {
                             item(key = "empty") {
                                 Text(
@@ -338,6 +347,10 @@ internal fun TvCommentsPanel(
                         }
                         if (commentVm.updatingComments) {
                             item(key = "loading") { LoadMoreIndicator() }
+                        } else if (commentVm.commentsLoadFailed) {
+                            item(key = "retry") {
+                                CommentLoadRetry { scope.launch { commentVm.loadMoreComment() } }
+                            }
                         } else if (commentVm.comments.isEmpty()) {
                             item(key = "empty") {
                                 Text(
