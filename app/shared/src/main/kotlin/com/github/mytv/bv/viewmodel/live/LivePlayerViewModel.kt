@@ -12,6 +12,8 @@ import dev.aaa1115910.biliapi.http.entity.live.RoomInfoData
 import dev.aaa1115910.biliapi.repositories.LiveRepository
 import dev.aaa1115910.biliapi.websocket.LiveDataWebSocket
 import com.github.mytv.bv.BVApp
+import com.github.mytv.bv.puremode.PureModeBlockedException
+import com.github.mytv.bv.puremode.PureModeRepository
 import com.github.mytv.bv.util.fError
 import com.github.mytv.bv.util.fInfo
 import com.github.mytv.bv.util.toast
@@ -35,7 +37,8 @@ import org.koin.android.annotation.KoinViewModel
  */
 @KoinViewModel
 class LivePlayerViewModel(
-    private val liveRepository: LiveRepository
+    private val liveRepository: LiveRepository,
+    private val pureModeRepository: PureModeRepository
 ) : ViewModel() {
     companion object {
         private val logger = KotlinLogging.logger { }
@@ -93,6 +96,8 @@ class LivePlayerViewModel(
             try {
                 logger.fInfo { "Load live room [roomId=$roomId]" }
                 val info = liveRepository.getRoomInfo(roomId)
+                // 纯净模式兜底：只放行已关注主播的直播间（深链直达也一样）
+                pureModeRepository.requireLiveAllowed(info.uid)
                 val play = liveRepository.getRoomPlayInfo(roomId)
                 withContext(Dispatchers.Main) {
                     roomInfo = info
@@ -102,6 +107,10 @@ class LivePlayerViewModel(
                     playing = info.liveStatus == 1 && play.lines.isNotEmpty()
                 }
                 startDanmaku(info.roomId.takeIf { it > 0 } ?: roomId)
+            } catch (e: PureModeBlockedException) {
+                // 拦截是预期结果，不弹「加载失败」的提示
+                logger.fInfo { "Pure mode blocked live room $roomId" }
+                withContext(Dispatchers.Main) { error = e.message }
             } catch (e: Exception) {
                 logger.fError { "Load live room failed: ${e.stackTraceToString()}" }
                 withContext(Dispatchers.Main) {

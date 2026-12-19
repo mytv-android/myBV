@@ -23,6 +23,7 @@ import com.github.mytv.bv.R as SharedR
 import com.github.mytv.bv.entity.LayoutMode
 import com.github.mytv.bv.entity.ThemePrefs
 import com.github.mytv.bv.network.LocalNetworkPermission
+import com.github.mytv.bv.puremode.FollowedUpRepository
 import com.github.mytv.bv.tv.TvLauncherPublisher
 import com.github.mytv.bv.ui.designsystem.adaptive.isTvLayout
 import com.github.mytv.bv.ui.designsystem.theme.BvRoot
@@ -65,6 +66,10 @@ class MainActivity : ComponentActivity() {
 
     private val tvPublisher: TvLauncherPublisher? by lazy {
         runCatching { BVApp.koinApplication.koin.get<TvLauncherPublisher>() }.getOrNull()
+    }
+
+    private val followedUps: FollowedUpRepository? by lazy {
+        runCatching { BVApp.koinApplication.koin.get<FollowedUpRepository>() }.getOrNull()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -153,6 +158,9 @@ class MainActivity : ComponentActivity() {
                 runCatching { publisher.syncToView() }
             }
         }
+        // 纯净模式下关注名单平时只在启动 / 登录 / 换号时拉取，回到前台补一次（内部有 10 分钟节流），
+        // 在别的设备上关注、取关之后这里能跟上；未开启时是空操作
+        followedUps?.ensureLoaded()
         requestLocalNetworkPermissionOnce()
     }
 

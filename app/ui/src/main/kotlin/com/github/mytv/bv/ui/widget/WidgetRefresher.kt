@@ -6,7 +6,10 @@ import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.updateAll
 import com.github.mytv.bv.BVApp
 import com.github.mytv.bv.appui.R
+import com.github.mytv.bv.puremode.FollowedUpRepository
 import com.github.mytv.bv.ui.designsystem.theme.CoverSeedCache
+import com.github.mytv.bv.ui.feature.dynamic.allowsDynamic
+import com.github.mytv.bv.ui.puremode.PureModeState
 import com.github.mytv.bv.util.Prefs
 import dev.aaa1115910.biliapi.entity.ApiType
 import dev.aaa1115910.biliapi.entity.season.TimelineEp
@@ -57,6 +60,17 @@ internal object WidgetRefresher {
 
     private inline fun <reified T : Any> koin(): T? =
         runCatching { BVApp.koinApplication.koin.get<T>() }.getOrNull()
+
+    /**
+     * 纯净模式下的判定状态。开关直接读 Prefs；开启时先等关注名单对当前账号就绪，
+     * 否则刚开启 / 刚登录后的那一次刷新会把已关注的也滤掉。
+     */
+    private suspend fun pureMode(): PureModeState {
+        if (!Prefs.pureMode) return PureModeState()
+        val followedUps = koin<FollowedUpRepository>()
+        if (followedUps != null && Prefs.isLogin) followedUps.awaitLoaded()
+        return PureModeState(enabled = true, followed = followedUps?.snapshot.orEmpty())
+    }
 
     private fun widgets(): List<GlanceAppWidget> = listOf(
         ContinueWidget(),
@@ -177,10 +191,14 @@ internal object WidgetRefresher {
                 return@withLock true
             }
             val repository = koin<HistoryRepository>() ?: return@withLock false
+            val pure = pureMode()
             val data = runCatching {
                 repository.getHistories(cursor = 0, preferApiType = Prefs.apiType)
             }.getOrNull() ?: return@withLock false
-            val item = data.data.firstOrNull { it.progress in 1 until it.duration }
+            val item = data.data.firstOrNull { history ->
+                history.progress in 1 until history.duration &&
+                    pure.allows(history.authorMid.takeIf { history.type == HistoryItemType.Archive })
+            }
             val video = item?.let {
                 WidgetVideo(
                     aid = it.oid,
@@ -217,23 +235,27 @@ internal object WidgetRefresher {
                 return@withLock true
             }
             val repository = koin<ToViewRepository>() ?: return@withLock false
+            val pure = pureMode()
             val data = runCatching {
                 repository.getToView(cursor = 0, preferApiType = Prefs.apiType)
             }.getOrNull() ?: return@withLock false
-            val items = data.data.map {
-                WidgetVideo(
-                    aid = it.oid,
-                    cid = it.cid,
-                    title = it.title,
-                    cover = it.cover,
-                    upName = it.author,
-                    duration = it.duration,
-                    progress = it.progress.coerceAtLeast(0),
-                    seasonId = it.seasonId ?: 0,
-                    epId = it.epid ?: 0,
-                    pgc = it.type == ToViewItemType.Pgc,
-                )
-            }
+            val items = data.data
+                // 纯净模式只留已关注 UP 主的投稿；番剧、影视没有 UP 主，一律不留
+                .filter { later -> pure.allows(later.authorMid.takeIf { later.type == ToViewItemType.Archive }) }
+                .map {
+                    WidgetVideo(
+                        aid = it.oid,
+                        cid = it.cid,
+                        title = it.title,
+                        cover = it.cover,
+                        upName = it.author,
+                        duration = it.duration,
+                        progress = it.progress.coerceAtLeast(0),
+                        seasonId = it.seasonId ?: 0,
+                        epId = it.epid ?: 0,
+                        pgc = it.type == ToViewItemType.Pgc,
+                    )
+                }
             WidgetStore.writeLater(
                 context,
                 LaterSnapshot(
@@ -252,12 +274,18 @@ internal object WidgetRefresher {
             if (!force && cached != null && isFresh(cached.fetchedAt, TTL_TIMELINE)) {
                 return@withLock false
             }
+            val now = System.currentTimeMillis()
+            // 番剧时间表整类不开放：不发请求，只在桌面还留着旧内容时清一次
+            if (pureMode().enabled) {
+                val stale = cached == null || cached.items.isNotEmpty() || cached.week.any { it }
+                if (stale) WidgetStore.writeTimeline(context, TimelineSnapshot(fetchedAt = now))
+                return@withLock stale
+            }
             val repository = koin<SeasonRepository>() ?: return@withLock false
             val timelines = runCatching {
                 repository.getTimeline(filter = TimelineFilter.Anime, preferApiType = Prefs.apiType)
             }.getOrNull() ?: return@withLock false
             val today = timelines.firstOrNull { it.isToday } ?: return@withLock false
-            val now = System.currentTimeMillis()
             val week = (1..7).map { day ->
                 timelines.firstOrNull { it.dayOfWeek == day }?.episodes?.any { it.follow } == true
             }
@@ -310,6 +338,7 @@ internal object WidgetRefresher {
                 return@withLock true
             }
             val repository = koin<UserRepository>() ?: return@withLock false
+            val pure = pureMode()
             val data = runCatching {
                 repository.getDynamics(
                     page = 1,
@@ -318,9 +347,11 @@ internal object WidgetRefresher {
                     preferApiType = Prefs.apiType,
                 )
             }.getOrNull() ?: return@withLock false
-            val items = data.dynamics
-            val count = data.newCount.takeIf { it > 0 }
-                ?: if (Prefs.apiType == ApiType.Web) 0 else items.size
+            // 纯净模式只留已关注 UP 主的投稿
+            val items = data.dynamics.filter { pure.allowsDynamic(it) }
+            // 这一页被滤空时，服务端的未读数里剩下的都是不给看的内容，不显示
+            val newCount = data.newCount.takeIf { it > 0 && !(pure.enabled && items.isEmpty()) }
+            val count = newCount ?: if (Prefs.apiType == ApiType.Web) 0 else items.size
             val avatars = items.mapNotNull { it.author.avatar.takeIf(String::isNotBlank) }
                 .distinct()
                 .take(3)
@@ -366,6 +397,17 @@ internal object WidgetRefresher {
             if (!force && cached != null && isFresh(cached.fetchedAt, TTL_SHORTS)) {
                 return@withLock false
             }
+            // 刷刷整类不开放：不发请求，只在桌面还留着旧视频时换成空的
+            if (pureMode().enabled) {
+                val stale = cached == null || cached.item != null
+                if (stale) {
+                    WidgetStore.writeShorts(
+                        context,
+                        ShortsSnapshot(seen = cached?.seen.orEmpty(), fetchedAt = System.currentTimeMillis()),
+                    )
+                }
+                return@withLock stale
+            }
             val repository = koin<StoryRepository>() ?: return@withLock false
             val data = runCatching {
                 repository.getStories(page = StoryPage(), fallbackApiType = Prefs.apiType)
@@ -402,6 +444,12 @@ internal object WidgetRefresher {
             val cached = WidgetStore.readSearch(context)
             if (!force && cached != null && isFresh(cached.fetchedAt, TTL_SEARCH)) {
                 return@withLock false
+            }
+            // 热搜词属于「热门」，纯净模式不展示：不发请求，只在桌面还留着旧词时清掉
+            if (pureMode().enabled) {
+                val stale = cached == null || cached.hotword.isNotBlank()
+                if (stale) WidgetStore.writeSearch(context, SearchSnapshot(fetchedAt = System.currentTimeMillis()))
+                return@withLock stale
             }
             val repository = koin<SearchRepository>() ?: return@withLock false
             val hotwords = runCatching {

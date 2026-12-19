@@ -74,6 +74,8 @@ import com.github.mytv.bv.ui.feature.timeline.rememberPendingLoad
 import com.github.mytv.bv.ui.navigation.LivePlayerRoute
 import com.github.mytv.bv.ui.navigation.SpaceRoute
 import com.github.mytv.bv.ui.navigation.openVideo
+import com.github.mytv.bv.puremode.FollowedUpRepository
+import com.github.mytv.bv.ui.puremode.LocalPureMode
 import com.github.mytv.bv.util.ImageSize
 import com.github.mytv.bv.util.Prefs
 import com.github.mytv.bv.util.rememberBvHapticAction
@@ -94,6 +96,7 @@ internal class SpaceHeaderHolder(
     private val mid: Long,
     private val repo: VideoActionRepository,
     private val auth: dev.aaa1115910.biliapi.repositories.AuthRepository,
+    private val followedUps: FollowedUpRepository,
 ) : ViewModel() {
     var name by mutableStateOf("")
         private set
@@ -181,6 +184,8 @@ internal class SpaceHeaderHolder(
             if (ok) {
                 followed = target
                 fans = fans?.let { if (target) it + 1 else (it - 1).coerceAtLeast(0) }
+                // 纯净模式的关注名单跟着变；空间页的视频区会立即按新的关注状态显示或收起
+                followedUps.onFollowChanged(mid, target)
             }
             Toast.makeText(
                 context,
@@ -205,12 +210,18 @@ fun SpaceScreen(nav: NavController, route: SpaceRoute) {
     val vm: UserSpaceViewModel = koinViewModel()
     val repo: VideoActionRepository = koinInject()
     val auth: dev.aaa1115910.biliapi.repositories.AuthRepository = koinInject()
-    val profile: SpaceHeaderHolder = viewModel { SpaceHeaderHolder(route.mid, repo, auth) }
+    val followedUps: FollowedUpRepository = koinInject()
+    val profile: SpaceHeaderHolder = viewModel { SpaceHeaderHolder(route.mid, repo, auth, followedUps) }
     val context = LocalContext.current
     val pending = rememberPendingLoad()
     val firstRequester = remember { FocusRequester() }
 
-    LaunchedEffect(vm, route.mid) {
+    // 纯净模式：未关注的 UP 主只显示资料头和关注按钮（要能在这里关注新的博主），不加载 TA 的视频
+    val pure = LocalPureMode.current
+    val videosBlocked = pure.enabled && !pure.allows(route.mid)
+
+    LaunchedEffect(vm, route.mid, videosBlocked) {
+        if (videosBlocked) return@LaunchedEffect
         if (vm.upMid != route.mid) {
             vm.upMid = route.mid
             vm.update()
@@ -226,25 +237,31 @@ fun SpaceScreen(nav: NavController, route: SpaceRoute) {
     val videos = vm.tvSpaceVideos
     SubPageFrame(title = title, onBack = { nav.popBackStack() }) { spec ->
         SubPageGrid(
-            list = videos,
+            // 拦截期间即使列表里留着旧数据（刚取关）也不展示
+            list = if (videosBlocked) emptyList() else videos,
             grid = spec.grid(SubGridKind.Video),
             // UserSpaceViewModel 的加载中状态是私有的：列表为空且还有下一页时最多按加载中显示一段时间
-            loading = videos.isEmpty() && !vm.noMore && pending.waiting,
+            loading = !videosBlocked && videos.isEmpty() && !vm.noMore && pending.waiting,
             noMore = vm.noMore,
             modifier = Modifier.weight(1f),
-            onLoadMore = { vm.update() },
-            onRetry = {
-                pending.retry()
-                vm.update()
+            // 拦截时没有「加载更多」和「重试」，否则会把未关注 UP 主的视频拉下来
+            onLoadMore = if (videosBlocked) null else { { vm.update() } },
+            onRetry = if (videosBlocked) null else {
+                {
+                    pending.retry()
+                    vm.update()
+                }
             },
-            emptyMessage = stringResource(R.string.space_empty),
+            emptyMessage = stringResource(
+                if (videosBlocked) R.string.pure_mode_space_not_followed else R.string.space_empty
+            ),
             firstRequester = firstRequester,
             itemKey = { it.avid },
             header = {
                 item(key = "header", span = { GridItemSpan(maxLineSpan) }, contentType = "header") {
                     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                         SpaceHeader(holder = profile, onToggleFollow = { profile.toggleFollow(context) })
-                        profile.live?.let { info ->
+                        profile.live?.takeIf { !videosBlocked }?.let { info ->
                             // room_id 是长号；缺长号时退回短号，播放页两种都支持（room_init 转换）
                             val roomId = if (info.roomId > 0) info.roomId.toInt() else info.shortId
                             SpaceLiveCard(info = info, onOpen = { nav.navigate(LivePlayerRoute(roomId)) })

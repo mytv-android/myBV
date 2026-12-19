@@ -12,6 +12,7 @@ import dev.aaa1115910.biliapi.repositories.FavoriteRepository
 import com.github.mytv.bv.BVApp
 import com.github.mytv.bv.R
 import com.github.mytv.bv.entity.carddata.VideoCardData
+import com.github.mytv.bv.puremode.PureModeRepository
 import com.github.mytv.bv.util.Prefs
 import com.github.mytv.bv.util.addWithMainContext
 import com.github.mytv.bv.util.fInfo
@@ -21,16 +22,21 @@ import com.github.mytv.bv.util.swapList
 import io.github.oshai.kotlinlogging.KotlinLogging
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.koin.android.annotation.KoinViewModel
 
 @KoinViewModel
 class FavoriteViewModel(
-    private val favoriteRepository: FavoriteRepository
+    private val favoriteRepository: FavoriteRepository,
+    private val pureModeRepository: PureModeRepository
 ) : ViewModel() {
     companion object {
         private val logger = KotlinLogging.logger { }
+
+        /** 纯净模式下最多连取几页：过滤后一条不剩的页不算「已展示」，但也不能无限取下去。 */
+        private const val MAX_EMPTY_PAGES = 5
     }
 
     var favoriteFolderMetadataList = mutableStateListOf<FavoriteFolderMetadata>()
@@ -41,6 +47,9 @@ class FavoriteViewModel(
     private var pageSize = 20
     private var pageNumber = 1
     private var hasMore = true
+
+    /** 纯净模式下已经连续取了几页「过滤后一条不剩」的收藏。 */
+    private var emptyPages = 0
 
     var updatingFolders by mutableStateOf(false)
     var updatingFolderItems by mutableStateOf(false)
@@ -90,6 +99,7 @@ class FavoriteViewModel(
         updatingFolderItems = true
         logger.fInfo { "Updating favorite folder items with media id: ${currentFavoriteFolderMetadata?.id}" }
         updateJob = viewModelScope.launch(Dispatchers.IO) {
+            var shown = 0
             runCatching {
                 val favoriteFolderData = favoriteRepository.getFavoriteFolderData(
                     mediaId = currentFavoriteFolderMetadata!!.id,
@@ -99,13 +109,17 @@ class FavoriteViewModel(
                 )
                 favoriteFolderData.medias.forEach { favoriteItem ->
                     if (favoriteItem.type != FavoriteItemType.Video) return@forEach
+                    // 纯净模式：只留已关注 UP 主的视频
+                    if (!pureModeRepository.allowsVideo(favoriteItem.upper.mid)) return@forEach
+                    shown++
                     favorites.addWithMainContext(
                         VideoCardData(
                             avid = favoriteItem.id,
                             title = favoriteItem.title,
                             cover = favoriteItem.cover,
                             upName = favoriteItem.upper.name,
-                            time = favoriteItem.duration * 1000L
+                            time = favoriteItem.duration * 1000L,
+                            upMid = favoriteItem.upper.mid
                         )
                     )
                 }
@@ -117,12 +131,18 @@ class FavoriteViewModel(
                 pageNumber++
             }
             updatingFolderItems = false
+            // 纯净模式过滤后这一页一条不剩、且还有下一页：接着取，
+            // 否则列表为空时界面不会触发「加载更多」，看起来就像收藏夹是空的
+            if (isActive && shown == 0 && hasMore && pureModeRepository.enabled && ++emptyPages < MAX_EMPTY_PAGES) {
+                updateFolderItems()
+            }
         }
     }
 
     fun resetPageNumber() {
         pageNumber = 1
         hasMore = true
+        emptyPages = 0
     }
 
     /** 把视频[item]从当前收藏夹中移除（取消收藏）。成功后立即从列表里删掉 */

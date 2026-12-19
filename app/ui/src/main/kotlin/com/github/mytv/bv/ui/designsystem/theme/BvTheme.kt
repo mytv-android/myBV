@@ -24,14 +24,19 @@ import com.github.mytv.bv.component.FpsMonitor
 import com.github.mytv.bv.entity.LayoutMode
 import com.github.mytv.bv.entity.ThemePrefs
 import com.github.mytv.bv.player.design.LocalBvMotionScheme
+import com.github.mytv.bv.puremode.FollowedUpRepository
+import com.github.mytv.bv.puremode.PureModeRepository
 import com.github.mytv.bv.ui.designsystem.adaptive.BvInputMode
 import com.github.mytv.bv.ui.designsystem.adaptive.LocalDeviceProfile
 import com.github.mytv.bv.ui.designsystem.adaptive.LocalWindowFold
 import com.github.mytv.bv.ui.designsystem.adaptive.rememberDeviceProfile
 import com.github.mytv.bv.ui.designsystem.adaptive.rememberWindowFold
 import com.github.mytv.bv.ui.designsystem.focus.LocalFocusColor
+import com.github.mytv.bv.ui.puremode.LocalPureMode
+import com.github.mytv.bv.ui.puremode.PureModeState
 import com.github.mytv.bv.util.Prefs
 import com.github.mytv.bv.util.ProvideBvHapticFeedback
+import org.koin.compose.koinInject
 
 val LocalThemePrefs = staticCompositionLocalOf { ThemePrefs() }
 val LocalBvDark = staticCompositionLocalOf { false }
@@ -56,11 +61,17 @@ fun BvRoot(
     val tvDensity by Prefs.densityFlow.collectAsStateWithLifecycle(initialValue = context.resources.displayMetrics.widthPixels / 960f)
     val density = if (profile.isTv) Density(tvDensity, base.fontScale) else base
     val showFps = initialShowFps
+    // 纯净模式：开关和关注名单打包成一个状态，名单刷新后各页面会自动重新判定
+    val pureModeRepository: PureModeRepository = koinInject()
+    val followedUps: FollowedUpRepository = koinInject()
+    val pureEnabled by pureModeRepository.enabledFlow.collectAsStateWithLifecycle(initialValue = pureModeRepository.enabled)
+    val followed by followedUps.followed.collectAsStateWithLifecycle()
     CompositionLocalProvider(
         LocalDeviceProfile provides profile,
         LocalThemePrefs provides prefs,
         LocalDensity provides density,
         LocalWindowFold provides windowFold,
+        LocalPureMode provides PureModeState(enabled = pureEnabled, followed = followed),
     ) {
         ProvideBvHapticFeedback(
             enabled = hapticFeedbackEnabled && profile.input == BvInputMode.Touch,

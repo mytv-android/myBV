@@ -11,6 +11,8 @@ import androidx.tvprovider.media.tv.PreviewChannelHelper
 import androidx.tvprovider.media.tv.PreviewProgram
 import androidx.tvprovider.media.tv.TvContractCompat
 import com.github.mytv.bv.BVApp
+import com.github.mytv.bv.puremode.FollowedUpRepository
+import com.github.mytv.bv.puremode.PureModeRepository
 import com.github.mytv.bv.util.Prefs
 import dev.aaa1115910.biliapi.entity.home.RecommendPage
 import dev.aaa1115910.biliapi.entity.ugc.UgcItem
@@ -32,12 +34,22 @@ data class TvChannelStatus(val channelId: Long, val browsable: Boolean)
 class TvLauncherPublisher(
     private val recommendRepository: RecommendVideoRepository,
     private val toViewRepository: ToViewRepository,
+    private val pureModeRepository: PureModeRepository,
+    private val followedUps: FollowedUpRepository,
 ) {
     private val context: Context get() = BVApp.context
     private val store = TvChannelsStore()
 
     suspend fun syncRecommend(force: Boolean = false) = withContext(Dispatchers.IO) {
         if (!available()) return@withContext
+        // 纯净模式不提供推荐：把已经发到桌面的推荐节目撤掉，之后不再同步。
+        // 频道本身留着（空频道桌面不显示），关掉纯净模式后还要用它
+        if (pureModeRepository.enabled) {
+            if (store.channel(RecommendSpec.key).programs.isNotEmpty()) {
+                clearPrograms(RecommendSpec.key)
+            }
+            return@withContext
+        }
         if (!force && !store.shouldSync(RecommendSpec.key, RECOMMEND_SYNC_INTERVAL)) {
             return@withContext
         }
@@ -78,6 +90,12 @@ class TvLauncherPublisher(
                 .getOrDefault(false)) {
             store.touch(ToViewSpec.key)
         }
+    }
+
+    /** 纯净模式开关切换后调用：绕过节流立刻按新状态重刷两个频道，不等下次启动。 */
+    suspend fun syncAfterPureModeChanged() {
+        syncRecommend(force = true)
+        syncToView(force = true)
     }
 
     /** 只创建稍后再看频道行（此时不可见），返回 id 和当前是否已上桌面。 */
@@ -235,8 +253,11 @@ class TvLauncherPublisher(
 
     private suspend fun fetchToView(): List<TvItem> {
         val data = toViewRepository.getToView(cursor = 0L, preferApiType = Prefs.apiType)
+        // 纯净模式只留已关注 UP 主的投稿；名单没就绪时先等，别把已关注的也滤掉
+        if (pureModeRepository.enabled) followedUps.awaitLoaded()
         return data.data
             .filter { it.type == ToViewItemType.Archive } // PGC 先不走，深链解析不可靠
+            .filter { pureModeRepository.allowsVideo(it.authorMid) }
             .map { it.toTvItem() }
             .filter { it.aid > 0 && it.cover.isNotBlank() }
             .distinctBy { it.aid }

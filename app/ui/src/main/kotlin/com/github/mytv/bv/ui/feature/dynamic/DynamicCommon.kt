@@ -18,6 +18,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -56,6 +57,7 @@ import com.github.mytv.bv.ui.designsystem.theme.BvType
 import com.github.mytv.bv.ui.navigation.DynamicDetailRoute
 import com.github.mytv.bv.ui.navigation.SeasonRoute
 import com.github.mytv.bv.ui.navigation.openVideo
+import com.github.mytv.bv.ui.puremode.PureModeState
 import com.github.mytv.bv.viewmodel.CommentViewModel
 import com.github.mytv.bv.viewmodel.home.DynamicViewModel
 import com.github.mytv.bv.viewmodel.user.FollowViewModel
@@ -90,6 +92,17 @@ internal enum class DynamicDateGroup(@param:StringRes val label: Int) {
 /** 转发动态按原动态归类。 */
 internal fun DynamicItem.effective(): DynamicItem =
     if (type == DynamicType.Forward) orig ?: this else this
+
+/**
+ * 纯净模式下这条动态能不能看：作者（转发取原作者）必须已关注；番剧 / 影视没有 UP 主，
+ * 直播推荐卡是算法推的陌生直播间，都不放行。已关注 UP 主的图文、文字、专栏动态照常显示。
+ */
+internal fun PureModeState.allowsDynamic(item: DynamicItem): Boolean {
+    if (!enabled) return true
+    val effective = item.effective()
+    if (!allows(effective.author.mid)) return false
+    return effective.type != DynamicType.Pgc && effective.type != DynamicType.LiveRcmd
+}
 
 private val TimeOfDayRegex = Regex("^\\d{1,2}:\\d{2}$")
 
@@ -234,13 +247,17 @@ internal class DynamicPageState(
     val vm: DynamicViewModel,
     val follow: FollowViewModel,
     val commentVm: CommentViewModel,
+    /** 纯净模式下的首页视图：固定只看视频投稿，不显示类型标签。 */
+    val videoOnly: Boolean = false,
+    /** 纯净模式状态；关注名单刷新后列表要重新过滤，所以用 State 而不是一次性快照。 */
+    private val pureMode: State<PureModeState> = mutableStateOf(PureModeState()),
 ) {
     /** 只看某个 UP 主（null = 全部）。选了 UP 走空间动态接口，否则看关注动态流。 */
     var upFilter by mutableStateOf<Long?>(null)
         private set
 
     /** 电视标签：全部 / 视频 / 图文。切标签走 [selectKind]，别直接赋值。 */
-    var kind by mutableStateOf(DynamicKind.All)
+    var kind by mutableStateOf(if (videoOnly) DynamicKind.Video else DynamicKind.All)
         private set
 
     /** 平板右栏显示的动态。 */
@@ -273,7 +290,7 @@ internal class DynamicPageState(
      * AppearanceSettings.labelRes() 的写法换成带 @StringRes 的函数。
      */
     val emptyMessageRes: Int
-        get() = if (upFilter != null || kind != DynamicKind.All) {
+        get() = if (!videoOnly && (upFilter != null || kind != DynamicKind.All)) {
             R.string.dynamic_filter_empty
         } else {
             R.string.dynamic_empty
@@ -291,8 +308,11 @@ internal class DynamicPageState(
     val items: List<DynamicItem> by derivedStateOf {
         val up = upFilter
         val currentKind = kind
+        val pure = pureMode.value
         val source = if (up != null) vm.dynamicSpaceList else vm.dynamicAllList
-        source.filter { (up == null || it.author.mid == up) && currentKind.matches(it) }
+        source.filter {
+            (up == null || it.author.mid == up) && currentKind.matches(it) && pure.allowsDynamic(it)
+        }
     }
 
     fun selectUp(mid: Long?) {
@@ -313,7 +333,7 @@ internal class DynamicPageState(
 
     /** 电视标签（聚焦即选中）。换了筛选条件要把自动加载的记账清掉，否则新条件一页都不拉。 */
     fun selectKind(value: DynamicKind) {
-        if (kind == value) return
+        if (videoOnly || kind == value) return
         kind = value
         resetAutoFill()
     }

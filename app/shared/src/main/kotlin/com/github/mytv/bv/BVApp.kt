@@ -32,6 +32,7 @@ import com.github.mytv.bv.entity.db.UserDB
 import com.github.mytv.bv.migration.LegacyDataMigrator
 import com.github.mytv.bv.network.HttpServer
 import com.github.mytv.bv.player.PlayerHttpClient
+import com.github.mytv.bv.puremode.FollowedUpRepository
 import com.github.mytv.bv.repository.UserRepository
 import com.github.mytv.bv.util.BiliDeviceInfo
 import com.github.mytv.bv.util.BitmapSizeLimitInterceptor
@@ -247,6 +248,8 @@ class BVApp : Application(), Configuration.Provider {
         AppRequestContext.onGuestIdChanged = { Prefs.guestId = it }
         AppRequestContext.deviceInfoProvider = { BiliDeviceInfo.snapshot() }
         refreshCustomParams()
+        // 纯净模式：启动、登录、换号后重新拉当前账号的关注名单（未开启时是空操作）
+        koinApplication.koin.get<FollowedUpRepository>().ensureLoaded()
     }
 
     fun initProxy() {

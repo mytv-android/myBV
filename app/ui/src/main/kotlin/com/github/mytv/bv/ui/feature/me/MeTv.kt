@@ -40,6 +40,7 @@ import com.github.mytv.bv.ui.feature.timeline.tryRequestFocus
 import com.github.mytv.bv.ui.navigation.AccountsRoute
 import com.github.mytv.bv.ui.navigation.LoginRoute
 import com.github.mytv.bv.ui.navigation.UserLockRoute
+import com.github.mytv.bv.ui.puremode.LocalPureMode
 
 /**
  * 电视「我的」（原型 meTv），导航轨叠在左侧，内容从 x = 96 开始：
@@ -107,7 +108,7 @@ internal fun MeTv(nav: NavController, state: MeState, onLogout: () -> Unit) {
                 .focusGroup(),
             horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            MeEntry.Tiles.forEachIndexed { index, entry ->
+            MeEntry.tiles(LocalPureMode.current.enabled).forEachIndexed { index, entry ->
                 ColorTile(
                     title = stringResource(entry.title),
                     subtitle = state.subtitle(entry),

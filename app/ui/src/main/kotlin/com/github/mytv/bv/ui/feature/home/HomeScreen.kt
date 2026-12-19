@@ -12,6 +12,8 @@ import androidx.navigation.NavController
 import com.github.mytv.bv.ui.designsystem.adaptive.DeviceLayout
 import com.github.mytv.bv.ui.designsystem.adaptive.LocalDeviceProfile
 import com.github.mytv.bv.ui.designsystem.adaptive.rememberFoldPanes
+import com.github.mytv.bv.ui.feature.dynamic.DynamicScreen
+import com.github.mytv.bv.ui.puremode.LocalPureMode
 
 /**
  * 首页（第 9.1 节，原型 homePhone / homeTablet / homeTv）。
@@ -23,6 +25,12 @@ import com.github.mytv.bv.ui.designsystem.adaptive.rememberFoldPanes
  */
 @Composable
 fun HomeScreen(nav: NavController) {
+    // 纯净模式：首页就是关注动态里的视频投稿。推荐 / 热门 / 分区的 ViewModel 一律不创建，
+    // 它们一创建就会发请求
+    if (LocalPureMode.current.enabled) {
+        DynamicScreen(nav, videoOnly = true)
+        return
+    }
     val state = rememberHomeState()
     val layout = LocalDeviceProfile.current.layout
     val fold = rememberFoldPanes()?.takeIf { it.vertical && it.isUsable(300.dp) }

@@ -40,6 +40,10 @@ data class ToViewItem(
     val progress: Int,
     val type: ToViewItemType
 ) {
+    /** UP 主 mid，未知时为 0 */
+    var authorMid: Long = 0L
+        internal set
+
     companion object {
         fun fromToViewItem(item: dev.aaa1115910.biliapi.http.entity.toview.ToViewItem) =
             ToViewItem(
@@ -60,7 +64,7 @@ data class ToViewItem(
                 //     "pgc" -> HistoryItemType.Pgc
                 //     else -> HistoryItemType.Unknown
                 // }
-            )
+            ).apply { authorMid = item.owner.mid }
 
         @Suppress("RemoveRedundantQualifierName")
         fun fromToViewItem(item: bilibili.app.interfaces.v1.CursorItem) = ToViewItem(
@@ -107,7 +111,12 @@ data class ToViewItem(
                 CursorItem.CardItemCase.CARD_OGV -> ToViewItemType.Pgc
                 else -> ToViewItemType.Unknown
             }
-        )
+        ).apply {
+            authorMid = when (item.cardItemCase) {
+                CursorItem.CardItemCase.CARD_UGC -> item.cardUgc.mid
+                else -> 0L
+            }
+        }
     }
 }
 

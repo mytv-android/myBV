@@ -32,6 +32,8 @@ import com.github.mytv.bv.ui.navigation.SpaceRoute
 import com.github.mytv.bv.ui.navigation.TagRoute
 import com.github.mytv.bv.ui.navigation.VideoRoute
 import com.github.mytv.bv.ui.navigation.openVideo
+import com.github.mytv.bv.ui.puremode.LocalPureMode
+import com.github.mytv.bv.ui.puremode.PureModeBlockedPage
 import com.github.mytv.bv.util.Prefs
 import com.github.mytv.bv.viewmodel.CommentViewModel
 import com.github.mytv.bv.viewmodel.VideoPlayerV3ViewModel
@@ -62,6 +64,7 @@ fun VideoDetailScreen(nav: NavController, route: VideoRoute) {
     var reloadTick by remember { mutableIntStateOf(0) }
 
     val detail = detailVm.videoDetail
+    val pureMode = LocalPureMode.current.enabled
 
     // ---------------------------------------------------------------- 加载
     LaunchedEffect(route.aid, reloadTick) {
@@ -130,6 +133,7 @@ fun VideoDetailScreen(nav: NavController, route: VideoRoute) {
         actionsVm.coinDelta,
         holder.lastPlayedCid,
         holder.lastPlayedTimeSec,
+        pureMode,
         context,
     ) {
         detail?.takeUnless { it.redirectToEp }?.let { d ->
@@ -142,6 +146,7 @@ fun VideoDetailScreen(nav: NavController, route: VideoRoute) {
                 coinDelta = actionsVm.coinDelta,
                 lastPlayedCid = holder.lastPlayedCid,
                 lastPlayedTimeSec = holder.lastPlayedTimeSec,
+                pureMode = pureMode,
             )
         }
     }
@@ -226,6 +231,12 @@ fun VideoDetailScreen(nav: NavController, route: VideoRoute) {
             } else 0L
             navigateToPlayer(d, pageRequest(d, page, start))
         }
+    }
+
+    // 纯净模式拦下了这条视频（作者未关注，或属于 PGC）：不进入详情页，内嵌播放器也不会创建
+    if (detailVm.blocked) {
+        PureModeBlockedPage(message = holder.loadError ?: stringResource(R.string.pure_mode_blocked_message))
+        return
     }
 
     DetailPage(
@@ -348,6 +359,7 @@ private fun buildVideoDetailUi(
     coinDelta: Int,
     lastPlayedCid: Long,
     lastPlayedTimeSec: Int,
+    pureMode: Boolean = false,
 ): DetailUi {
     val fans = followerCount?.let { context.getString(R.string.video_detail_fans, context.formatCount(it)) }
     val play = context.getString(R.string.video_detail_play_count, context.formatCount(d.stat.view))
@@ -457,7 +469,8 @@ private fun buildVideoDetailUi(
         title = d.title,
         eyebrow = eyebrow,
         description = d.description,
-        tags = d.tags,
+        // 标签页在纯净模式下不开放，入口一并去掉
+        tags = if (pureMode) emptyList() else d.tags,
         upName = d.author.name,
         upFace = d.author.face,
         upMid = d.author.mid,

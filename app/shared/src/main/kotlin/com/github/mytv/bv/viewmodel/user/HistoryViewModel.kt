@@ -14,6 +14,7 @@ import com.github.mytv.bv.BVApp
 import com.github.mytv.bv.BuildConfig
 import com.github.mytv.bv.R
 import com.github.mytv.bv.entity.carddata.VideoCardData
+import com.github.mytv.bv.puremode.PureModeRepository
 import com.github.mytv.bv.repository.UserRepository
 import com.github.mytv.bv.util.Prefs
 import com.github.mytv.bv.util.addWithMainContext
@@ -30,10 +31,14 @@ import org.koin.android.annotation.KoinViewModel
 @KoinViewModel
 class HistoryViewModel(
     private val userRepository: UserRepository,
-    private val historyRepository: HistoryRepository
+    private val historyRepository: HistoryRepository,
+    private val pureModeRepository: PureModeRepository
 ) : ViewModel() {
     companion object {
         private val logger = KotlinLogging.logger { }
+
+        /** 纯净模式下最多连取几页：过滤后一条不剩的页不算「已展示」，但也不能无限取下去。 */
+        private const val MAX_EMPTY_PAGES = 5
     }
 
     var histories = mutableStateListOf<VideoCardData>()
@@ -55,41 +60,54 @@ class HistoryViewModel(
         logger.fInfo { "Updating histories with params [cursor=$cursor, apiType=${Prefs.apiType}]" }
         updating = true
         runCatching {
-            val data = historyRepository.getHistories(
-                cursor = cursor,
-                preferApiType = Prefs.apiType
-            )
-
-            data.data.forEach { historyItem ->
-                histories.addWithMainContext(
-                    VideoCardData(
-                        avid = historyItem.oid,
-                        title = historyItem.title,
-                        cover = historyItem.cover,
-                        upName = historyItem.author,
-                        timeString = if (historyItem.progress == -1) context.getString(R.string.play_time_finish)
-                        else context.getString(
-                            R.string.play_time_history,
-                            (historyItem.progress * 1000L).formatHourMinSec(),
-                            (historyItem.duration * 1000L).formatHourMinSec()
-                        ),
-                        historyBusiness = when (historyItem.type) {
-                            HistoryItemType.Archive -> "archive"
-                            HistoryItemType.Pgc -> "pgc"
-                            HistoryItemType.Unknown -> null
-                        },
-                        historyKid = historyItem.kid
-                    )
+            var emptyPages = 0
+            while (true) {
+                val data = historyRepository.getHistories(
+                    cursor = cursor,
+                    preferApiType = Prefs.apiType
                 )
+                var shown = 0
+
+                data.data.forEach { historyItem ->
+                    // 纯净模式：只留已关注 UP 主的视频，番剧 / 影视的历史一并去掉
+                    val ownerMid = historyItem.authorMid.takeIf { historyItem.type == HistoryItemType.Archive }
+                    if (!pureModeRepository.allowsVideo(ownerMid)) return@forEach
+                    shown++
+                    histories.addWithMainContext(
+                        VideoCardData(
+                            avid = historyItem.oid,
+                            title = historyItem.title,
+                            cover = historyItem.cover,
+                            upName = historyItem.author,
+                            upMid = ownerMid,
+                            timeString = if (historyItem.progress == -1) context.getString(R.string.play_time_finish)
+                            else context.getString(
+                                R.string.play_time_history,
+                                (historyItem.progress * 1000L).formatHourMinSec(),
+                                (historyItem.duration * 1000L).formatHourMinSec()
+                            ),
+                            historyBusiness = when (historyItem.type) {
+                                HistoryItemType.Archive -> "archive"
+                                HistoryItemType.Pgc -> "pgc"
+                                HistoryItemType.Unknown -> null
+                            },
+                            historyKid = historyItem.kid
+                        )
+                    )
+                }
+                //update cursor
+                cursor = data.cursor
+                logger.fInfo { "Update history cursor: [cursor=$cursor]" }
+                if (cursor == 0L) {
+                    withContext(Dispatchers.Main) { noMore = true }
+                    logger.fInfo { "No more history" }
+                    break
+                }
+                // 纯净模式过滤后这一页一条不剩：只要还有下一页就接着取，
+                // 否则列表为空时界面不会触发「加载更多」，看起来就像没有历史
+                if (shown > 0 || !pureModeRepository.enabled || ++emptyPages >= MAX_EMPTY_PAGES) break
             }
-            //update cursor
-            cursor = data.cursor
-            logger.fInfo { "Update history cursor: [cursor=$cursor]" }
             logger.fInfo { "Update histories success" }
-            if (cursor == 0L) {
-                withContext(Dispatchers.Main) { noMore = true }
-                logger.fInfo { "No more history" }
-            }
         }.onFailure {
             logger.fWarn { "Update histories failed: ${it.stackTraceToString()}" }
             when (it) {

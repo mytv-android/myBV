@@ -62,6 +62,7 @@ import com.github.mytv.bv.ui.designsystem.focus.bvFocus
 import com.github.mytv.bv.ui.designsystem.focus.focusContainerColor
 import com.github.mytv.bv.ui.designsystem.focus.focusContentColor
 import com.github.mytv.bv.ui.navigation.TopLevel
+import com.github.mytv.bv.ui.puremode.LocalPureMode
 import kotlinx.coroutines.delay
 
 /** 电视导航轨里「搜索」也是一个可选中项。 */
@@ -211,7 +212,7 @@ fun TvRail(
             onClick = onSearch,
             modifier = if (current == TvRailTarget.Search) Modifier.focusRequester(selectedRequester) else Modifier,
         )
-        TopLevel.entries.forEach { item ->
+        TopLevel.visible(LocalPureMode.current.enabled).forEach { item ->
             val selected = (current as? TvRailTarget.Page)?.top == item
             RailEntry(
                 icon = if (selected) item.iconSelected() else item.icon(),

@@ -13,6 +13,8 @@ import com.github.mytv.bv.player.entity.VideoListInteractiveNode
 import com.github.mytv.bv.player.entity.VideoListPart
 import com.github.mytv.bv.player.entity.VideoListUgcEpisode
 import com.github.mytv.bv.player.entity.VideoListUgcEpisodeTitle
+import com.github.mytv.bv.puremode.PureModeBlockedException
+import com.github.mytv.bv.puremode.PureModeRepository
 import com.github.mytv.bv.repository.VideoInfoRepository
 import com.github.mytv.bv.util.Prefs
 import com.github.mytv.bv.util.fInfo
@@ -25,32 +27,47 @@ import org.koin.android.annotation.KoinViewModel
 @KoinViewModel
 class VideoDetailViewModel(
     private val videoDetailRepository: VideoDetailRepository,
-    private val videoInfoRepository: VideoInfoRepository
+    private val videoInfoRepository: VideoInfoRepository,
+    private val pureModeRepository: PureModeRepository
 ) : ViewModel() {
     private val logger = KotlinLogging.logger { }
     var state by mutableStateOf(VideoInfoState.Loading)
     var videoDetail: VideoDetail? by mutableStateOf(null)
+
+    /** 最近一次加载被纯净模式拦截（作者未关注，或属于 PGC）；界面据此显示拦截页而不是「重试」。 */
+    var blocked by mutableStateOf(false)
+        private set
 
     var relatedVideos = mutableStateListOf<VideoCardData>()
 
     suspend fun loadDetail(aid: Long, fromPgcSeason: Boolean = false) {
         logger.fInfo { "Load detail: [avid=$aid, preferApiType=${Prefs.apiType.name}]" }
         state = VideoInfoState.Loading
+        blocked = false
         runCatching {
             val videoDetailData = videoDetailRepository.getVideoDetail(
                 aid = aid,
                 preferApiType = Prefs.apiType
             )
+            // 纯净模式：只放行已关注 UP 主的普通视频。判定通过之前不能把详情写进 videoDetail，
+            // 手机 / 平板的内嵌播放器就是靠它起播的
+            pureModeRepository.blockReason(videoDetailData)?.let { throw PureModeBlockedException(it) }
             withContext(Dispatchers.Main) { videoDetail = videoDetailData }
             if (!fromPgcSeason) updateVideoList(aid)
         }.onFailure {
+            // 拦截时清掉上一条视频的详情，界面才不会停在旧页面上
+            if (it is PureModeBlockedException) withContext(Dispatchers.Main) {
+                videoDetail = null
+                blocked = true
+            }
             state = VideoInfoState.Error
             logger.fInfo { "Load video av$aid failed: ${it.stackTraceToString()}" }
         }.onSuccess {
             state = VideoInfoState.Success
             logger.fInfo { "Load video av$aid success" }
 
-            updateRelatedVideos()
+            // 纯净模式不展示相关推荐：那都是陌生 UP 主的视频
+            if (!pureModeRepository.enabled) updateRelatedVideos()
         }.getOrThrow()
     }
 

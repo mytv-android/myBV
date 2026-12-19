@@ -60,6 +60,7 @@ import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
 import com.github.mytv.bv.appui.R
 import com.github.mytv.bv.entity.db.UserDB
+import com.github.mytv.bv.puremode.PureModeRepository
 import com.github.mytv.bv.repository.UserRepository
 import com.github.mytv.bv.ui.designsystem.adaptive.BvInputMode
 import com.github.mytv.bv.ui.designsystem.adaptive.LocalDeviceProfile
@@ -120,11 +121,13 @@ private fun FocusRequester.tryLockFocus(): Boolean =
  * - 电视（方向键）：方向键输入 u/d/l/r 序列，确认键确定，返回键删除一位；新密码留空直接按确认键 = 移除用户锁。
  * - 触屏：4 位数字键盘（存同一个 lock 字段，UnlockUser 会按数字键盘解锁）；有「移除用户锁」按钮。
  * - 旧密码是数字时（在手机上设置的）电视也用数字键盘；触屏遇到电视上设置的方向序列时显示方向键盘。
+ * - 纯净模式的守护账号：它的用户锁就是纯净模式的密码，修改会同步过去；开启期间不能移除。
  */
 @Composable
 fun UserLockScreen(nav: NavController) {
     val vm: UserSwitchViewModel = koinViewModel()
     val userRepository: UserRepository = koinInject()
+    val pureMode: PureModeRepository = koinInject()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val dpad = LocalDeviceProfile.current.input == BvInputMode.DPad
@@ -164,6 +167,8 @@ fun UserLockScreen(nav: NavController) {
                 runCatching { userRepository.updateUser(user.copy(lock = lock)) }
                     .onSuccess {
                         lockLogger.info { "update user lock for ${user.uid}" }
+                        // 纯净模式的密码跟着守护账号的用户锁走（user.lock 是修改前的锁）
+                        pureMode.onGuardLockChanged(oldLock = user.lock, newLock = lock)
                         toast(if (lock.isEmpty()) R.string.accounts_lock_removed else R.string.accounts_lock_saved)
                         vm.updateData()
                         nav.popBackStack()
@@ -193,7 +198,13 @@ fun UserLockScreen(nav: NavController) {
             LockStep.InputNew -> {
                 if (input.isBlank()) {
                     // 电视：不输入直接确认 = 移除密码（旧行为）；触屏用「移除用户锁」按钮
-                    if (dpad && user.lock.isNotBlank()) save(user, "")
+                    if (dpad && user.lock.isNotBlank()) {
+                        if (pureMode.isGuardUser(user.uid)) {
+                            toast(R.string.pure_mode_lock_is_password)
+                        } else {
+                            save(user, "")
+                        }
+                    }
                 } else {
                     firstInput = input
                     input = ""
@@ -378,7 +389,10 @@ fun UserLockScreen(nav: NavController) {
                                     contentAlignment = Alignment.Center,
                                 ) { LockInputText(input.toArrows()) }
                                 LockTip(stringResource(R.string.accounts_lock_tip_dpad))
-                                if (step == LockStep.InputNew && oldLock.isNotBlank()) {
+                                // 守护账号的用户锁是纯净模式的密码，不能移除，不给「留空 = 移除」的提示
+                                if (step == LockStep.InputNew && oldLock.isNotBlank() &&
+                                    !pureMode.isGuardUser(target?.uid ?: 0L)
+                                ) {
                                     LockTip(stringResource(R.string.accounts_lock_tip_dpad_remove))
                                 }
                             }
@@ -399,8 +413,10 @@ fun UserLockScreen(nav: NavController) {
                                 LockTip(stringResource(R.string.accounts_lock_tip_direction))
                             }
                         }
-                        // 触屏：已有密码时可直接移除
-                        if (!dpad && step == LockStep.InputNew && oldLock.isNotBlank()) {
+                        // 触屏：已有密码时可直接移除（纯净模式的守护账号除外）
+                        if (!dpad && step == LockStep.InputNew && oldLock.isNotBlank() &&
+                            !pureMode.isGuardUser(target?.uid ?: 0L)
+                        ) {
                             BvButton(
                                 text = stringResource(R.string.accounts_lock_remove),
                                 onClick = { target?.let { save(it, "") } },

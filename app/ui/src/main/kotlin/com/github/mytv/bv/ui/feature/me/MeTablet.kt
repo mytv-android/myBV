@@ -65,6 +65,7 @@ import com.github.mytv.bv.ui.navigation.LocalBottomBarPadding
 import com.github.mytv.bv.ui.navigation.LoginRoute
 import com.github.mytv.bv.ui.navigation.SeasonRoute
 import com.github.mytv.bv.ui.navigation.SpaceRoute
+import com.github.mytv.bv.ui.puremode.LocalPureMode
 import com.github.mytv.bv.ui.navigation.UserLockRoute
 import com.github.mytv.bv.ui.navigation.openVideo
 import com.github.mytv.bv.viewmodel.user.FollowViewModel
@@ -89,6 +90,15 @@ private fun paneGrid(columns: Int) = SubGridSpec(
 internal fun MeTablet(nav: NavController, state: MeState, onLogout: () -> Unit, foldPanes: FoldPanes? = null) {
     var pane by rememberSaveable { mutableStateOf(MeEntry.History) }
     var historyFilter by rememberSaveable { mutableStateOf(HistoryFilter.All) }
+    // 纯净模式没有追番：恢复出来的选中项要落回一个仍然存在的入口
+    val pureMode = LocalPureMode.current.enabled
+    LaunchedEffect(pureMode) {
+        if (pureMode) {
+            if (pane == MeEntry.Seasons) pane = MeEntry.History
+            // 历史只剩已关注 UP 主的视频，筛选标签不再显示，之前选的「番剧」要落回「全部」
+            historyFilter = HistoryFilter.All
+        }
+    }
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val barBottom = LocalBottomBarPadding.current
     val split = foldPanes?.takeIf { it.vertical }
@@ -115,7 +125,7 @@ internal fun MeTablet(nav: NavController, state: MeState, onLogout: () -> Unit, 
         ) {
             MeHeader(state, onLogin = { nav.navigate(LoginRoute) })
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                MeEntry.entries.forEach { entry ->
+                MeEntry.visible(LocalPureMode.current.enabled).forEach { entry ->
                     val selected = entry == pane
                     BvListItem(
                         title = stringResource(entry.title),
@@ -267,6 +277,7 @@ private fun ColumnScope.HistoryPane(
     onFilter: (HistoryFilter) -> Unit,
 ) {
     val data = state.data
+    val pure = LocalPureMode.current.enabled
     val gridState = rememberLazyGridState()
     gridState.LoadMoreEffect { if (data.entries.isNotEmpty()) data.loadMore() }
 
@@ -276,30 +287,36 @@ private fun ColumnScope.HistoryPane(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         PaneTitle(stringResource(R.string.me_history), Modifier.weight(1f, fill = false))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            HistoryFilter.entries.forEach { item ->
-                BvChip(text = stringResource(item.label), selected = item == filter, onClick = { onFilter(item) })
+        // 纯净模式下只剩已关注 UP 主的视频，「全部 / 视频 / 番剧」没有可筛的
+        if (!pure) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                HistoryFilter.entries.forEach { item ->
+                    BvChip(text = stringResource(item.label), selected = item == filter, onClick = { onFilter(item) })
+                }
             }
         }
     }
 
-    val entries = data.entries
+    // 已加载的条数（过滤前），只用来判断要不要继续翻页
+    val loaded = data.entries.size
     // 每次重组都按当前时间取「今天 0 点」，跨天后分组会立即更新；不能用列表长度做缓存 key。
     val today = startOfTodaySeconds()
-    // 历史或筛选条件变化时重新分组；直接观察 SnapshotStateList，避免每次重组都主动拷贝。
+    // 历史或筛选条件变化时重新分组；在 derivedStateOf 里读快照（纯净模式下已经只剩已关注
+    // UP 主的视频），避免每次重组都主动拷贝。
     val groups by remember(today, filter) {
         derivedStateOf {
-            val filtered = entries.filter { filter.accepts(it) }
+            val filtered = state.historySnapshot.filter { filter.accepts(it) }
             HistoryDay.entries.mapNotNull { day ->
                 filtered.filter { it.day(today) == day }.takeIf { it.isNotEmpty() }?.let { day to it }
             }
         }
     }
 
-    // 筛选「视频 / 番剧」后已加载的条目太少时继续翻页（网格项数不变时 LoadMoreEffect 不会再次触发），最多翻到 200 条
+    // 筛选「视频 / 番剧」后（纯净模式下「全部」也一样）剩下的条目太少时继续翻页（网格项数不变时
+    // LoadMoreEffect 不会再次触发），最多翻到 200 条
     val shown = groups.sumOf { it.second.size }
-    LaunchedEffect(filter, entries.size, data.loading, data.noMore) {
-        if (filter != HistoryFilter.All && shown < 12 && entries.size in 1..200 && !data.loading && !data.noMore) {
+    LaunchedEffect(filter, pure, loaded, data.loading, data.noMore) {
+        if ((filter != HistoryFilter.All || pure) && shown < 12 && loaded in 1..200 && !data.loading && !data.noMore) {
             data.loadMore()
         }
     }
@@ -312,7 +329,7 @@ private fun ColumnScope.HistoryPane(
         if (groups.isEmpty()) {
             EmptyOrLoading(
                 // 筛选后为空、还在自动翻页时按加载中显示
-                loading = data.loading || (entries.size in 1..200 && !data.noMore),
+                loading = data.loading || (loaded in 1..200 && !data.noMore),
                 modifier = Modifier.fillMaxSize(),
                 message = stringResource(R.string.history_empty),
                 onRetry = data::reload,

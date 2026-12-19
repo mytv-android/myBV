@@ -57,6 +57,8 @@ import com.github.mytv.bv.ui.feature.tools.SpeedTestScreen
 import com.github.mytv.bv.ui.feature.toview.ToViewScreen
 import com.github.mytv.bv.ui.feature.video.SeasonScreen
 import com.github.mytv.bv.ui.feature.video.VideoDetailScreen
+import com.github.mytv.bv.ui.puremode.PureModeDisableScreen
+import com.github.mytv.bv.ui.puremode.PureModeRouteGate
 import kotlin.math.sign
 
 /**
@@ -127,32 +129,47 @@ fun BvNavHost(nav: NavHostController, modifier: Modifier = Modifier) {
         popExitTransition = popExit,
     ) {
         composable<HomeRoute> { Screen { HomeScreen(nav) } }
-        composable<ShortsRoute> { Screen { ShortsScreen(nav, it.toRoute()) } }
-        composable<PgcRoute> { Screen { PgcScreen(nav) } }
+        composable<ShortsRoute> {
+            PureModeRouteGate(nav, ShortsRoute::class) { Screen { ShortsScreen(nav, it.toRoute()) } }
+        }
+        composable<PgcRoute> {
+            PureModeRouteGate(nav, PgcRoute::class) { Screen { PgcScreen(nav) } }
+        }
         composable<LiveRoute> { Screen { LiveScreen(nav) } }
         composable<LivePlayerRoute> { Screen { LivePlayerScreen(nav, it.toRoute()) } }
         composable<DynamicRoute> { Screen { DynamicScreen(nav) } }
         composable<MeRoute> { Screen { MeScreen(nav) } }
         composable<SearchRoute> { Screen { SearchScreen(nav, it.toRoute()) } }
         composable<VideoRoute> { Screen { VideoDetailScreen(nav, it.toRoute()) } }
-        composable<SeasonRoute> { Screen { SeasonScreen(nav, it.toRoute()) } }
+        composable<SeasonRoute> {
+            PureModeRouteGate(nav, SeasonRoute::class) { Screen { SeasonScreen(nav, it.toRoute()) } }
+        }
         composable<PlayerRoute> { Screen { PlayerScreen(nav, it.toRoute()) } }
         composable<SpaceRoute> { Screen { SpaceScreen(nav, it.toRoute()) } }
-        composable<TagRoute> { Screen { TagScreen(nav, it.toRoute()) } }
+        composable<TagRoute> {
+            PureModeRouteGate(nav, TagRoute::class) { Screen { TagScreen(nav, it.toRoute()) } }
+        }
         composable<DynamicDetailRoute> { Screen { DynamicDetailScreen(nav, it.toRoute()) } }
-        composable<PgcIndexRoute> { Screen { PgcIndexScreen(nav, it.toRoute()) } }
+        composable<PgcIndexRoute> {
+            PureModeRouteGate(nav, PgcIndexRoute::class) { Screen { PgcIndexScreen(nav, it.toRoute()) } }
+        }
         composable<PgcTimelineRoute> { entry ->
             val route = entry.toRoute<PgcTimelineRoute>()
-            Screen { PgcTimelineScreen(nav, initialDayOfWeek = route.dayOfWeek) }
+            PureModeRouteGate(nav, PgcTimelineRoute::class) {
+                Screen { PgcTimelineScreen(nav, initialDayOfWeek = route.dayOfWeek) }
+            }
         }
         composable<HistoryRoute> { Screen { HistoryScreen(nav) } }
         composable<FavoriteRoute> { Screen { FavoriteScreen(nav) } }
         composable<ToViewRoute> { Screen { ToViewScreen(nav) } }
-        composable<FollowingSeasonRoute> { Screen { FollowingSeasonScreen(nav) } }
+        composable<FollowingSeasonRoute> {
+            PureModeRouteGate(nav, FollowingSeasonRoute::class) { Screen { FollowingSeasonScreen(nav) } }
+        }
         composable<FollowingRoute> { Screen { FollowingScreen(nav) } }
         composable<AccountsRoute> { Screen { AccountsScreen(nav) } }
         composable<UserLockRoute> { Screen { UserLockScreen(nav) } }
         composable<LoginRoute> { Screen { LoginScreen(nav) } }
+        composable<PureModeDisableRoute> { Screen { PureModeDisableScreen(nav) } }
         composable<SettingsRoute> { Screen { SettingsScreen(nav, it.toRoute()) } }
         composable<LogsRoute> { Screen { LogsScreen(nav) } }
         composable<MediaCodecRoute> { Screen { MediaCodecScreen(nav) } }

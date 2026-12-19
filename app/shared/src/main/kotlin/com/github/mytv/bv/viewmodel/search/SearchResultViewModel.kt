@@ -60,11 +60,12 @@ class SearchResultViewModel(
 
     var enableProxySearchResult = false
 
-    fun update() {
+    /** [types] 是这次要请求的结果类型；默认四类全要，纯净模式只搜 UP 主。 */
+    fun update(types: List<SearchType> = SearchType.entries) {
         generation++
         resetPages()
         clearResults()
-        SearchType.entries.forEach { loadMore(it, true) }
+        types.forEach { loadMore(it, true) }
     }
 
     private fun resetPages() {

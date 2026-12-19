@@ -59,8 +59,11 @@ import com.github.mytv.bv.ui.designsystem.theme.BvType
 import com.github.mytv.bv.ui.navigation.AccountsRoute
 import com.github.mytv.bv.ui.navigation.LogsRoute
 import com.github.mytv.bv.ui.navigation.MediaCodecRoute
+import com.github.mytv.bv.ui.navigation.PureModeDisableRoute
 import com.github.mytv.bv.ui.navigation.SpeedTestRoute
+import com.github.mytv.bv.ui.navigation.TopLevel
 import com.github.mytv.bv.ui.navigation.UserLockRoute
+import com.github.mytv.bv.ui.navigation.navigateTopLevel
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.debounce
 
@@ -126,6 +129,8 @@ internal fun SettingsCategoryContent(
         SettingsCategory.Account -> AccountSettings(
             onAccounts = { nav.navigate(AccountsRoute) },
             onUserLock = { nav.navigate(UserLockRoute) },
+            onDisablePureMode = { nav.navigate(PureModeDisableRoute) },
+            onPureModeEnabled = { nav.navigateTopLevel(TopLevel.Home) },
             container = container,
         )
 

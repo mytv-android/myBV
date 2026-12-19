@@ -35,6 +35,7 @@ import com.github.mytv.bv.ui.navigation.AccountsRoute
 import com.github.mytv.bv.ui.navigation.FollowingRoute
 import com.github.mytv.bv.ui.navigation.HistoryRoute
 import com.github.mytv.bv.ui.navigation.LocalBottomBarPadding
+import com.github.mytv.bv.ui.puremode.LocalPureMode
 import com.github.mytv.bv.ui.navigation.LoginRoute
 import com.github.mytv.bv.ui.navigation.SettingsRoute
 
@@ -59,7 +60,7 @@ internal fun MePhone(nav: NavController, state: MeState, onLogout: () -> Unit) {
         MeHeader(state, onLogin = { nav.navigate(LoginRoute) })
 
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            MeEntry.Tiles.chunked(2).forEach { pair ->
+            MeEntry.tiles(LocalPureMode.current.enabled).chunked(2).forEach { pair ->
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     pair.forEach { entry ->
                         ColorTile(

@@ -14,6 +14,7 @@ import dev.aaa1115910.biliapi.http.BiliHttpApi
 import dev.aaa1115910.biliapi.http.entity.AuthFailureException
 import dev.aaa1115910.biliapi.repositories.VideoActionRepository
 import com.github.mytv.bv.tv.TvLauncherPublisher
+import com.github.mytv.bv.puremode.FollowedUpRepository
 import com.github.mytv.bv.util.Prefs
 import com.github.mytv.bv.util.WidgetSignals
 import com.github.mytv.bv.util.fInfo
@@ -45,6 +46,7 @@ import org.koin.android.annotation.KoinViewModel
 class VideoActionsViewModel(
     private val videoActionRepository: VideoActionRepository,
     private val tvPublisher: TvLauncherPublisher,
+    private val followedUps: FollowedUpRepository,
 ) : ViewModel() {
     companion object {
         private val logger = KotlinLogging.logger { }
@@ -394,6 +396,8 @@ class VideoActionsViewModel(
                         following = checked ?: !isFollowing
                         followerCount = followerCount?.plus(if (isFollowing) -1 else 1)?.coerceAtLeast(0)
                     }
+                    // 纯净模式的关注名单跟着变
+                    followedUps.onFollowChanged(mid, checked ?: !isFollowing)
                     _events.tryEmit(VideoActionEvent.Succeeded(action))
                 }.onFailure {
                     if (it is CancellationException) throw it

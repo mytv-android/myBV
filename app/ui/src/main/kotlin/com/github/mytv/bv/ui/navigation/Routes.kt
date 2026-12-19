@@ -46,6 +46,8 @@ data class PlayerRoute(
 @Serializable data object FollowingRoute
 @Serializable data object AccountsRoute
 @Serializable data object UserLockRoute
+/** 关闭纯净模式：验证守护账号的用户锁密码。 */
+@Serializable data object PureModeDisableRoute
 @Serializable data object LoginRoute
 
 /** "" = 分类列表；"appearance" "play" "danmaku" "subtitle" "network" "account" "storage" "about" */
