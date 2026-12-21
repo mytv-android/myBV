@@ -14,6 +14,12 @@ class InstallFallbackPolicyTest {
     }
 
     @Test
+    fun `legacy android versions hand the apk to the system installer before a session`() {
+        assertTrue(preferSystemInstallerBeforeSession(30))
+        assertFalse(preferSystemInstallerBeforeSession(31))
+    }
+
+    @Test
     fun `package and device failures keep the original reason`() {
         assertFalse(shouldFallbackToSystemInstaller(PackageInstaller.STATUS_FAILURE_INVALID))
         assertFalse(shouldFallbackToSystemInstaller(PackageInstaller.STATUS_FAILURE_CONFLICT))

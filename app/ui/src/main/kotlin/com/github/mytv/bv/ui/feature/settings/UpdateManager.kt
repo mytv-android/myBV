@@ -383,6 +383,22 @@ internal object UpdateManager {
         }
         pendingConfirmation = null
         activeSessionId = null
+        if (appForeground && preferSystemInstallerBeforeSession(Build.VERSION.SDK_INT) &&
+            launchSystemInstaller(context, apk)
+        ) {
+            _state.update {
+                it.copy(
+                    status = UpdateStatus.Installing,
+                    awaitingPermission = false,
+                    awaitingConfirmation = false,
+                    awaitingSystemInstaller = true,
+                    errorDetail = null,
+                )
+            }
+            updateLogger.info { "Handed verified update APK to the ROM installer before session" }
+            cancelUpdateNotifications(context)
+            return
+        }
         val result = try {
             installViaSession(context, apk) { sessionId -> activeSessionId = sessionId }
         } catch (t: Throwable) {
@@ -480,25 +496,56 @@ internal object UpdateManager {
         _state.update { it.copy(awaitingConfirmation = true) }
     }
 
-    /** 页面上的「打开安装确认」入口；失败时保留 Intent，并重新给出通知入口。 */
+    /** 页面上的「打开安装确认」入口；失败时自动改用系统安装器，没有可用安装器才报错。 */
     fun launchPendingConfirmation(context: Context): Boolean {
         val confirm = pendingConfirmation ?: return false
         val launched = runCatching {
             context.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }.isSuccess
-        if (!launched) {
-            _state.update {
-                it.copy(
-                    errorDetail = context.getString(
-                        com.github.mytv.bv.appui.R.string.settings_update_install_confirm_launch_failed
-                    )
-                )
-            }
-            showConfirmationNotification(context, confirm)
-        } else {
+        if (launched) {
             _state.update { it.copy(errorDetail = null) }
+            return true
         }
-        return launched
+        val detail = context.getString(
+            com.github.mytv.bv.appui.R.string.settings_update_install_confirm_launch_failed
+        )
+        updateLogger.warn { "Failed to launch install confirmation; trying system installer" }
+        if (!onInstallConfirmationUnavailable(context, detail)) {
+            showFailureNotification(context, detail)
+        }
+        return false
+    }
+
+    /**
+     * 系统返回了确认 Intent，但这台 ROM 没有任何 Activity 能处理它（例如 CONFIRM_INSTALL）。
+     * 这是 PENDING_USER_ACTION 分支，不会走失败状态的自动兜底；有安装权限且 APK 仍在时
+     * 改交 ROM 自带安装器，否则停在错误卡片。
+     */
+    fun onInstallConfirmationUnavailable(context: Context, detail: String): Boolean {
+        updateLogger.warn { "Install confirmation unavailable: $detail" }
+        pendingConfirmation = null
+        val apk = installingApk
+        if (!installFallbackTried && canInstallPackages(context) && apk != null && apk.exists()) {
+            if (appForeground) {
+                installFallbackTried = true
+                scope.launch { fallbackToSystemInstaller(context, apk) }
+            } else {
+                installFallbackPending = true
+                _state.update {
+                    it.copy(
+                        status = UpdateStatus.Installing,
+                        awaitingPermission = false,
+                        awaitingConfirmation = false,
+                        awaitingSystemInstaller = true,
+                        errorDetail = null,
+                    )
+                }
+                updateLogger.info { "Deferring system installer fallback until app is foreground" }
+            }
+            return true
+        }
+        setInstallError(detail)
+        return false
     }
 
     fun onInstallSuccess() {

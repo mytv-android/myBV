@@ -26,6 +26,13 @@ internal const val EXTRA_UPDATE_SESSION_ID = "com.github.mytv.bv.extra.UPDATE_SE
 internal fun installStatusAction(context: Context): String =
     "${context.packageName}.action.UPDATE_INSTALL_STATUS"
 
+/**
+ * Android 12 以下 PackageInstaller 会话必然要求用户确认，而部分电视 ROM 的安装包管理器
+ * 不处理系统给出的确认 Intent（如 CONFIRM_INSTALL）；先交给 ROM 自带安装器更稳妥。
+ */
+internal fun preferSystemInstallerBeforeSession(sdkInt: Int): Boolean =
+    sdkInt < Build.VERSION_CODES.S
+
 /** Android 8 起，发起安装前必须获得本应用专属的「安装未知应用」授权。 */
 internal fun canInstallPackages(context: Context): Boolean =
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {

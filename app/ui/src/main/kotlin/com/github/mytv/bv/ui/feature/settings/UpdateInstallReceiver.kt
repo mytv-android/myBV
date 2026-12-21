@@ -67,10 +67,10 @@ class UpdateInstallReceiver : BroadcastReceiver() {
                     return
                 }
                 UpdateManager.onInstallConfirmationRequired(confirm)
-                // Android 10+ 的后台启动限制可能静默拦截，startActivity 不抛异常也照发通知。
-                showConfirmationNotification(context, confirm)
-                runCatching { context.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-                    .onFailure { installReceiverLogger.warn(it) { "Failed to launch install confirmation" } }
+                if (UpdateManager.launchPendingConfirmation(context)) {
+                    // Android 10+ 的后台启动限制可能静默拦截，startActivity 不抛异常也照发通知。
+                    showConfirmationNotification(context, confirm)
+                }
             }
 
             PackageInstaller.STATUS_SUCCESS -> {
