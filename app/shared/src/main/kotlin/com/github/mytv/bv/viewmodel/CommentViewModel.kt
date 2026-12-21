@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
+import dev.aaa1115910.biliapi.entity.ApiType
 import dev.aaa1115910.biliapi.entity.reply.Comment
 import dev.aaa1115910.biliapi.entity.reply.CommentPage
 import dev.aaa1115910.biliapi.entity.reply.CommentRepliesData
@@ -68,6 +69,10 @@ class CommentViewModel(
 
     internal var commentsRequestOverride: (suspend () -> CommentsData)? = null
     internal var repliesRequestOverride: (suspend () -> CommentRepliesData)? = null
+    internal var apiTypeProvider: () -> ApiType = { Prefs.apiType }
+
+    private var commentsApiType: ApiType? = null
+    private var repliesApiType: ApiType? = null
 
     suspend fun loadMoreComment() {
         commentsLoadMutex.withLock { loadMoreCommentLocked() }
@@ -80,17 +85,32 @@ class CommentViewModel(
         }
         updatingComments = true
         commentsLoadFailed = false
-        logger.fInfo { "Load more comments: [commentId=$commentId, commentType=$commentType, page=$nextCommentPage]" }
+        val apiType = apiTypeProvider()
+        if (commentsApiType != null && commentsApiType != apiType) {
+            // 游标格式随接口不同：旧接口的 offset 不能喂给新接口，切接口后从头拉
+            logger.fInfo { "Comment api changed: [$commentsApiType -> $apiType], reset comments" }
+            nextCommentPage = CommentPage()
+            comments.clear()
+            hasMoreComments = true
+        }
+        commentsApiType = apiType
+        val requestedPage = nextCommentPage
+        val requestedId = commentId
+        val requestedType = commentType
+        logger.fInfo { "Load more comments: [apiType=$apiType, commentId=$commentId, commentType=$commentType, page=$requestedPage]" }
         try {
             val commentsData = commentsRequestOverride?.invoke() ?: commentRepository.getComments(
-                id = commentId,
-                type = commentType,
-                page = nextCommentPage,
+                id = requestedId,
+                type = requestedType,
+                page = requestedPage,
                 sort = commentSort,
-                preferApiType = Prefs.apiType
+                preferApiType = apiType
             )
-            nextCommentPage = commentsData.nextPage
-            hasMoreComments = commentsData.hasNext
+            if (commentId != requestedId || commentType != requestedType) {
+                logger.fInfo { "Discard stale comments: [from=$requestedId/$requestedType, current=$commentId/$commentType]" }
+                return
+            }
+            val nextPage = commentsData.nextPage
             val firstPage = comments.isEmpty()
             // 接口把置顶评论单独返回：只在第一页插到列表最前
             if (firstPage) {
@@ -107,6 +127,14 @@ class CommentViewModel(
                 comments.clear()
                 comments.addAll(ordered)
             }
+            nextCommentPage = nextPage
+            val hasValidCursor = when (apiType) {
+                ApiType.Web -> nextPage.nextWebPage.isNotBlank()
+                ApiType.App -> nextPage.nextAppPage.isNotBlank()
+            }
+            val reachedEnd = commentsData.totalCount?.let { comments.size >= it } ?: false
+            hasMoreComments = commentsData.hasNext && hasValidCursor &&
+                nextPage != requestedPage && !reachedEnd
             delay(300)
         } catch (e: CancellationException) {
             throw e
@@ -150,20 +178,50 @@ class CommentViewModel(
         }
         updatingReplies = true
         repliesLoadFailed = false
-        logger.fInfo { "Load more replies, commentId=$commentId, commentType=$commentType, page=$nextCommentReplyPage" }
+        val apiType = apiTypeProvider()
+        if (repliesApiType != null && repliesApiType != apiType) {
+            logger.fInfo { "Reply api changed: [$repliesApiType -> $apiType], reset replies" }
+            nextCommentReplyPage = CommentReplyPage()
+            replies.clear()
+            hasMoreReplies = true
+        }
+        repliesApiType = apiType
+        val requestedPage = nextCommentReplyPage
+        val requestedRpid = rpid
+        val requestedCommentId = commentId
+        val requestedType = commentType
+        logger.fInfo { "Load more replies: [apiType=$apiType, commentId=$commentId, commentType=$commentType, rpid=$rpid, page=$requestedPage]" }
         try {
             val commentRepliesData = repliesRequestOverride?.invoke() ?: commentRepository.getCommentReplies(
-                rpid = rpid,
-                type = commentType,
-                commentId = commentId,
-                page = nextCommentReplyPage,
+                rpid = requestedRpid,
+                type = requestedType,
+                commentId = requestedCommentId,
+                page = requestedPage,
                 sort = replySort,
-                preferApiType = Prefs.apiType
+                preferApiType = apiType
             )
-            nextCommentReplyPage = commentRepliesData.nextPage
-            hasMoreReplies = commentRepliesData.hasNext
-            if (replyRootComment == null) replyRootComment = commentRepliesData.rootComment
-            replies.addAll(commentRepliesData.replies)
+            if (rpid != requestedRpid || commentId != requestedCommentId || commentType != requestedType) {
+                logger.fInfo { "Discard stale replies: [from=$requestedCommentId/$requestedRpid, current=$commentId/$rpid]" }
+                return
+            }
+            val nextPage = commentRepliesData.nextPage
+            val root = commentRepliesData.rootComment
+            if (replyRootComment == null) replyRootComment = root
+            if (root.repliesCount > 0) rpCount = root.repliesCount
+            val knownIds = replies.mapTo(HashSet()) { it.rpid }
+            replyRootComment?.let { knownIds.add(it.rpid) }
+            commentRepliesData.replies.forEach { reply ->
+                if (knownIds.add(reply.rpid)) replies.add(reply)
+            }
+            nextCommentReplyPage = nextPage
+            val hasValidCursor = when (apiType) {
+                ApiType.Web -> nextPage.nextWebPage > 0
+                ApiType.App -> nextPage.nextAppPage.isNotBlank()
+            }
+            val total = root.repliesCount.takeIf { it > 0 } ?: rpCount.takeIf { it > 0 }
+            val reachedEnd = total?.let { replies.size >= it } ?: false
+            hasMoreReplies = commentRepliesData.hasNext && hasValidCursor &&
+                nextPage != requestedPage && !reachedEnd
             delay(300)
         } catch (e: CancellationException) {
             throw e

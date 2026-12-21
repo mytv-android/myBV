@@ -95,23 +95,27 @@ class CommentRepository(
             }
 
             ApiType.App -> {
-                val appReplies = replyStub?.detailList(
-                    detailListReq {
-                        this.oid = commentId
-                        this.type = type
-                        root = rpid
-                        mode = when (sort) {
-                            CommentSort.Hot -> Mode.MAIN_LIST_HOT
-                            CommentSort.HotAndTime -> Mode.DEFAULT
-                            CommentSort.Time -> Mode.MAIN_LIST_TIME
+                runCatching {
+                    val appReplies = replyStub?.detailList(
+                        detailListReq {
+                            this.oid = commentId
+                            this.type = type
+                            root = rpid
+                            mode = when (sort) {
+                                CommentSort.Hot -> Mode.MAIN_LIST_HOT
+                                CommentSort.HotAndTime -> Mode.DEFAULT
+                                CommentSort.Time -> Mode.MAIN_LIST_TIME
+                            }
+                            pagination = feedPagination {
+                                pageSize = 20
+                                offset = page.nextAppPage
+                            }
                         }
-                        pagination = feedPagination {
-                            pageSize = 20
-                            offset = page.nextAppPage
-                        }
-                    }
-                ) ?: throw IllegalStateException("Reply stub is not initialized")
-                return CommentRepliesData.fromCommentReplyList(appReplies)
+                    ) ?: throw IllegalStateException("Reply stub is not initialized")
+                    return CommentRepliesData.fromCommentReplyList(appReplies)
+                }.onFailure {
+                    handleGrpcException(it)
+                }.getOrThrow()
             }
         }
     }

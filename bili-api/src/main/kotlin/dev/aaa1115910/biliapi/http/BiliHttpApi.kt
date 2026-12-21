@@ -2253,7 +2253,12 @@ object BiliHttpApi {
             parameter("mode", mode)
             parameter("pagination_str", paginationStr)
             //parameter("web_location", webLocation)
-            sessData?.let { header("Cookie", "SESSDATA=$sessData;buvid3=$buvid3;") }
+            // 未登录时不能带 SESSDATA/buvid Cookie：服务端会只给 3 条并标 is_end=true
+            if (sessData.isNullOrBlank()) {
+                skipAddBuvid3Cookie()
+            } else {
+                header("Cookie", "SESSDATA=$sessData;buvid3=$buvid3;")
+            }
         }.body()
 
     suspend fun getCommentReplies(
@@ -2270,7 +2275,7 @@ object BiliHttpApi {
         parameter("root", root)
         parameter("ps", pageSize)
         parameter("pn", pageNumber)
-        sessData?.let { header("Cookie", "SESSDATA=$it;buvid3=${buvid3.orEmpty()};") }
+        sessData?.takeIf { it.isNotBlank() }?.let { header("Cookie", "SESSDATA=$it;buvid3=${buvid3.orEmpty()};") }
     }.body()
 
     suspend fun getSeasonIdByAvid(

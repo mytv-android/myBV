@@ -25,7 +25,9 @@ data class CommentsData(
     /** 接口单独返回的置顶评论（UP 置顶 / 管理员置顶 / 投票置顶） */
     val topReplies: List<Comment> = emptyList(),
     val nextPage: CommentPage = CommentPage(),
-    val hasNext: Boolean
+    val hasNext: Boolean,
+    /** 评论区总数；接口未下发或为 0 时按未知处理 */
+    val totalCount: Int? = null,
 ) {
     companion object {
         fun fromCommentData(commentData: dev.aaa1115910.biliapi.http.entity.reply.CommentData): CommentsData {
@@ -40,9 +42,10 @@ data class CommentsData(
                 comments = commentData.replies.map { Comment.fromReply(it) },
                 topReplies = topReplies,
                 nextPage = CommentPage(
-                    nextWebPage = commentData.cursor.paginationReply?.nextOffset ?: ""
+                    nextWebPage = nextOffset ?: ""
                 ),
-                hasNext = commentData.cursor.isEnd.not() && nextOffset != null
+                hasNext = commentData.cursor.isEnd.not() && !nextOffset.isNullOrBlank(),
+                totalCount = commentData.cursor.allCount?.takeIf { it > 0 }
             )
         }
 
@@ -53,13 +56,18 @@ data class CommentsData(
                 if (mainListReply.hasAdminTop()) add(Comment.fromReplyInfo(mainListReply.adminTop, isPinned = true))
                 if (mainListReply.hasVoteTop()) add(Comment.fromReplyInfo(mainListReply.voteTop, isPinned = true))
             }.distinctBy { it.rpid }
+            val nextOffset = mainListReply.paginationReply.nextOffset
             return CommentsData(
                 comments = mainListReply.repliesList.map { Comment.fromReplyInfo(it) },
                 topReplies = topReplies,
                 nextPage = CommentPage(
-                    nextAppPage = mainListReply.paginationReply.nextOffset
+                    nextAppPage = nextOffset
                 ),
-                hasNext = mainListReply.cursor.isEnd.not()
+                hasNext = mainListReply.cursor.isEnd.not() && nextOffset.isNotBlank(),
+                totalCount = mainListReply.subjectControl.count
+                    .takeIf { mainListReply.hasSubjectControl() && it > 0 }
+                    ?.coerceAtMost(Int.MAX_VALUE.toLong())
+                    ?.toInt()
             )
         }
     }
@@ -127,10 +135,14 @@ data class Comment(
                 emotes = reply.content.emoteMap.values.map { Emote.fromEmote(it) },
                 pictures = reply.content.picturesList.map { Picture.fromPicture(it) },
                 replies = reply.repliesList.map { fromReplyInfo(it) },
-                // 「共230条回复」「230条回复」等文案不固定，直接取第一段数字
-                repliesCount = runCatching {
-                    replyCountRegex.find(reply.replyControl.subReplyEntryText.orEmpty())?.value?.toInt()
-                }.getOrNull() ?: 0,
+                // App 接口直接下发数字，文案只在缺省时兜底
+                repliesCount = reply.count
+                    .takeIf { it > 0 }
+                    ?.coerceAtMost(Int.MAX_VALUE.toLong())
+                    ?.toInt()
+                    ?: runCatching {
+                        replyCountRegex.find(reply.replyControl.subReplyEntryText.orEmpty())?.value?.toInt()
+                    }.getOrNull() ?: 0,
                 isPinned = isPinned || reply.replyControl.isUpTop ||
                     reply.replyControl.isAdminTop || reply.replyControl.isVoteTop
             )

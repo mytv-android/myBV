@@ -20,13 +20,14 @@ data class CommentRepliesData(
         }
 
         fun fromCommentReplyList(detailListReply: bilibili.main.community.reply.v1.DetailListReply): CommentRepliesData {
+            val nextOffset = detailListReply.paginationReply.nextOffset
             return CommentRepliesData(
                 rootComment = Comment.fromReplyInfo(detailListReply.root),
                 replies = detailListReply.root.repliesList.map { Comment.fromReplyInfo(it) },
                 nextPage = CommentReplyPage(
-                    nextAppPage = detailListReply.paginationReply.nextOffset
+                    nextAppPage = nextOffset
                 ),
-                hasNext = detailListReply.cursor.isEnd.not()
+                hasNext = detailListReply.cursor.isEnd.not() && nextOffset.isNotBlank()
             )
         }
     }
