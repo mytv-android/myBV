@@ -41,7 +41,7 @@ import com.github.mytv.bv.ui.designsystem.component.BvChip
 import com.github.mytv.bv.ui.designsystem.component.BvIconButton
 import com.github.mytv.bv.ui.designsystem.component.BvIconButtonStyle
 import com.github.mytv.bv.ui.designsystem.component.SectionHeader
-import com.github.mytv.bv.ui.designsystem.component.TvBackdrop
+import com.github.mytv.bv.ui.designsystem.component.TvDetailBackdrop
 import com.github.mytv.bv.ui.designsystem.component.VideoCard
 import com.github.mytv.bv.ui.designsystem.component.safeLazyKey
 import com.github.mytv.bv.ui.designsystem.focus.TvColumnPivot
@@ -61,7 +61,7 @@ internal data class TvDetailAction(
 
 /**
  * 电视视频详情（原型 `detailTv`，CoverTheme 强制深色由调用方提供）：
- * 氛围光 + 70% 高的全幅背景；左上信息区（Eyebrow、标题、UP 主行、简介、按钮行），
+ * 氛围光 + 铺满全屏的封面背景；左上信息区（Eyebrow、标题、UP 主行、简介、按钮行），
  * 初始焦点在「▶ 继续 P{n} · {mm:ss}」/「▶ 播放」；下方选集 / 合集 / 相关推荐卡片行（枢轴滚动）。
  */
 @Composable
@@ -84,7 +84,7 @@ internal fun VideoDetailTv(
     Box(Modifier.fillMaxSize()) {
         // Ambient 已经用 surface 铺底，这里不再重复画一层全屏背景
         Ambient(ui.cover, Modifier.fillMaxSize())
-        TvBackdrop(ui.cover, Modifier.fillMaxSize(), heightFraction = 0.70f)
+        TvDetailBackdrop(ui.cover, Modifier.fillMaxSize())
 
         Column(
             Modifier

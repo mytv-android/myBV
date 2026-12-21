@@ -1,5 +1,12 @@
 package com.github.mytv.bv.ui.designsystem.component
 
+import android.graphics.Bitmap
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
+import android.graphics.RectF
+import android.graphics.Shader
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -14,14 +21,24 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.graphics.applyCanvas
+import androidx.core.graphics.createBitmap
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
+import coil.size.Size
+import coil.size.pxOrElse
+import coil.transform.Transformation
+import kotlin.math.roundToInt
 
 /**
- * 原型 `.m-backdrop`（电视全幅背景）：右上角，宽 74%、高 76%（视频详情 70%）。
+ * 原型 `.m-backdrop`（电视全幅背景）：右上角，宽 74%、高 76%。
  * 叠横向（surface → surface α0.7 @30% → 透明 @62%）与纵向（底部 2% surface → 48% 透明）两层渐变。
+ * 渐变以不透明的 surface 收尾，只能放在纯 surface 底上（首页、影视）：
+ * 压在氛围光上时，封面框的左缘和底缘会从氛围光突变成一块纯 surface，详情页用 [TvDetailBackdrop]。
  */
 @Composable
-fun TvBackdrop(cover: String?, modifier: Modifier = Modifier, heightFraction: Float = 0.76f) {
+fun TvBackdrop(cover: String?, modifier: Modifier = Modifier) {
     val surface = MaterialTheme.colorScheme.surface
     val horizontal = remember(surface) {
         Brush.horizontalGradient(
@@ -41,7 +58,7 @@ fun TvBackdrop(cover: String?, modifier: Modifier = Modifier, heightFraction: Fl
             Modifier
                 .align(Alignment.TopEnd)
                 .fillMaxWidth(0.74f)
-                .fillMaxHeight(heightFraction)
+                .fillMaxHeight(0.76f)
         ) {
             Crossfade(
                 targetState = cover,
@@ -67,5 +84,107 @@ fun TvBackdrop(cover: String?, modifier: Modifier = Modifier, heightFraction: Fl
                     }
             )
         }
+    }
+}
+
+/**
+ * 详情页蒙版的节点：(位置, 不透明度)。横向、纵向各一条，相乘后就是封面的不透明度。
+ * 只有 alpha、不随主题变，所以做成常量。
+ *
+ * 横向：屏幕左缘 15%，到信息栏右缘（48 + 520dp，约 59%）才升到 25%，之后放开，75% 处完全显现。
+ * 信息栏整段都压在 25% 以下的封面上，可读性等同原来的纯氛围光。
+ * 纵向：42% 高度内完全显现，往下渐隐到 82% 处的 30% 并保持到屏幕底，封面看得出一直延伸到底。
+ */
+private val DetailHorizontalFade = listOf(0f to 0.15f, 0.59f to 0.25f, 0.75f to 1f)
+private val DetailVerticalFade = listOf(0.42f to 1f, 0.82f to 0.3f)
+
+/**
+ * 电视详情页的全屏背景：封面铺满整个父容器，左侧与底部经蒙版渐隐，露出下面的 [Ambient]。
+ *
+ * 和 [TvBackdrop] 的区别是渐隐靠降低封面自身的不透明度，而不是叠一层不透明的 surface：
+ * 封面与氛围光是平滑过渡的，四边都没有硬边，也不会在 70% 高度处「短一截」。必须叠在 [Ambient] 上面用。
+ *
+ * 蒙版在解码时由 [DetailFadeTransformation] 写进位图的 alpha，绘制时就是一张普通位图，
+ * 不必每帧为它开全屏离屏图层。
+ */
+@Composable
+fun TvDetailBackdrop(cover: String?, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    Box(modifier.fillMaxSize()) {
+        Crossfade(
+            targetState = cover,
+            animationSpec = MaterialTheme.motionScheme.slowEffectsSpec(),
+            label = "tvDetailBackdrop",
+        ) { url ->
+            if (!url.isNullOrEmpty()) {
+                val request = remember(url, context) {
+                    ImageRequest.Builder(context)
+                        .data(url)
+                        // 蒙版在软件位图上烘焙，封面原图也直接解码成软件位图
+                        .allowHardware(false)
+                        .transformations(DetailFadeTransformation)
+                        .build()
+                }
+                AsyncImage(
+                    model = request,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+    }
+}
+
+/** 把节点铺成一条从 (x0, y0) 到 (x1, y1) 的渐变，两端之外各保持端点的不透明度。 */
+private fun List<Pair<Float, Float>>.toShader(x0: Float, y0: Float, x1: Float, y1: Float): Shader =
+    LinearGradient(
+        x0, y0, x1, y1,
+        // 只有 alpha 有意义（乘法见下面的 DST_IN），RGB 取 0
+        map { (_, alpha) -> (alpha * 255).roundToInt() shl 24 }.toIntArray(),
+        map { (at, _) -> at }.toFloatArray(),
+        Shader.TileMode.CLAMP,
+    )
+
+/**
+ * 把蒙版烘进封面位图的 alpha：先按 [ContentScale.Crop] 把封面铺满目标尺寸，
+ * 再用 DST_IN 依次乘上横向、纵向两条渐变。只在解码后做一次。
+ */
+private object DetailFadeTransformation : Transformation {
+    override val cacheKey = "DetailFade"
+
+    override suspend fun transform(input: Bitmap, size: Size): Bitmap {
+        val width = size.width.pxOrElse { input.width }
+        val height = size.height.pxOrElse { input.height }
+        val output = createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        output.applyCanvas {
+            // 同 ContentScale.Crop：等比放大到盖满后居中，多出的部分落在画布外
+            val scale = maxOf(width.toFloat() / input.width, height.toFloat() / input.height)
+            val drawWidth = input.width * scale
+            val drawHeight = input.height * scale
+            drawBitmap(
+                input,
+                null,
+                RectF(
+                    (width - drawWidth) / 2f,
+                    (height - drawHeight) / 2f,
+                    (width + drawWidth) / 2f,
+                    (height + drawHeight) / 2f,
+                ),
+                Paint(Paint.FILTER_BITMAP_FLAG),
+            )
+
+            // DST_IN 只保留源的不透明度，蒙版的颜色无关
+            val mask = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN) }
+            drawRect(
+                0f, 0f, width.toFloat(), height.toFloat(),
+                mask.apply { shader = DetailHorizontalFade.toShader(0f, 0f, width.toFloat(), 0f) },
+            )
+            drawRect(
+                0f, 0f, width.toFloat(), height.toFloat(),
+                mask.apply { shader = DetailVerticalFade.toShader(0f, 0f, 0f, height.toFloat()) },
+            )
+        }
+        return output
     }
 }
