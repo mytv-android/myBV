@@ -1,6 +1,7 @@
 package com.github.mytv.bv.ui.feature.live
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import com.github.mytv.bv.repository.UserRepository
@@ -34,6 +35,8 @@ fun LiveScreen(
         FollowingLivePage(nav, vm, login)
         return
     }
+    // “关注”后面要写有几个人在播，进来就读
+    LaunchedEffect(login) { vm.ensureFollowing(login) }
     // 竖向分隔（书本半开 / 双屏跨屏）：筛选与网格各占一块逻辑屏
     val foldPanes = rememberFoldPanes()?.takeIf { !embedded && it.vertical && it.isUsable(300.dp) }
 

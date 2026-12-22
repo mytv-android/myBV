@@ -1,5 +1,6 @@
 package dev.aaa1115910.biliapi.repositories
 
+import dev.aaa1115910.biliapi.entity.live.LiveQuality
 import dev.aaa1115910.biliapi.http.BiliLiveHttpApi
 import dev.aaa1115910.biliapi.http.entity.live.AreaLiveListResult
 import dev.aaa1115910.biliapi.http.entity.live.FollowLiveResponse
@@ -9,6 +10,7 @@ import dev.aaa1115910.biliapi.http.entity.live.LiveRecommendResponse
 import dev.aaa1115910.biliapi.http.entity.live.PlayCodec
 import dev.aaa1115910.biliapi.http.entity.live.RoomInfoData
 import dev.aaa1115910.biliapi.http.entity.live.RoomPlayInfoV2Data
+import kotlinx.coroutines.CancellationException
 import org.koin.core.annotation.Single
 
 /**
@@ -67,17 +69,19 @@ class LiveRepository(
      *
      * @param roomId 直播间号（短号或长号）
      * @param qn 画质（0 = 自动）
+     * @param onlyAudio 只要声音，失败时不降级到带画面的旧接口
      */
-    suspend fun getRoomPlayInfo(roomId: Int, qn: Int = 0): LivePlayInfo {
+    suspend fun getRoomPlayInfo(roomId: Int, qn: Int = 0, onlyAudio: Boolean = false): LivePlayInfo {
         val realRoomId = runCatching {
             BiliLiveHttpApi.getRoomInit(roomId).getResponseData().roomId
         }.getOrDefault(roomId)
         return runCatching {
             resolvePlayInfo(
-                BiliLiveHttpApi.getRoomPlayInfoV2(realRoomId, qn, authRepository.sessionData)
+                BiliLiveHttpApi.getRoomPlayInfoV2(realRoomId, qn, authRepository.sessionData, onlyAudio)
                     .getResponseData()
             )
-        }.getOrElse {
+        }.getOrElse { error ->
+            if (error is CancellationException || onlyAudio) throw error
             // v2 失败时降级旧接口
             val playUrl = BiliLiveHttpApi.getLiveRoomPlayInfo(realRoomId).getResponseData().playUrl
                 ?: BiliLiveHttpApi.getLiveStreamUrl(realRoomId, qn).getResponseData()
@@ -105,7 +109,7 @@ class LiveRepository(
             .flatMap { it.acceptQn }
             .distinct()
         val qualities = acceptQns.sortedByDescending { it }.mapNotNull { qn ->
-            qnDescMap[qn]?.let { desc -> qn to desc }
+            LiveQuality.name(qn, qnDescMap[qn])?.let { name -> qn to name }
         }
 
         val codec = pickBestCodec(data)

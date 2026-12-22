@@ -49,6 +49,7 @@ import com.github.mytv.bv.ui.designsystem.focus.TvColumnPivot
 import com.github.mytv.bv.ui.designsystem.focus.onBvKey
 import com.github.mytv.bv.ui.feature.home.EmptyOrLoading
 import com.github.mytv.bv.ui.feature.home.LoadMoreEffect
+import com.github.mytv.bv.ui.feature.message.focusSoon
 import com.github.mytv.bv.ui.feature.timeline.tryRequestFocus
 import com.github.mytv.bv.ui.navigation.LivePlayerRoute
 import com.github.mytv.bv.viewmodel.live.LiveHomeViewModel
@@ -59,7 +60,7 @@ private val TvContentTop = 74.dp
 /**
  * 电视直播页（对齐 HomeTv）：顶栏标签（聚焦即选中）+ 4 列网格，TvColumnPivot 焦点枢轴滚动，
  * 内容滚到顶栏下面时隐藏顶栏；滚动到最后一行附近加载更多（LoadMoreEffect 对遥控器滚动同样生效）。
- * 「分区」页 = 一级分区 / 子分区两行 chips + 网格。
+ * 「分区」页 = 常用分区 / 一级分区 / 子分区 chips + 网格。
  */
 @Composable
 internal fun LiveTv(
@@ -93,7 +94,9 @@ internal fun LiveTv(
         when (chip) {
             LiveTabRecommend -> vm.ensureRecommend()
             LiveTabFollowing -> vm.ensureFollowing(login)
-            else -> vm.ensureAreaList()
+            LiveTabArea -> vm.ensureAreaList()
+            // 赛程自己加载
+            else -> Unit
         }
     }
 
@@ -103,7 +106,9 @@ internal fun LiveTv(
             when (chip) {
                 LiveTabRecommend -> recommendGrid.isNearTop(topThreshold)
                 LiveTabFollowing -> followingGrid.isNearTop(topThreshold)
-                else -> areaGrid.isNearTop(topThreshold)
+                LiveTabArea -> areaGrid.isNearTop(topThreshold)
+                // 赛程排在顶栏下面，不会滚到它底下
+                else -> true
             }
         }
     }
@@ -161,10 +166,19 @@ internal fun LiveTv(
                 )
             }
 
+            LiveTabMatch -> TvMatchContent(
+                contentTop = contentTop,
+                onOpenRoom = { nav.navigate(LivePlayerRoute(it)) },
+                entryPending = entryPending,
+                fallbackRequester = chipRequesters[LiveTabMatch],
+                onEntryDone = { finishEntry() },
+            )
+
             else -> TvAreaContent(
                 nav = nav,
                 contentTop = contentTop,
                 vm = vm,
+                login = login,
                 gridState = areaGrid,
                 entryPending = entryPending,
                 fallbackRequester = chipRequesters[LiveTabArea],
@@ -174,6 +188,7 @@ internal fun LiveTv(
 
         TvTopBar(
             chip = chip,
+            labels = rememberLiveTabNames(vm.followingList.size),
             requesters = chipRequesters,
             topOffset = topOffset,
             onSelect = { chip = it },
@@ -182,10 +197,12 @@ internal fun LiveTv(
                 when (it) {
                     LiveTabRecommend -> vm.refreshRecommend()
                     LiveTabFollowing -> vm.refreshFollowing(login)
-                    else -> vm.selectArea(vm.selectedParent, vm.selectedChild)
+                    LiveTabArea -> vm.selectArea(vm.selectedParent, vm.selectedChild)
+                    else -> Unit
                 }
             },
             onDown = { requestEntry() },
+            search = { LiveSearchButton(nav) },
             alpha = { barAlpha },
             onFocusChanged = {
                 chipsFocused = it
@@ -203,15 +220,16 @@ private fun LazyGridState.isNearTop(threshold: Int) =
 @Composable
 private fun TvTopBar(
     chip: Int,
+    labels: List<String>,
     requesters: List<FocusRequester>,
     topOffset: Dp,
     onSelect: (Int) -> Unit,
     onReselect: (Int) -> Unit,
     onDown: () -> Unit,
+    search: @Composable () -> Unit,
     alpha: () -> Float,
     onFocusChanged: (Boolean) -> Unit,
 ) {
-    val labels = rememberLiveTabNames()
     Row(
         Modifier
             .fillMaxWidth()
@@ -228,6 +246,7 @@ private fun TvTopBar(
                 .focusRestorer()
                 .focusGroup(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             labels.forEachIndexed { index, label ->
                 BvChip(
@@ -238,6 +257,7 @@ private fun TvTopBar(
                     selectOnFocus = true,
                 )
             }
+            search()
         }
     }
 }
@@ -296,12 +316,37 @@ private fun TvGridContent(
     }
 }
 
-/** 「分区」：一级分区 / 子分区两行 chips + 4 列网格，触底加载更多。 */
+/** 「赛事」：赛程和已结束的比赛。 */
+@Composable
+private fun TvMatchContent(
+    contentTop: Dp,
+    onOpenRoom: (Int) -> Unit,
+    entryPending: Boolean,
+    fallbackRequester: FocusRequester,
+    onEntryDone: () -> Unit,
+) {
+    val first = remember { FocusRequester() }
+    LaunchedEffect(entryPending) {
+        if (!entryPending) return@LaunchedEffect
+        if (!first.focusSoon()) fallbackRequester.tryRequestFocus()
+        onEntryDone()
+    }
+    LiveMatchPane(
+        onOpenRoom = onOpenRoom,
+        modifier = Modifier.padding(start = 96.dp, top = contentTop + 6.dp, end = 48.dp),
+        horizontal = 6.dp,
+        bottom = 27.dp,
+        tabModifier = Modifier.focusRequester(first),
+    )
+}
+
+/** 「分区」：常用分区 / 一级分区 / 子分区 chips + 4 列网格，触底加载更多。 */
 @Composable
 private fun TvAreaContent(
     nav: NavController,
     contentTop: Dp,
     vm: LiveHomeViewModel,
+    login: Boolean,
     gridState: LazyGridState,
     entryPending: Boolean,
     fallbackRequester: FocusRequester,
@@ -326,11 +371,17 @@ private fun TvAreaContent(
             .fillMaxSize()
             .padding(top = contentTop)
     ) {
+        LiveFavoriteRow(
+            vm = vm,
+            login = login,
+            // 视口从导航轨右边缘（收起 76dp）开始，标签不会滑到侧栏下面
+            modifier = Modifier.padding(start = 76.dp),
+            contentPadding = PaddingValues(start = 20.dp, end = 48.dp, top = 12.dp),
+        )
         LiveChipRow(
             names = parentNames,
             selected = vm.selectedParent,
             onSelect = { vm.selectArea(it, 0) },
-            // 视口从导航轨右边缘（收起 76dp）开始，标签不会滑到侧栏下面
             modifier = Modifier.padding(start = 76.dp),
             contentPadding = PaddingValues(start = 20.dp, end = 48.dp, top = 12.dp, bottom = 6.dp),
         )

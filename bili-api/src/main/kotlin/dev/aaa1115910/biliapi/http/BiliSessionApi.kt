@@ -328,6 +328,14 @@ class BiliSessionApi(private val authRepository: AuthRepository) {
             val kind = BiliApiException.kindOf(code)
             throw BiliApiException(code, message.ifBlank { defaultMessage(kind, code) }, kind)
         }
+        // 直播弹幕被拦时 code 仍是 0，只在 message 里写 f（平台过滤）或 k（主播设的屏蔽词）
+        if (write && (message == "f" || message == "k")) {
+            throw BiliApiException(
+                0,
+                if (message == "f") "内容被系统拦截，请修改后再发" else "内容含有主播设置的屏蔽词",
+                BiliErrorKind.ContentBlocked,
+            )
+        }
         return data ?: JsonObject(emptyMap())
     }
 

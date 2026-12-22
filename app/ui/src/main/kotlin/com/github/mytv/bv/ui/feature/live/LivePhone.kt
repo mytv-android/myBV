@@ -3,6 +3,7 @@ package com.github.mytv.bv.ui.feature.live
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,6 +19,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
@@ -40,7 +42,7 @@ import kotlinx.coroutines.launch
 private val PhoneGridGap = 12.dp
 
 /**
- * 手机直播页（对齐首页手机布局）：页标题 + 推荐 / 关注 / 分区三个标签 + HorizontalPager。
+ * 手机直播页（对齐首页手机布局）：页标题 + 推荐 / 关注 / 分区 / 赛事 + HorizontalPager。
  * 宽度 Medium（600–840dp）时网格用 3 列，否则 2 列。
  */
 @Composable
@@ -48,7 +50,7 @@ internal fun LivePhone(nav: NavController, vm: LiveHomeViewModel, login: Boolean
     val columns = if (LocalDeviceProfile.current.width == WidthClass.Medium) 3 else 2
     val pager = rememberPagerState { LiveTabCount }
     val scope = rememberCoroutineScope()
-    val tabs = rememberLiveTabNames()
+    val tabs = rememberLiveTabNames(vm.followingList.size)
     val bottom = LocalBottomBarPadding.current + 16.dp
     val openRoom: (LiveRoomItem) -> Unit = { nav.navigate(LivePlayerRoute(it.roomId)) }
 
@@ -66,11 +68,20 @@ internal fun LivePhone(nav: NavController, vm: LiveHomeViewModel, login: Boolean
                 modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp),
             )
         }
-        BvTabRow(
-            tabs = tabs,
-            selected = pager.currentPage,
-            onSelect = { scope.launch { pager.animateScrollToPage(it) } },
-        )
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(end = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            BvTabRow(
+                tabs = tabs,
+                selected = pager.currentPage,
+                onSelect = { scope.launch { pager.animateScrollToPage(it) } },
+                modifier = Modifier.weight(1f),
+            )
+            LiveSearchButton(nav)
+        }
         HorizontalPager(
             state = pager,
             modifier = Modifier
@@ -95,7 +106,6 @@ internal fun LivePhone(nav: NavController, vm: LiveHomeViewModel, login: Boolean
                 }
 
                 LiveTabFollowing -> {
-                    LaunchedEffect(login) { vm.ensureFollowing(login) }
                     if (!login) {
                         SubPageLoginPrompt(
                             onLogin = { nav.navigate(LoginRoute) },
@@ -116,7 +126,13 @@ internal fun LivePhone(nav: NavController, vm: LiveHomeViewModel, login: Boolean
                     }
                 }
 
-                else -> PhoneAreaPage(nav, vm, columns, bottom)
+                LiveTabMatch -> LiveMatchPane(
+                    onOpenRoom = { nav.navigate(LivePlayerRoute(it)) },
+                    horizontal = 16.dp,
+                    bottom = bottom,
+                )
+
+                else -> PhoneAreaPage(nav, vm, login, columns, bottom)
             }
         }
     }
@@ -146,15 +162,21 @@ private fun PhoneGrid(
     )
 }
 
-/** 分区页：一级分区 chips + 子分区 chips（含「全部」）+ 房间网格，触底加载更多。 */
+/** 分区页：常用分区 + 一级分区 chips + 子分区 chips（含「全部」）+ 房间网格，触底加载更多。 */
 @Composable
-private fun PhoneAreaPage(nav: NavController, vm: LiveHomeViewModel, columns: Int, bottom: Dp) {
+private fun PhoneAreaPage(nav: NavController, vm: LiveHomeViewModel, login: Boolean, columns: Int, bottom: Dp) {
     LaunchedEffect(Unit) { vm.ensureAreaList() }
     val parentNames = vm.areaParents.map { it.name }
     val childNames = rememberChildAreaNames(vm.areaParents.getOrNull(vm.selectedParent))
     val openRoom: (LiveRoomItem) -> Unit = { nav.navigate(LivePlayerRoute(it.roomId)) }
 
     Column(Modifier.fillMaxSize()) {
+        LiveFavoriteRow(
+            vm = vm,
+            login = login,
+            modifier = Modifier.fillMaxWidth(),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp),
+        )
         LiveChipRow(
             names = parentNames,
             selected = vm.selectedParent,

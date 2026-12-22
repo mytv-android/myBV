@@ -205,7 +205,8 @@ object BiliLiveHttpApi {
     suspend fun getRoomPlayInfoV2(
         roomId: Int,
         qn: Int = 0,
-        sessData: String? = null
+        sessData: String? = null,
+        onlyAudio: Boolean = false,
     ): BiliResponse<RoomPlayInfoV2Data> =
         client.get("/xlive/web-room/v2/index/getRoomPlayInfo") {
             parameter("room_id", roomId)
@@ -215,6 +216,8 @@ object BiliLiveHttpApi {
             parameter("qn", qn)
             parameter("platform", "web")
             parameter("ptype", 8)
+            // 只听声音：服务端给的流里没有画面，省流量
+            if (onlyAudio) parameter("only_audio", 1)
             attachCookies(sessData = sessData)
         }.body()
 

@@ -7,53 +7,39 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonPrimitive
 
+/** 进房前的十来条聊天。没登录时 [room] 可能是空的。 */
 @Serializable
 data class HistoryDanmaku(
-    //val admin:List<Any>,
-    val room: List<HistoryDanmakuItem>
+    val room: List<HistoryDanmakuItem> = emptyList()
 ) {
     @Serializable
     data class HistoryDanmakuItem(
-        val text: String,
+        val text: String = "",
         @SerialName("dm_type")
-        val dmType: Int,
-        val uid: Long,
-        val nickname: String,
-        @SerialName("uname_color")
-        val unameColor: String,
-        val timeline: String,
+        val dmType: Int = 0,
+        val uid: Long = 0,
+        val nickname: String = "",
+        /** 形如 `2026-12-22 20:00:00` */
+        val timeline: String = "",
         @SerialName("isadmin")
-        val isAdmin: Int,
-        val vip: Int,
-        val svip: Int,
+        val isAdmin: Int = 0,
         @SerialName("medal")
-        private val _medal: List<JsonElement>,
+        private val _medal: List<JsonElement> = emptyList(),
         @Transient
         var medal: Medal? = null,
-        val title: List<String>,
         @SerialName("user_level")
-        val userLevel: List<JsonElement>,
-        val rank: Int,
-        @SerialName("teamid")
-        val teamId: Int,
-        val rnd: Int,
-        @SerialName("user_title")
-        val userTitle: String,
+        val userLevel: List<JsonElement> = emptyList(),
         @SerialName("guard_level")
-        val guardLevel: Int,
-        val bubble: Int,
-        @SerialName("bubble_color")
-        val bubbleColor: String,
-        val lpl: Int,
-        @SerialName("yeah_space_url")
-        val yeahSpaceUrl: String,
-        @SerialName("jump_to_url")
-        val jumpToUrl: String,
+        val guardLevel: Int = 0,
+        @SerialName("id_str")
+        val idStr: String = "",
         @SerialName("check_info")
-        val checkInfo: CheckInfo,
-        @SerialName("voice_dm_info")
-        val voiceDmInfo: VoiceDmInfo,
-        val emoticon: Emoticon
+        val checkInfo: CheckInfo = CheckInfo(),
+        val emoticon: Emoticon = Emoticon(),
+        /** 文字里夹着的小表情 */
+        val emots: Map<String, HistoryEmote>? = null,
+        val user: HistoryUser? = null,
+        val reply: HistoryReply? = null,
     ) {
         init {
             medal = runCatching {
@@ -66,6 +52,23 @@ data class HistoryDanmaku(
             }.getOrNull()
         }
     }
+
+    @Serializable
+    data class HistoryEmote(val url: String = "", val width: Int = 0, val height: Int = 0)
+
+    @Serializable
+    data class HistoryUser(val base: Base? = null) {
+        @Serializable
+        data class Base(val name: String = "", val face: String = "")
+    }
+
+    @Serializable
+    data class HistoryReply(
+        @SerialName("reply_mid")
+        val mid: Long = 0,
+        @SerialName("reply_uname")
+        val name: String = "",
+    )
 }
 
 /**
@@ -122,37 +125,15 @@ data class Medal(
 
 @Serializable
 data class CheckInfo(
-    val ts: Int,
-    val ct: String
-)
-
-@Serializable
-data class VoiceDmInfo(
-    @SerialName("voice_url")
-    val voiceUrl: String,
-    @SerialName("file_format")
-    val fileFormat: String,
-    val text: String,
-    @SerialName("file_duration")
-    val fileDuration: Int,
-    @SerialName("file_id")
-    val fileId: String
+    val ts: Long = 0,
+    val ct: String = ""
 )
 
 @Serializable
 data class Emoticon(
-    val id: Int,
     @SerialName("emoticon_unique")
-    val emoticonUnique: String,
-    val text: String,
-    val perm: Int,
-    val url: String,
-    @SerialName("in_player_area")
-    val inPlayerArea: Int,
-    @SerialName("bulge_display")
-    val bulgeDisplay: Int,
-    @SerialName("is_dynamic")
-    val isDynamic: Int,
-    val height: Int,
-    val width: Int
+    val emoticonUnique: String = "",
+    val url: String = "",
+    val height: Int = 0,
+    val width: Int = 0
 )

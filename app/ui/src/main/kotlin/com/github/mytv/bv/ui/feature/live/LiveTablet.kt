@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.rememberScrollState
@@ -49,6 +50,9 @@ import com.github.mytv.bv.viewmodel.live.LiveHomeViewModel
 
 private val TabletGridGap = 16.dp
 
+/** 赛程一行只有两支队伍，太宽了看着散 */
+private val MatchMaxWidth = 720.dp
+
 /**
  * 平板直播页（对齐首页平板布局）：导航轨由外壳提供；左标题 + 标签 chips，下面是 Adaptive(180) 网格。
  * 竖向折叠 / 双屏时改为两片：左片放标题、标签与分区筛选，右片只放网格。
@@ -78,7 +82,7 @@ private fun LiveTabletFlat(
     onTab: (Int) -> Unit,
     embedded: Boolean,
 ) {
-    val tabs = rememberLiveTabNames()
+    val tabs = rememberLiveTabNames(vm.followingList.size)
     val openRoom: (LiveRoomItem) -> Unit = { nav.navigate(LivePlayerRoute(it.roomId)) }
 
     Column(
@@ -116,6 +120,7 @@ private fun LiveTabletFlat(
                     BvChip(text = name, selected = tab == index, onClick = { onTab(index) })
                 }
             }
+            LiveSearchButton(nav)
         }
         Box(Modifier.fillMaxWidth().weight(1f)) {
             when (tab) {
@@ -136,7 +141,6 @@ private fun LiveTabletFlat(
                 }
 
                 LiveTabFollowing -> {
-                    LaunchedEffect(login) { vm.ensureFollowing(login) }
                     if (!login) {
                         SubPageLoginPrompt(onLogin = { nav.navigate(LoginRoute) })
                     } else {
@@ -155,7 +159,14 @@ private fun LiveTabletFlat(
                     }
                 }
 
-                else -> TabletAreaPage(nav, vm)
+                LiveTabMatch -> LiveMatchPane(
+                    onOpenRoom = { nav.navigate(LivePlayerRoute(it)) },
+                    modifier = Modifier.widthIn(max = MatchMaxWidth),
+                    horizontal = 0.dp,
+                    bottom = 24.dp,
+                )
+
+                else -> TabletAreaPage(nav, vm, login)
             }
         }
     }
@@ -171,7 +182,7 @@ private fun LiveFold(
     onTab: (Int) -> Unit,
     panes: FoldPanes,
 ) {
-    val tabs = rememberLiveTabNames()
+    val tabs = rememberLiveTabNames(vm.followingList.size)
     val openRoom: (LiveRoomItem) -> Unit = { nav.navigate(LivePlayerRoute(it.roomId)) }
     val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() +
         LocalBottomBarPadding.current + 16.dp
@@ -190,11 +201,15 @@ private fun LiveFold(
                 .padding(start = 16.dp, end = 8.dp, top = 20.dp, bottom = bottom + 16.dp),
             verticalArrangement = Arrangement.spacedBy(TabletGridGap),
         ) {
-            Text(
-                stringResource(R.string.nav_live),
-                style = BvType.PageTitleLarge,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    stringResource(R.string.nav_live),
+                    modifier = Modifier.weight(1f),
+                    style = BvType.PageTitleLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                LiveSearchButton(nav)
+            }
             LiveChipRow(
                 names = tabs,
                 selected = tab,
@@ -202,7 +217,7 @@ private fun LiveFold(
                 modifier = Modifier.fillMaxWidth(),
             )
             if (tab == LiveTabArea) {
-                AreaChips(vm)
+                AreaChips(vm, login)
             }
         }
         // 折叠边 / 物理铰链：一律留空
@@ -230,7 +245,6 @@ private fun LiveFold(
                 }
 
                 LiveTabFollowing -> {
-                    LaunchedEffect(login) { vm.ensureFollowing(login) }
                     if (!login) {
                         SubPageLoginPrompt(
                             onLogin = { nav.navigate(LoginRoute) },
@@ -251,6 +265,12 @@ private fun LiveFold(
                     }
                 }
 
+                LiveTabMatch -> LiveMatchPane(
+                    onOpenRoom = { nav.navigate(LivePlayerRoute(it)) },
+                    horizontal = 0.dp,
+                    bottom = bottom,
+                )
+
                 else -> AreaRoomGrid(
                     nav = nav,
                     vm = vm,
@@ -263,9 +283,9 @@ private fun LiveFold(
     }
 }
 
-/** 分区筛选：一级分区 chips + 子分区 chips（含「全部」）。 */
+/** 分区筛选：常用分区 + 一级分区 chips + 子分区 chips（含「全部」）。 */
 @Composable
-private fun AreaChips(vm: LiveHomeViewModel, modifier: Modifier = Modifier) {
+private fun AreaChips(vm: LiveHomeViewModel, login: Boolean, modifier: Modifier = Modifier) {
     LaunchedEffect(Unit) { vm.ensureAreaList() }
     val parentNames = vm.areaParents.map { it.name }
     val childNames = rememberChildAreaNames(vm.areaParents.getOrNull(vm.selectedParent))
@@ -274,6 +294,7 @@ private fun AreaChips(vm: LiveHomeViewModel, modifier: Modifier = Modifier) {
         modifier,
         verticalArrangement = Arrangement.spacedBy(TabletGridGap),
     ) {
+        LiveFavoriteRow(vm, login, Modifier.fillMaxWidth())
         LiveChipRow(
             names = parentNames,
             selected = vm.selectedParent,
@@ -322,12 +343,12 @@ private fun AreaRoomGrid(
 
 /** 平板分区页：一级分区 chips + 子分区 chips（含「全部」）+ Adaptive(180) 网格。 */
 @Composable
-private fun TabletAreaPage(nav: NavController, vm: LiveHomeViewModel) {
+private fun TabletAreaPage(nav: NavController, vm: LiveHomeViewModel, login: Boolean) {
     Column(
         Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(TabletGridGap),
     ) {
-        AreaChips(vm)
+        AreaChips(vm, login)
         AreaRoomGrid(
             nav = nav,
             vm = vm,

@@ -1,1083 +1,268 @@
-@file:OptIn(ExperimentalLayoutApi::class)
-
 package com.github.mytv.bv.ui.feature.live
 
-import android.content.pm.ActivityInfo
-import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
-import androidx.compose.foundation.focusable
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.input.key.type
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.core.view.WindowCompat
-import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.navigation.NavController
-import dev.aaa1115910.biliapi.http.BiliLiveHttpApi
-import dev.aaa1115910.biliapi.http.entity.live.DanmakuEvent
-import dev.aaa1115910.biliapi.http.entity.live.LiveEvent
-import dev.aaa1115910.biliapi.http.entity.live.RoomRealTimeMessageUpdateEvent
-import dev.aaa1115910.biliapi.http.entity.live.WatchedChangeEvent
-import com.github.mytv.bv.appui.R
-import com.github.mytv.bv.player.BvDanmakuPlayer
-import com.github.mytv.bv.player.BvVideoPlayer
-import com.github.mytv.bv.player.AbstractVideoPlayer
-import com.github.mytv.bv.player.VideoPlayerListener
-import com.github.mytv.bv.player.VideoPlayerOptions
-import com.github.mytv.bv.player.danmaku.DanmakuConfig
-import com.github.mytv.bv.player.danmaku.DanmakuView
-import com.github.mytv.bv.player.danmaku.model.Danmaku
-import com.github.mytv.bv.player.impl.exo.ExoPlayerFactory
-import com.github.mytv.bv.player.ui.WatchingCountBadge
+import com.github.mytv.bv.ui.designsystem.adaptive.BvPaneLayout
+import com.github.mytv.bv.ui.designsystem.adaptive.BvTwoPane
+import com.github.mytv.bv.ui.designsystem.adaptive.DeviceLayout
 import com.github.mytv.bv.ui.designsystem.adaptive.LocalDeviceProfile
-import com.github.mytv.bv.ui.designsystem.component.BvButton
-import com.github.mytv.bv.ui.designsystem.component.BvButtonStyle
-import com.github.mytv.bv.ui.designsystem.component.BvChip
-import com.github.mytv.bv.ui.designsystem.component.BvIconButton
-import com.github.mytv.bv.ui.designsystem.component.CinemaScrim
-import com.github.mytv.bv.ui.designsystem.focus.BvKey
-import com.github.mytv.bv.ui.designsystem.focus.toBvKey
-import com.github.mytv.bv.ui.designsystem.theme.BvType
-import com.github.mytv.bv.ui.feature.me.formatCount
-import com.github.mytv.bv.ui.feature.player.findActivity
-import com.github.mytv.bv.ui.feature.video.shareVideo
+import com.github.mytv.bv.ui.designsystem.adaptive.rememberBvPaneLayout
+import com.github.mytv.bv.ui.designsystem.component.LocalBvMessages
+import com.github.mytv.bv.ui.designsystem.theme.SystemBarIcons
 import com.github.mytv.bv.ui.navigation.LivePlayerRoute
-import com.github.mytv.bv.util.Prefs
-import com.github.mytv.bv.ui.PreferenceWrites
-import com.github.mytv.bv.util.requestFocus
-import com.github.mytv.bv.util.toast
+import com.github.mytv.bv.ui.navigation.LocalWriteGate
 import com.github.mytv.bv.viewmodel.live.LivePlayerViewModel
-import com.github.mytv.bv.R as BvR
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.withContext
+import dev.aaa1115910.biliapi.http.BiliSessionApi
 import org.koin.androidx.compose.koinViewModel
+import org.koin.compose.koinInject
 
-/** 控制层显示后自动隐藏的时间。 */
-private const val AutoHideMillis = 4000L
+private const val VIDEO_RATIO = 16f / 9f
 
-/** 直播弹幕按用户等级过滤的可选档位（LV0 = 不过滤）。 */
-private val LiveDanmakuFilterLevelPresets = listOf(0, 10, 20, 30, 40, 50, 60)
+/** 平板右栏常驻的聊天 */
+private val TabletChatWidth = 360.dp
 
 /**
- * 直播间播放页（LivePlayerRoute）：播放器 + 实时弹幕 + 控制层，替换 LivePlayerPlaceholder。
- *
- * - 播放：进页 [LivePlayerViewModel.load] → 当前线路 url → ExoMediaPlayer（HLS 直播，单一地址）；
- *   画质 / 线路切换、刷新都会替换 playInfo，UI 以 url 变化为准重新起播。
- * - 弹幕：VM 的 WS 事件流收集后 append 进自研弹幕引擎 DanmakuView（主线程）；进房先刷一遍历史弹幕（失败静默）。
- * - 触屏：点击画面显隐控制层（几秒自动隐藏）；电视：确认键显隐控制栏、菜单键打开菜单、左右键切线路。
+ * 直播间（LivePlayerRoute）。播放和聊天各是一份，五种设备只是摆法不同：
+ * - 手机、折叠屏外屏：画面在上，聊天在下；横过来全屏；
+ * - 平板：左边画面和房间资料，右边常驻聊天；
+ * - 折叠屏展开、双面屏：左画面右聊天；桌面半开：上画面下聊天；
+ * - 电视：整屏画面，见 [LiveTvRoom]。
  */
 @Composable
 fun LivePlayerScreen(nav: NavController, route: LivePlayerRoute) {
     val vm: LivePlayerViewModel = koinViewModel()
+    val session: BiliSessionApi = koinInject()
+    val gate = LocalWriteGate.current
+    val messages = LocalBvMessages.current
     val context = LocalContext.current
-    val view = LocalView.current
-    val currentHapticFeedback by rememberUpdatedState(LocalHapticFeedback.current)
-    val configuration = LocalConfiguration.current
-    val lifecycleOwner = LocalLifecycleOwner.current
-    val scope = rememberCoroutineScope()
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
     val isTv = LocalDeviceProfile.current.isTv
 
-    // 播放内核：直播统一 Web UA + live referer；单一地址播放（无多候选切换）
-    val videoPlayer = remember {
-        ExoPlayerFactory().create(
-            context,
-            VideoPlayerOptions(
-                userAgent = context.getString(BvR.string.video_player_user_agent_http),
-                referer = "https://live.bilibili.com",
-                enableFfmpegAudioRenderer = Prefs.enableFfmpegAudioRenderer,
-                bufferProfile = Prefs.playerBufferProfile,
-                // 播放器自身的音量，与系统音量独立
-                volume = Prefs.playerVolume,
-                // 换面重建解码器：命中问题解码器的机型默认开启，规避换面黑屏 / 播放失败
-                surfaceRecreateCompat = Prefs.surfaceRecreateCompat,
-            )
-        )
+    // 电视换台时不新开页面，返回键仍然回到进来的地方
+    var roomId by rememberSaveable { mutableIntStateOf(route.roomId) }
+    val login = gate.isLoggedIn
+    LaunchedEffect(roomId, login) { vm.load(roomId) }
+
+    val ui = remember(vm, gate, session, messages, nav, context) {
+        LiveRoomUi(vm, gate, session, messages, nav, context)
     }
-    val danmakuScale = remember { Prefs.defaultDanmakuScale }
-    val danmakuOpacity = remember { Prefs.defaultDanmakuOpacity }
-    // 渲染方式进直播间时读一次；直播是最容易撞上 SurfaceView 发白的场景，所以这里也支持
-    val videoRenderMode = remember { Prefs.videoRenderMode }
-    // 弹幕引擎 View：离开页面（离开组合）时 release；位置 / 播放状态 / 倍速跟随直播流播放器
-    val danmakuView = remember(context, videoPlayer) {
-        DanmakuView(context).apply {
-            setPositionProvider { videoPlayer.currentPosition.coerceAtLeast(0L) }
-            setIsPlayingProvider { videoPlayer.isPlaying }
-            setPlaybackSpeedProvider { videoPlayer.speed }
-            setConfig(
-                DanmakuConfig(
-                    textSizeScale = (danmakuScale * 100).toInt(),
-                    opacity = danmakuOpacity,
-                )
-            )
-        }
-    }
-    DisposableEffect(danmakuView) {
-        onDispose {
-            // release() 幂等；离开组合时才释放，窗口间搬移不释放
-            danmakuView.release()
-        }
-    }
+    val playback = rememberLivePlayback(ui, isTv)
+    LiveRoomTips(ui)
 
-    var isBuffering by remember { mutableStateOf(true) }
-    var isPlaybackError by remember { mutableStateOf(false) }
-    var videoAspect by remember { mutableFloatStateOf(16f / 9f) }
-    var controlsVisible by rememberSaveable { mutableStateOf(true) }
-    var menuOpen by rememberSaveable { mutableStateOf(false) }
-    var interactionTick by remember { mutableIntStateOf(0) }
-    var danmakuEnabled by rememberSaveable { mutableStateOf(Prefs.defaultDanmakuEnabled) }
-    var danmakuFilterLevel by rememberSaveable { mutableIntStateOf(Prefs.defaultLiveDanmakuFilterLevel) }
-    var barsVisible by rememberSaveable { mutableStateOf(false) }
-    val showWatchingCount = remember { Prefs.showWatchingCount }
-
-    // 人气 / 看过人数：初始取 roomInfo，WS 事件更新
-    var watchedText by remember { mutableStateOf<String?>(null) }
-    var popularity by remember { mutableIntStateOf(-1) }
-
-    val latestDanmakuEnabled by rememberUpdatedState(danmakuEnabled)
-
+    val onRetry: () -> Unit = { vm.load(roomId) }
     val onExit: () -> Unit = {
-        if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) nav.popBackStack()
+        if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) nav.popBackStack()
     }
-
-    val rootFocusRequester = remember { FocusRequester() }
-    val buttonFocusRequester = remember { FocusRequester() }
-    var buttonsFocused by remember { mutableStateOf(false) }
-
-    // ------------------------------------------------------------- 数据加载
-
-    LaunchedEffect(route.roomId) {
-        vm.load(route.roomId)
-    }
-
-    // 房间信息到达后初始化信息栏
-    LaunchedEffect(vm.roomInfo) {
-        val info = vm.roomInfo ?: return@LaunchedEffect
-        watchedText = info.watchedShow?.textLarge?.takeIf { it.isNotBlank() }
-            ?: info.watchedShow?.textSmall?.takeIf { it.isNotBlank() }
-        popularity = info.online
-    }
-
-    // 起播：playInfo 中当前线路的 url 变化（加载 / 切画质 / 切线路 / 刷新）时重新 prepare
-    val streamUrl = vm.playInfo?.lines?.getOrNull(vm.currentLineIndex)?.url
-    LaunchedEffect(streamUrl) {
-        if (streamUrl == null) return@LaunchedEffect
-        isPlaybackError = false
-        isBuffering = true
-        videoPlayer.playUrl(streamUrl)
-        videoPlayer.prepare()
-    }
-
-    val playerListener = remember {
-        object : VideoPlayerListener {
-            override fun onError(error: Exception) {
-                isPlaybackError = true
-                isBuffering = false
-            }
-
-            override fun onReady() {
-                isPlaybackError = false
-                val w = videoPlayer.videoWidth
-                val h = videoPlayer.videoHeight
-                if (w > 0 && h > 0) {
-                    val ratio = w.toFloat() / h
-                    if (ratio > 0 && ratio.isFinite()) videoAspect = ratio
-                }
-                videoPlayer.start()
-            }
-
-            override fun onPlay() {
-                isBuffering = false
-                // 弹幕引擎通过 isPlayingProvider / config.enabled 自行跟随，无需显式 start
-            }
-
-            override fun onPause() = Unit
-
-            override fun onBuffering() {
-                isBuffering = true
-            }
-
-            override fun onEnd() {
-                isBuffering = false
-            }
-
-            override fun onIdle() = Unit
-
-            override fun onSeekBack(seekBackIncrementMs: Long) = Unit
-            override fun onSeekForward(seekForwardIncrementMs: Long) = Unit
-        }
-    }
-
-    // ------------------------------------------------------------- 弹幕
-
-    // 弹幕关闭时直接停掉引擎；新事件直接丢弃并推进游标，重新打开不会涌出积压
-    LaunchedEffect(danmakuEnabled) {
-        danmakuView.setConfig(
-            DanmakuConfig(
-                enabled = danmakuEnabled,
-                textSizeScale = (danmakuScale * 100).toInt(),
-                opacity = danmakuOpacity,
-            )
+    if (isTv) {
+        LiveTvRoom(
+            ui = ui,
+            playback = playback,
+            onSwitchRoom = {
+                ui.onRoomChanged()
+                roomId = it
+            },
+            onRetry = onRetry,
+            onExit = onExit,
         )
+        LiveSheetHost(ui, inPage = false)
+    } else {
+        LiveTouchRoom(ui, playback, onRetry, onExit)
     }
+}
 
-    // WS 实时事件：弹幕 send（主线程），人气 / 看过更新；游标去重（StateFlow 会重放）
-    var consumedDanmaku by remember { mutableIntStateOf(0) }
-    LaunchedEffect(vm.danmakuEvents) {
-        vm.danmakuEvents.collect { events ->
-            if (events.size < consumedDanmaku) consumedDanmaku = 0 // 房间重载清空
-            if (!latestDanmakuEnabled) {
-                consumedDanmaku = events.size
-                return@collect
-            }
-            val fresh: List<LiveEvent> = events.drop(consumedDanmaku)
-            consumedDanmaku = events.size
-            fresh.forEach { event ->
-                when (event) {
-                    is DanmakuEvent -> {
-                        // 按发送者等级过滤（等级低于设置的丢弃）
-                        if (event.userLevel >= danmakuFilterLevel) {
-                            sendLiveDanmaku(danmakuView, videoPlayer, event.content)
-                        }
-                    }
-                    is WatchedChangeEvent -> watchedText = event.textLarge
-                    is RoomRealTimeMessageUpdateEvent -> popularity = event.popularity
-                    else -> Unit
-                }
-            }
+@Composable
+private fun LiveTouchRoom(
+    ui: LiveRoomUi,
+    playback: LivePlayback,
+    onRetry: () -> Unit,
+    onExit: () -> Unit,
+) {
+    val split = rememberBvPaneLayout() as? BvPaneLayout.Split
+    val tabletop = split != null && !split.vertical
+    val tablet = LocalDeviceProfile.current.layout == DeviceLayout.Tablet
+    val fullscreen = rememberLiveFullscreen(tabletop)
+    // 中间隔着铰链时，全屏只占左边那块屏，右边的聊天留着
+    val chatBeside = split != null && split.vertical && split.gap > 0.dp
+    val latestRetry by rememberUpdatedState(onRetry)
+    val latestExit by rememberUpdatedState(onExit)
+
+    // 唯一的画面：在内嵌位置和全屏之间搬，不重建
+    val stage = remember(ui, playback, fullscreen) {
+        movableContentOf { modifier: Modifier, isFullscreen: Boolean ->
+            LiveStage(
+                ui = ui,
+                playback = playback,
+                fullscreen = fullscreen,
+                isFullscreen = isFullscreen,
+                onRetry = { latestRetry() },
+                onExit = { latestExit() },
+                modifier = modifier,
+            )
         }
     }
+    // 状态栏下面是黑色时用浅色图标
+    val blackTop = !fullscreen.active && (tabletop || (split == null && !tablet))
+    SystemBarIcons(lightStatusBar = if (blackTop) false else null)
 
-    // 进房刷一遍历史弹幕（失败静默）
-    LaunchedEffect(vm.roomInfo) {
-        val info = vm.roomInfo ?: return@LaunchedEffect
-        runCatching {
-            withContext(Dispatchers.IO) {
-                BiliLiveHttpApi.getLiveDanmuHistory(info.roomId.takeIf { it > 0 } ?: route.roomId)
-                    .getResponseData()
-            }
-        }.onSuccess { history ->
-            history.room
-                .filter { it.dmType == 0 }
-                .forEach { item -> sendLiveDanmaku(danmakuView, videoPlayer, item.text) }
-        }
-    }
-
-    // ------------------------------------------------------------- 切换成功提示
-
-    // 发起切换时置位，VM 成功更新状态时消费（失败由 VM toast；初始加载不提示）
-    var pendingQualityToast by remember { mutableStateOf(false) }
-    var pendingLineToast by remember { mutableStateOf(false) }
-    LaunchedEffect(vm.currentQn) {
-        if (pendingQualityToast) {
-            pendingQualityToast = false
-            vm.playInfo?.qualities
-                ?.firstOrNull { it.first == vm.currentQn }?.second
-                ?.let { context.getString(R.string.live_player_switched_quality, it).toast(context) }
-        }
-    }
-    LaunchedEffect(vm.currentLineIndex) {
-        if (pendingLineToast) {
-            pendingLineToast = false
-            context.getString(
-                R.string.live_player_switched_line,
-                context.getString(R.string.live_player_line_label, vm.currentLineIndex + 1),
-            ).toast(context)
-        }
-    }
-
-    // ------------------------------------------------------------- 控制层显隐
-
-    val showControls: () -> Unit = {
-        controlsVisible = true
-        interactionTick++
-    }
-    val hideControls: () -> Unit = {
-        if (isTv) rootFocusRequester.requestFocus(scope)
-        controlsVisible = false
-        interactionTick++
-    }
-    val toggleControls: () -> Unit = { if (controlsVisible) hideControls() else showControls() }
-    val closeMenu: () -> Unit = {
-        menuOpen = false
-        interactionTick++
-        if (isTv) rootFocusRequester.requestFocus(scope)
-    }
-
-    // 电视端按键（确认显隐控制栏；菜单键开菜单；左右键切线路；返回由 BackHandler 处理）
-    val onKeyDown: (BvKey) -> Boolean = handler@{ key ->
-        if (menuOpen) return@handler key == BvKey.Menu
-        if (buttonsFocused && controlsVisible) {
-            return@handler when (key) {
-                BvKey.Menu, BvKey.Up, BvKey.Down, BvKey.CenterLong -> true
-                else -> false // 确认 / 左右交给聚焦的按钮
-            }
-        }
-        when (key) {
-            BvKey.Center, BvKey.CenterLong, BvKey.Up, BvKey.Down, BvKey.PlayPause -> true
-            BvKey.Left, BvKey.Rewind -> {
-                pendingLineToast = true
-                vm.switchLine(vm.currentLineIndex - 1)
-                true
-            }
-
-            BvKey.Right, BvKey.FastForward -> {
-                pendingLineToast = true
-                vm.switchLine(vm.currentLineIndex + 1)
-                true
-            }
-
-            BvKey.Menu -> true
-            else -> false
-        }
-    }
-    val onKeyUp: (BvKey) -> Boolean = handler@{ key ->
-        if (menuOpen) {
-            if (key == BvKey.Menu) {
-                closeMenu()
-                return@handler true
-            }
-            return@handler false
-        }
-        if (buttonsFocused && controlsVisible) {
-            return@handler when (key) {
-                BvKey.Up -> {
-                    hideControls()
-                    true
-                }
-
-                BvKey.Menu -> {
-                    menuOpen = true
-                    interactionTick++
-                    true
-                }
-
-                else -> false
-            }
-        }
-        when (key) {
-            BvKey.Center -> {
-                toggleControls()
-                true
-            }
-
-            BvKey.Up, BvKey.Down -> {
-                showControls()
-                buttonFocusRequester.requestFocus(scope)
-                true
-            }
-
-            BvKey.Menu -> {
-                menuOpen = true
-                interactionTick++
-                true
-            }
-
-            else -> false
-        }
-    }
-
-    LaunchedEffect(isTv) {
-        if (isTv) runCatching { rootFocusRequester.requestFocus() }
-    }
-
-    // 控制层自动隐藏（菜单打开时挂起）
-    LaunchedEffect(controlsVisible, interactionTick, menuOpen) {
-        if (controlsVisible && !menuOpen) {
-            delay(AutoHideMillis)
-            if (!menuOpen) hideControls()
-        }
-    }
-
-    // 电视端控制层出现后把焦点交给按钮行
-    LaunchedEffect(controlsVisible, menuOpen, isTv) {
-        if (isTv && controlsVisible && !menuOpen) {
-            delay(16)
-            runCatching { buttonFocusRequester.requestFocus() }
-        }
-    }
-
-    // ------------------------------------------------------------- 沉浸与横屏
-
-    if (!isTv) {
-        val activity = remember(context) { context.findActivity() }
-        DisposableEffect(activity, vm.roomInfo?.isPortrait == true, barsVisible) {
-            val isPortrait = vm.roomInfo?.isPortrait == true
-            val window = activity?.window
-            val original = activity?.requestedOrientation
-                ?: ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-            val isPhoneDevice = configuration.smallestScreenWidthDp < 600
-            if (activity != null && isPhoneDevice && !isPortrait) {
-                activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-            }
-            val controller = window?.let { WindowCompat.getInsetsController(window, view) }
-            controller?.systemBarsBehavior =
-                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            if (barsVisible) controller?.show(WindowInsetsCompat.Type.systemBars())
-            else controller?.hide(WindowInsetsCompat.Type.systemBars())
-            onDispose {
-                controller?.show(WindowInsetsCompat.Type.systemBars())
-                if (activity != null && isPhoneDevice && !isPortrait) {
-                    activity.requestedOrientation = original
-                }
-            }
-        }
-    }
-
-    // 播放 / 缓冲时保持屏幕常亮；出错后允许熄屏
-    DisposableEffect(view, isPlaybackError, vm.error) {
-        view.keepScreenOn = vm.error == null && !isPlaybackError
-        onDispose { view.keepScreenOn = false }
-    }
-
-    // 电视端返回统一走 OnBackPressedDispatcher：菜单 → 控制层 → 退出。
-    // 触屏菜单关闭时交给 NavHost，保留预测性返回转场。
-    BackHandler(enabled = isTv || menuOpen) {
-        when {
-            menuOpen -> closeMenu()
-            buttonsFocused && controlsVisible -> hideControls()
-            else -> onExit()
-        }
-    }
-
-    // ------------------------------------------------------------- 布局
-
-    val isPortraitRoom = vm.roomInfo?.isPortrait == true
     Box(
         Modifier
             .fillMaxSize()
-            .background(Color.Black)
-            .then(
-                if (isTv) Modifier
-                    .focusRequester(rootFocusRequester)
-                    .focusable()
-                    .onBvKeys(onKeyDown, onKeyUp)
-                else Modifier
-            )
+            .background(MaterialTheme.colorScheme.surface)
     ) {
-        // 画面：按视频比例居中
-        BvVideoPlayer(
-            modifier = Modifier
-                .align(Alignment.Center)
-                .then(if (isPortraitRoom) Modifier.fillMaxHeight() else Modifier.fillMaxWidth())
-                .then(
-                    if (isPortraitRoom) Modifier.aspectRatio(videoAspect, matchHeightConstraintsFirst = true)
-                    else Modifier.aspectRatio(videoAspect)
-                ),
-            videoPlayer = videoPlayer,
-            playerListener = playerListener,
-            renderMode = videoRenderMode,
-        )
+        when {
+            fullscreen.active && !chatBeside -> stage(Modifier.fillMaxSize(), true)
+            split != null && tabletop -> BvTwoPane(
+                split,
+                first = {
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .background(Color.Black)
+                            .statusBarsPadding()
+                    ) { stage(Modifier.fillMaxSize(), false) }
+                },
+                second = { LiveTabletopPane(ui) },
+            )
 
-        // 弹幕层（透明度由引擎 config 处理）
-        BvDanmakuPlayer(
-            modifier = Modifier
-                .align(Alignment.Center)
-                .matchParentSize(),
-            danmakuView = danmakuView,
-        )
+            split != null -> BvTwoPane(
+                split,
+                Modifier.statusBarsPadding(),
+                first = {
+                    if (fullscreen.active) {
+                        stage(Modifier.fillMaxSize(), true)
+                    } else {
+                        Column(Modifier.fillMaxSize()) {
+                            stage(Modifier.videoSlot(), false)
+                            LiveInfoPane(
+                                ui,
+                                Modifier
+                                    .weight(1f)
+                                    .navigationBarsPadding(),
+                            )
+                        }
+                    }
+                },
+                second = { LiveTabs(ui, intro = false, Modifier.fillMaxSize()) },
+            )
 
-        // 触屏：点画面显隐控制层 / 关菜单
-        if (!isTv) {
-            Box(
+            tablet -> Row(
                 Modifier
                     .fillMaxSize()
-                    .pointerInput(Unit) {
-                        detectTapGestures(onTap = {
-                            currentHapticFeedback.performHapticFeedback(HapticFeedbackType.Confirm)
-                            if (menuOpen) menuOpen = false else toggleControls()
-                        })
-                    }
-            )
-        }
-
-        // 渐变 + 顶部信息栏 + 底部控制行
-        AnimatedVisibility(
-            visible = controlsVisible && !menuOpen,
-            enter = fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()),
-            exit = fadeOut(MaterialTheme.motionScheme.defaultEffectsSpec()),
-            modifier = Modifier.fillMaxSize(),
-        ) {
-            Box(Modifier.fillMaxSize()) {
-                CinemaScrim(Modifier.fillMaxSize())
-                LiveInfoBar(
-                    nav = nav,
-                    title = vm.roomInfo?.title.orEmpty(),
-                    uname = vm.roomInfo?.uname.orEmpty(),
-                    modifier = Modifier.align(Alignment.TopStart),
-                )
-                if (!isTv) {
-                    LiveTouchBottomBar(
-                        vm = vm,
-                        danmakuEnabled = danmakuEnabled,
-                        barsVisible = barsVisible,
-                        onDanmakuToggle = { danmakuEnabled = !danmakuEnabled },
-                        onRefresh = { vm.refreshStream() },
-                        onOpenMenu = { menuOpen = true },
-                        onToggleBars = { barsVisible = !barsVisible },
-                        // 直播间没有「下载」可言（直播流不是文件），只给分享
-                        onShare = {
-                            shareVideo(
-                                context = context,
-                                title = vm.roomInfo?.title.orEmpty(),
-                                url = "https://live.bilibili.com/${route.roomId}",
-                            )
-                        },
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .fillMaxWidth(),
-                    )
-                } else {
-                    LiveTvBottomBar(
-                        vm = vm,
-                        danmakuEnabled = danmakuEnabled,
-                        onDanmakuToggle = { danmakuEnabled = !danmakuEnabled },
-                        onRefresh = { vm.refreshStream() },
-                        onOpenMenu = { menuOpen = true },
-                        onButtonsFocusChanged = { buttonsFocused = it },
-                        buttonFocusRequester = buttonFocusRequester,
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .fillMaxWidth(),
-                    )
-                }
-            }
-        }
-
-        // 常驻人数：控制层淡出后也留在左下角
-        if (showWatchingCount) {
-            LiveWatchingBadge(
-                watchedText = { watchedText },
-                popularity = { popularity },
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .padding(
-                        start = 16.dp,
-                        bottom = if (controlsVisible && !menuOpen) 76.dp else 16.dp,
-                    ),
-            )
-        }
-
-        // 右侧菜单：画质 / 线路 / 弹幕
-        LiveMenuPanel(
-            vm = vm,
-            visible = menuOpen,
-            isTv = isTv,
-            danmakuEnabled = danmakuEnabled,
-            danmakuFilterLevel = danmakuFilterLevel,
-            onDanmakuToggle = { danmakuEnabled = !danmakuEnabled },
-            onDanmakuFilterLevelChange = { level ->
-                danmakuFilterLevel = level
-                PreferenceWrites.enqueueLatest("live-danmaku-filter-level") {
-                    Prefs.defaultLiveDanmakuFilterLevel = level
-                }
-            },
-            onSwitchQuality = { qn ->
-                pendingQualityToast = true
-                vm.switchQuality(qn)
-            },
-            onSwitchLine = { index ->
-                pendingLineToast = true
-                vm.switchLine(index)
-            },
-            onClose = closeMenu,
-            onDismissTouch = { menuOpen = false },
-        )
-
-        // 中央提示：加载失败 / 未开播 / 播放错误 / 缓冲
-        LiveCenterTips(
-            vm = vm,
-            isBuffering = isBuffering,
-            isPlaybackError = isPlaybackError,
-            onRetryLoad = { vm.load(route.roomId) },
-            onRetryStream = { vm.refreshStream() },
-            onExit = onExit,
-        )
-    }
-}
-
-/**
- * 直播弹幕 append（必须在主线程；position 取播放器当前位置稍后一点，
- * 下一帧就会被引擎拾取上屏，且不会被当「迟到」丢弃）。
- */
-private fun sendLiveDanmaku(danmakuView: DanmakuView?, videoPlayer: AbstractVideoPlayer, content: String) {
-    if (danmakuView == null || content.isBlank()) return
-    danmakuView.appendDanmakus(
-        listOf(
-            Danmaku(
-                dmid = 0L,
-                positionMs = videoPlayer.currentPosition.coerceAtLeast(0L).toInt() + 100,
-                text = content,
-                type = Danmaku.MODE_SCROLL,
-                textSize = 25,
-                color = android.graphics.Color.WHITE,
-            )
-        ),
-        maxItems = 5000,
-        alreadySorted = true,
-    )
-}
-
-/** 电视端按键统一入口：KeyDown / KeyUp 都走 [toBvKey] 映射。 */
-private fun Modifier.onBvKeys(
-    onKeyDown: (BvKey) -> Boolean,
-    onKeyUp: (BvKey) -> Boolean,
-): Modifier = onPreviewKeyEvent { event ->
-    val key = event.toBvKey() ?: return@onPreviewKeyEvent false
-    when (event.type) {
-        KeyEventType.KeyDown -> onKeyDown(key)
-        KeyEventType.KeyUp -> onKeyUp(key)
-        else -> false
-    }
-}
-
-// ------------------------------------------------------------- 顶部信息栏
-
-@Composable
-private fun LiveInfoBar(
-    nav: NavController,
-    title: String,
-    uname: String,
-    modifier: Modifier = Modifier,
-) {
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        BvIconButton(
-            icon = painterResource(R.drawable.ic_arrow_back_24),
-            contentDescription = stringResource(R.string.live_player_back),
-            onClick = { nav.popBackStack() },
-        )
-        LiveBadge()
-        Column(Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = BvType.Title,
-                color = Color.White,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (uname.isNotBlank()) {
-                Text(
-                    text = uname,
-                    style = BvType.Small,
-                    color = Color.White.copy(alpha = 0.7f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-    }
-}
-
-/** 只看人数变化的子树，避免 WS 每次更新人气都把整个播放页重组。 */
-@Composable
-private fun LiveWatchingBadge(
-    watchedText: () -> String?,
-    popularity: () -> Int,
-    modifier: Modifier = Modifier,
-) {
-    WatchingCountBadge(
-        text = liveStatsLine(watchedText(), popularity()),
-        modifier = modifier,
-    )
-}
-
-@Composable
-private fun liveStatsLine(watchedText: String?, popularity: Int): String {
-    val parts = buildList {
-        watchedText?.takeIf { it.isNotBlank() }?.let { add(it) }
-        if (popularity > 0) add(stringResource(R.string.live_player_popularity, formatCount(popularity)))
-    }
-    return parts.joinToString(" · ")
-}
-
-// ------------------------------------------------------------- 底部控制行（触屏）
-
-@Composable
-private fun LiveTouchBottomBar(
-    vm: LivePlayerViewModel,
-    danmakuEnabled: Boolean,
-    barsVisible: Boolean,
-    onDanmakuToggle: () -> Unit,
-    onRefresh: () -> Unit,
-    onOpenMenu: () -> Unit,
-    onToggleBars: () -> Unit,
-    onShare: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Row(
-        modifier = modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        BvIconButton(
-            icon = painterResource(R.drawable.ic_refresh_24),
-            contentDescription = stringResource(R.string.live_player_refresh),
-            onClick = onRefresh,
-        )
-        BvIconButton(
-            icon = painterResource(R.drawable.ic_share_24),
-            contentDescription = stringResource(R.string.live_player_share),
-            onClick = onShare,
-        )
-        BvChip(text = liveQualityLabel(vm), selected = false, onClick = onOpenMenu)
-        BvChip(text = liveLineLabel(vm), selected = false, onClick = onOpenMenu)
-        BvIconButton(
-            icon = if (danmakuEnabled) painterResource(R.drawable.ic_subtitles_24) else painterResource(R.drawable.ic_subtitles_off_24),
-            contentDescription = stringResource(R.string.live_player_menu_danmaku),
-            onClick = onDanmakuToggle,
-        )
-        Spacer(Modifier.weight(1f))
-        BvIconButton(
-            icon = if (barsVisible) painterResource(R.drawable.ic_fullscreen_exit_24) else painterResource(R.drawable.ic_fullscreen_24),
-            contentDescription = stringResource(R.string.live_player_fullscreen),
-            onClick = onToggleBars,
-        )
-    }
-}
-
-// ------------------------------------------------------------- 底部控制行（电视）
-
-@Composable
-private fun LiveTvBottomBar(
-    vm: LivePlayerViewModel,
-    danmakuEnabled: Boolean,
-    onDanmakuToggle: () -> Unit,
-    onRefresh: () -> Unit,
-    onOpenMenu: () -> Unit,
-    onButtonsFocusChanged: (Boolean) -> Unit,
-    buttonFocusRequester: FocusRequester,
-    modifier: Modifier = Modifier,
-) {
-    Row(
-        modifier = modifier
-            .padding(horizontal = 12.dp, vertical = 10.dp)
-            .onFocusChanged { onButtonsFocusChanged(it.hasFocus) },
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        BvIconButton(
-            icon = painterResource(R.drawable.ic_refresh_24),
-            contentDescription = stringResource(R.string.live_player_refresh),
-            onClick = onRefresh,
-            modifier = Modifier.focusRequester(buttonFocusRequester),
-        )
-        BvChip(text = liveQualityLabel(vm), selected = false, onClick = onOpenMenu)
-        BvChip(text = liveLineLabel(vm), selected = false, onClick = onOpenMenu)
-        BvIconButton(
-            icon = if (danmakuEnabled) painterResource(R.drawable.ic_subtitles_24) else painterResource(R.drawable.ic_subtitles_off_24),
-            contentDescription = stringResource(R.string.live_player_menu_danmaku),
-            onClick = onDanmakuToggle,
-        )
-    }
-}
-
-@Composable
-private fun liveQualityLabel(vm: LivePlayerViewModel): String =
-    vm.playInfo?.qualities?.firstOrNull { it.first == vm.currentQn }?.second
-        ?: stringResource(R.string.live_player_menu_quality)
-
-@Composable
-private fun liveLineLabel(vm: LivePlayerViewModel): String =
-    stringResource(R.string.live_player_line_label, vm.currentLineIndex + 1)
-
-// ------------------------------------------------------------- 右侧菜单
-
-@Composable
-private fun LiveMenuPanel(
-    vm: LivePlayerViewModel,
-    visible: Boolean,
-    isTv: Boolean,
-    danmakuEnabled: Boolean,
-    danmakuFilterLevel: Int,
-    onDanmakuToggle: () -> Unit,
-    onDanmakuFilterLevelChange: (Int) -> Unit,
-    onSwitchQuality: (Int) -> Unit,
-    onSwitchLine: (Int) -> Unit,
-    onClose: () -> Unit,
-    onDismissTouch: () -> Unit,
-) {
-    AnimatedVisibility(
-        visible = visible,
-        enter = slideInHorizontally(MaterialTheme.motionScheme.defaultSpatialSpec<IntOffset>()) { it } +
-                fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()),
-        exit = slideOutHorizontally(MaterialTheme.motionScheme.defaultSpatialSpec<IntOffset>()) { it } +
-                fadeOut(MaterialTheme.motionScheme.defaultEffectsSpec()),
-        modifier = Modifier.fillMaxSize(),
-    ) {
-        Box(Modifier.fillMaxSize()) {
-            // 触屏：面板外点击关闭
-            if (!isTv) {
-                Box(
-                    Modifier
-                        .fillMaxSize()
-                        .pointerInput(Unit) { detectTapGestures(onTap = { onDismissTouch() }) }
-                )
-            }
-            val menuFocus = remember { FocusRequester() }
-            LaunchedEffect(isTv) {
-                if (isTv) {
-                    delay(16)
-                    runCatching { menuFocus.requestFocus() }
-                }
-            }
-            Surface(
-                modifier = Modifier
-                    .align(Alignment.CenterEnd)
-                    .fillMaxHeight()
-                    .width(340.dp),
-                shape = RoundedCornerShape(topStart = 24.dp, bottomStart = 24.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    .statusBarsPadding()
             ) {
                 Column(
                     Modifier
-                        .fillMaxSize()
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 20.dp, vertical = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                        .weight(1f)
+                        .fillMaxHeight()
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = stringResource(R.string.live_player_menu_title),
-                            style = BvType.PanelTitle,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.weight(1f),
-                        )
-                        BvIconButton(
-                            icon = painterResource(R.drawable.ic_close_24),
-                            contentDescription = stringResource(R.string.live_player_menu_close),
-                            onClick = onClose,
-                        )
-                    }
-
-                    Text(
-                        text = stringResource(R.string.live_player_menu_quality),
-                        style = BvType.Section,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    stage(Modifier.videoSlot(), false)
+                    LiveInfoPane(
+                        ui,
+                        Modifier
+                            .weight(1f)
+                            .navigationBarsPadding(),
                     )
-                    val qualities = vm.playInfo?.qualities.orEmpty()
-                    if (qualities.isEmpty()) {
-                        Text(
-                            text = stringResource(R.string.live_player_menu_empty),
-                            style = BvType.Small,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    } else {
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            qualities.forEachIndexed { index, (qn, desc) ->
-                                BvChip(
-                                    text = desc,
-                                    selected = qn == vm.currentQn,
-                                    onClick = { onSwitchQuality(qn) },
-                                    modifier = if (index == 0) Modifier.focusRequester(menuFocus) else Modifier,
-                                )
-                            }
-                        }
-                    }
-
-                    Text(
-                        text = stringResource(R.string.live_player_menu_line),
-                        style = BvType.Section,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        repeat(vm.playInfo?.lines?.size ?: 0) { index ->
-                            BvChip(
-                                text = stringResource(R.string.live_player_line_label, index + 1),
-                                selected = index == vm.currentLineIndex,
-                                onClick = { onSwitchLine(index) },
-                                modifier = if (index == 0 && qualities.isEmpty()) {
-                                    Modifier.focusRequester(menuFocus)
-                                } else Modifier,
-                            )
-                        }
-                    }
-
-                    Text(
-                        text = stringResource(R.string.live_player_menu_danmaku),
-                        style = BvType.Section,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    BvChip(
-                        text = stringResource(
-                            if (danmakuEnabled) R.string.live_player_danmaku_on
-                            else R.string.live_player_danmaku_off
-                        ),
-                        selected = danmakuEnabled,
-                        onClick = onDanmakuToggle,
-                    )
-                    // 按发送者用户等级过滤实时弹幕（历史弹幕没有等级信息，不过滤）
-                    Text(
-                        text = stringResource(R.string.live_player_danmaku_filter_level),
-                        style = BvType.Section,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        LiveDanmakuFilterLevelPresets.forEach { level ->
-                            BvChip(
-                                text = stringResource(R.string.live_player_danmaku_filter_level_value, level),
-                                selected = level == danmakuFilterLevel,
-                                onClick = { onDanmakuFilterLevelChange(level) },
-                            )
-                        }
-                    }
                 }
+                LiveTabs(
+                    ui,
+                    intro = false,
+                    Modifier
+                        .width(TabletChatWidth)
+                        .fillMaxHeight()
+                        .background(MaterialTheme.colorScheme.surfaceContainerLow),
+                )
+            }
+
+            else -> Column(Modifier.fillMaxSize()) {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .background(Color.Black)
+                        .statusBarsPadding()
+                )
+                val vertical = ui.vm.roomInfo?.isPortrait == true || playback.aspect < 1f
+                stage(
+                    // 竖屏直播按横的放太小，给半屏高
+                    if (vertical) Modifier
+                        .fillMaxWidth()
+                        .fillMaxHeight(.5f)
+                    else Modifier.videoSlot(),
+                    false,
+                )
+                LiveAnchorRow(ui)
+                LiveTabs(
+                    ui,
+                    intro = true,
+                    Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                )
             }
         }
     }
+    LiveSheetHost(ui, inPage = !fullscreen.active || chatBeside)
 }
 
-// ------------------------------------------------------------- 中央提示
+private fun Modifier.videoSlot(): Modifier = fillMaxWidth().aspectRatio(VIDEO_RATIO)
 
+/** 桌面半开的下半屏：够宽时左边房间资料、右边聊天，窄的时候只放聊天 */
 @Composable
-private fun LiveCenterTips(
-    vm: LivePlayerViewModel,
-    isBuffering: Boolean,
-    isPlaybackError: Boolean,
-    onRetryLoad: () -> Unit,
-    onRetryStream: () -> Unit,
-    onExit: () -> Unit,
-) {
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        when {
-            vm.error != null -> {
-                LiveTipCard {
-                    Text(
-                        text = stringResource(R.string.live_player_load_failed, vm.error ?: ""),
-                        style = BvType.Body,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        textAlign = TextAlign.Center,
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        BvButton(text = stringResource(R.string.live_player_retry), onClick = onRetryLoad)
-                        BvButton(
-                            text = stringResource(R.string.live_player_back),
-                            onClick = onExit,
-                            style = BvButtonStyle.Outlined,
-                        )
-                    }
-                }
+private fun LiveTabletopPane(ui: LiveRoomUi) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        if (maxWidth >= 600.dp) {
+            Row(Modifier.fillMaxSize()) {
+                LiveInfoPane(
+                    ui,
+                    Modifier
+                        .weight(1f)
+                        .navigationBarsPadding(),
+                )
+                LiveTabs(
+                    ui,
+                    intro = false,
+                    Modifier
+                        .weight(1f)
+                        .fillMaxHeight(),
+                )
             }
-
-            vm.roomInfo != null && !vm.playing -> {
-                LiveTipCard {
-                    Text(
-                        text = stringResource(R.string.live_player_not_living),
-                        style = BvType.Body,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        textAlign = TextAlign.Center,
-                    )
-                    BvButton(text = stringResource(R.string.live_player_back), onClick = onExit)
-                }
+        } else {
+            Column(Modifier.fillMaxSize()) {
+                LiveAnchorRow(ui)
+                LiveTabs(
+                    ui,
+                    intro = true,
+                    Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                )
             }
-
-            isPlaybackError -> {
-                LiveTipCard {
-                    Text(
-                        text = stringResource(R.string.live_player_play_failed),
-                        style = BvType.Body,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        textAlign = TextAlign.Center,
-                    )
-                    BvButton(
-                        text = stringResource(R.string.live_player_retry),
-                        onClick = onRetryStream,
-                        icon = painterResource(R.drawable.ic_refresh_24),
-                    )
-                }
-            }
-
-            vm.loading || isBuffering -> LoadingIndicator(modifier = Modifier.size(120.dp))
         }
     }
-}
-
-@Composable
-private fun LiveTipCard(content: @Composable ColumnScope.() -> Unit) {
-    Column(
-        modifier = Modifier
-            .widthIn(max = 420.dp)
-            .clip(RoundedCornerShape(28.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainer)
-            .padding(horizontal = 24.dp, vertical = 20.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-        content = content,
-    )
 }

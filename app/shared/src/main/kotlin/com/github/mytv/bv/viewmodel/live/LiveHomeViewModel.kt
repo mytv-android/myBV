@@ -7,28 +7,36 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import dev.aaa1115910.biliapi.entity.live.LiveFavoriteArea
+import dev.aaa1115910.biliapi.http.WriteAccount
+import dev.aaa1115910.biliapi.http.entity.BiliApiException
+import dev.aaa1115910.biliapi.http.entity.BiliErrorKind
 import dev.aaa1115910.biliapi.http.entity.live.FollowLiveRoom
 import dev.aaa1115910.biliapi.http.entity.live.LiveAreaParent
 import dev.aaa1115910.biliapi.http.entity.live.LiveRoomItem
 import dev.aaa1115910.biliapi.repositories.LiveRepository
+import dev.aaa1115910.biliapi.repositories.LiveRoomRepository
 import com.github.mytv.bv.BVApp
 import com.github.mytv.bv.util.fError
 import com.github.mytv.bv.util.fInfo
 import com.github.mytv.bv.util.fWarn
 import com.github.mytv.bv.util.toast
 import io.github.oshai.kotlinlogging.KotlinLogging
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.koin.android.annotation.KoinViewModel
 
 /**
  * 直播首页数据：推荐（一次加载，接口无分页参数）、关注（登录才加载，失败静默置空）、
- * 分区（两级分区列表 + 分区房间分页）。切 tab / 切分区由 UI 调对应 ensure 方法。
+ * 分区（两级分区列表 + 分区房间分页 + 账号里的常用分区）。切 tab / 切分区由 UI 调对应 ensure 方法。
  */
 @KoinViewModel
 class LiveHomeViewModel(
-    private val liveRepository: LiveRepository
+    private val liveRepository: LiveRepository,
+    private val roomRepository: LiveRoomRepository,
 ) : ViewModel() {
     companion object {
         private val logger = KotlinLogging.logger { }
@@ -175,6 +183,71 @@ class LiveHomeViewModel(
             }
         }
     }
+
+    // ---------- 常用分区 ----------
+
+    /** 没登录或还没读到时为 null */
+    var favoriteAreas by mutableStateOf<List<LiveFavoriteArea>?>(null)
+        private set
+    var favoriteError by mutableStateOf<Throwable?>(null)
+        private set
+    private var favoriteJob: Job? = null
+
+    /** 读常用分区；[force] 为 true 时重新读。没登录时清空。 */
+    fun loadFavoriteAreas(login: Boolean, force: Boolean = false) {
+        if (!login) {
+            favoriteJob?.cancel()
+            favoriteAreas = null
+            favoriteError = null
+            return
+        }
+        if (favoriteJob?.isActive == true || (favoriteAreas != null && !force)) return
+        favoriteError = null
+        favoriteJob = viewModelScope.launch {
+            try {
+                favoriteAreas = withContext(Dispatchers.IO) { roomRepository.getFavoriteAreas() }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                logger.fWarn { "Load favorite live areas failed: ${e.message}" }
+                favoriteError = e
+            }
+        }
+    }
+
+    /**
+     * 保存常用分区。先重新读一次，别的设备改过就不覆盖，把最新的换进来让用户再改。
+     *
+     * @param before 开始编辑时的列表
+     */
+    suspend fun saveFavoriteAreas(
+        account: WriteAccount,
+        before: List<LiveFavoriteArea>,
+        after: List<LiveFavoriteArea>,
+    ) {
+        val online = roomRepository.getFavoriteAreas()
+        if (online.map { it.id } != before.map { it.id }) {
+            withContext(Dispatchers.Main) { favoriteAreas = online }
+            throw BiliApiException(0, "常用分区在别的设备上改过了，已换成最新的，请再改一次", BiliErrorKind.Server)
+        }
+        roomRepository.setFavoriteAreas(account, after.map { it.id })
+        withContext(Dispatchers.Main) { favoriteAreas = after }
+    }
+
+    /** 打开常用分区里的一项。分区列表里找不到时返回 false。 */
+    fun openArea(area: LiveFavoriteArea): Boolean {
+        val parent = areaParents.indexOfFirst { it.id == area.parentId }
+            .takeIf { it >= 0 }
+            ?: areaParents.indexOfFirst { group -> group.list.any { it.id == area.id } }
+        val child = areaParents.getOrNull(parent)?.list?.indexOfFirst { it.id == area.id } ?: -1
+        if (child < 0) return false
+        selectArea(parent, child + 1)
+        return true
+    }
+
+    /** 正在看的子分区编号，0 表示“全部” */
+    val selectedAreaId: Int
+        get() = areaParents.getOrNull(selectedParent)?.list?.getOrNull(selectedChild - 1)?.id ?: 0
 
     /**
      * 切换分区：重置并加载第一页。

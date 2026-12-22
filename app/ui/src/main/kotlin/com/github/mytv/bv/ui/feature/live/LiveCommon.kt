@@ -23,33 +23,51 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.navigation.NavController
 import dev.aaa1115910.biliapi.http.entity.live.LiveAreaParent
 import dev.aaa1115910.biliapi.http.entity.live.LiveRoomItem
 import com.github.mytv.bv.appui.R
 import com.github.mytv.bv.ui.designsystem.adaptive.LocalDeviceProfile
 import com.github.mytv.bv.ui.designsystem.component.BvChip
+import com.github.mytv.bv.ui.designsystem.component.BvIconButton
 import com.github.mytv.bv.ui.designsystem.component.CardFrame
 import com.github.mytv.bv.ui.designsystem.component.LoadMoreIndicator
 import com.github.mytv.bv.ui.designsystem.component.safeLazyKey
 import com.github.mytv.bv.ui.designsystem.theme.BvType
 import com.github.mytv.bv.ui.feature.home.EmptyOrLoading
 import com.github.mytv.bv.ui.feature.home.LoadMoreEffect
+import com.github.mytv.bv.ui.navigation.SearchRoute
 
 internal const val LiveTabRecommend = 0
 internal const val LiveTabFollowing = 1
 internal const val LiveTabArea = 2
-internal const val LiveTabCount = 3
+internal const val LiveTabMatch = 3
+internal const val LiveTabCount = 4
+
+/** @param followingCount 关注的人里有几个正在播，写在“关注”后面 */
+@Composable
+internal fun rememberLiveTabNames(followingCount: Int): List<String> = listOf(
+    stringResource(R.string.live_tab_recommend),
+    if (followingCount > 0) stringResource(R.string.live_tab_following_count, followingCount)
+    else stringResource(R.string.live_tab_following),
+    stringResource(R.string.live_tab_area),
+    stringResource(R.string.live_tab_match),
+)
 
 @Composable
-internal fun rememberLiveTabNames(): List<String> = listOf(
-    stringResource(R.string.live_tab_recommend),
-    stringResource(R.string.live_tab_following),
-    stringResource(R.string.live_tab_area),
-)
+internal fun LiveSearchButton(nav: NavController, modifier: Modifier = Modifier) {
+    BvIconButton(
+        icon = painterResource(R.drawable.ic_search_24),
+        contentDescription = stringResource(R.string.live_search),
+        onClick = { nav.navigate(SearchRoute()) { launchSingleTop = true } },
+        modifier = modifier,
+    )
+}
 
 /** 直播间卡片：封面 16:9 + LIVE 角标 + 看过人数角标，下方标题、UP 名和子分区。 */
 @Composable

@@ -1,15 +1,9 @@
 package dev.aaa1115910.biliapi.websocket
 
 import dev.aaa1115910.biliapi.http.BiliLiveHttpApi
-import dev.aaa1115910.biliapi.http.entity.live.DanmakuEvent
 import dev.aaa1115910.biliapi.http.entity.live.HostListItem
-import dev.aaa1115910.biliapi.http.entity.live.InteractType
-import dev.aaa1115910.biliapi.http.entity.live.InteractWordEvent
+import dev.aaa1115910.biliapi.http.entity.live.LiveConnectionEvent
 import dev.aaa1115910.biliapi.http.entity.live.LiveEvent
-import dev.aaa1115910.biliapi.http.entity.live.OnlineRankCountEvent
-import dev.aaa1115910.biliapi.http.entity.live.PreparingEvent
-import dev.aaa1115910.biliapi.http.entity.live.RoomRealTimeMessageUpdateEvent
-import dev.aaa1115910.biliapi.http.entity.live.WatchedChangeEvent
 import dev.aaa1115910.biliapi.http.util.BiliDns
 import dev.aaa1115910.biliapi.http.util.WebCookieManager
 import dev.aaa1115910.biliapi.http.util.brotliDecompress
@@ -26,10 +20,8 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.int
-import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import kotlinx.serialization.json.long
 import kotlinx.serialization.json.put
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -135,6 +127,7 @@ object LiveDataWebSocket {
             val host = hosts[hostIndex % hosts.size]
             val url = "wss://${host.host}:${host.wssPort}/sub"
 
+            val buvid = WebCookieManager.appBuvid3Provider()?.takeIf { it.isNotBlank() }
             val authBody = buildJsonObject {
                 put("uid", WebCookieManager.midProvider())
                 put("roomid", roomId)
@@ -142,6 +135,7 @@ object LiveDataWebSocket {
                 put("platform", "web")
                 put("type", 2)
                 put("key", token)
+                buvid?.let { put("buvid", it) }
             }.toString().toByteArray(Charsets.UTF_8)
 
             val authPacket = buildPacket(OP_AUTH, authBody)
@@ -190,6 +184,7 @@ object LiveDataWebSocket {
                                             )
                                         )
                                     }, 5, 30, TimeUnit.SECONDS)
+                                    trySend(LiveConnectionEvent(connected = true))
                                     logger.info { "Auth success, heartbeat started" }
                                 }
 
@@ -215,6 +210,7 @@ object LiveDataWebSocket {
                     logger.info { "WebSocket closed: code=$code, reason=$reason" }
                     heartbeatTask?.cancel(true)
                     authTimeoutTask?.cancel(false)
+                    trySend(LiveConnectionEvent(connected = false))
                     signal.complete(Unit)
                 }
 
@@ -222,6 +218,7 @@ object LiveDataWebSocket {
                     logger.warn(t) { "WebSocket failure" }
                     heartbeatTask?.cancel(true)
                     authTimeoutTask?.cancel(false)
+                    trySend(LiveConnectionEvent(connected = false))
                     signal.complete(Unit)
                 }
             }
@@ -371,84 +368,11 @@ object LiveDataWebSocket {
     }
 
     private fun handleJsonMessage(body: ByteArray): LiveEvent? {
-        val strData = body.toString(Charsets.UTF_8).trim()
-        if (strData.isBlank()) return null
-        val dataJson = runCatching { json.parseToJsonElement(strData).jsonObject }.getOrNull()
-            ?: return null
-        val cmd = dataJson["cmd"]?.jsonPrimitive?.content ?: return null
-
-        if (cmd.startsWith("DANMU_MSG")) {
-            return runCatching {
-                val danmakuContent = dataJson["info"]!!.jsonArray[1].jsonPrimitive.content
-                val senderMid = dataJson["info"]!!.jsonArray[2].jsonArray[0].jsonPrimitive.long
-                val senderUsername = dataJson["info"]!!.jsonArray[2].jsonArray[1].jsonPrimitive.content
-                var medalLevel: Int? = null
-                var medalName: String? = null
-                runCatching {
-                    medalLevel = dataJson["info"]?.jsonArray?.get(3)?.jsonArray?.get(0)?.jsonPrimitive?.int
-                    medalName = dataJson["info"]?.jsonArray?.get(3)?.jsonArray?.get(1)?.jsonPrimitive?.content
-                }
-                // 发送者用户等级 info[4][0]，解析失败按 0 处理（不过滤）
-                var userLevel = 0
-                runCatching {
-                    userLevel = dataJson["info"]!!.jsonArray[4].jsonArray[0].jsonPrimitive.int
-                }
-                DanmakuEvent(
-                    content = danmakuContent,
-                    mid = senderMid,
-                    username = senderUsername,
-                    medalName = medalName,
-                    medalLevel = medalLevel,
-                    userLevel = userLevel
-                )
-            }.onFailure {
-                logger.warn { "Parse danmaku content failed: ${it.message}" }
-            }.getOrNull()
-        }
-
-        return runCatching {
-            when (cmd) {
-                "INTERACT_WORD" -> {
-                    val data = dataJson["data"]!!.jsonObject
-                    val uid = data["uid"]!!.jsonPrimitive.long
-                    val uname = data["uname"]?.jsonPrimitive?.content ?: ""
-                    val msgType = data["msg_type"]?.jsonPrimitive?.int ?: 1
-                    InteractType.fromCode(msgType)?.let {
-                        InteractWordEvent(uid = uid, uname = uname, interactType = it)
-                    }
-                }
-
-                "ONLINE_RANK_COUNT" -> {
-                    val data = dataJson["data"]?.jsonObject
-                    OnlineRankCountEvent(count = data?.get("count")?.jsonPrimitive?.int ?: 0)
-                }
-
-                "WATCHED_CHANGE" -> {
-                    val data = dataJson["data"]?.jsonObject
-                    WatchedChangeEvent(
-                        num = data?.get("num")?.jsonPrimitive?.int ?: 0,
-                        textLarge = data?.get("text_large")?.jsonPrimitive?.content ?: "",
-                        textSmall = data?.get("text_small")?.jsonPrimitive?.content ?: ""
-                    )
-                }
-
-                "PREPARING" -> {
-                    PreparingEvent(roomId = dataJson["roomid"]?.jsonPrimitive?.long ?: 0)
-                }
-
-                "ROOM_REAL_TIME_MESSAGE_UPDATE" -> {
-                    val data = dataJson["data"]?.jsonObject
-                    RoomRealTimeMessageUpdateEvent(
-                        roomId = data?.get("roomid")?.jsonPrimitive?.long ?: 0,
-                        popularity = data?.get("popularity")?.jsonPrimitive?.int ?: 0,
-                        fans = data?.get("fans")?.jsonPrimitive?.int ?: 0,
-                        fansClub = data?.get("fans_club")?.jsonPrimitive?.content ?: ""
-                    )
-                }
-
-                else -> null
-            }
-        }.getOrNull()
+        val text = body.toString(Charsets.UTF_8).trim()
+        if (text.isBlank()) return null
+        return runCatching { LiveEventParser.parse(json.parseToJsonElement(text).jsonObject) }
+            .onFailure { logger.warn { "Parse live event failed: ${it.message}" } }
+            .getOrNull()
     }
 
     private fun readInt(bytes: ByteArray, offset: Int): Int =
