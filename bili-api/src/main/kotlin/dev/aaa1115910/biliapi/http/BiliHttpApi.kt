@@ -81,6 +81,7 @@ import dev.aaa1115910.biliapi.http.util.BiliAppConf
 import dev.aaa1115910.biliapi.http.util.BiliDns
 import dev.aaa1115910.biliapi.http.util.encApiSign
 import dev.aaa1115910.biliapi.http.util.encAppUrl
+import dev.aaa1115910.biliapi.http.util.encWbi
 import dev.aaa1115910.biliapi.http.util.markAppRequest
 import dev.aaa1115910.biliapi.http.util.shouldRefreshWbiKeys
 import dev.aaa1115910.biliapi.http.util.skipAddBuvid3Cookie
@@ -645,8 +646,13 @@ object BiliHttpApi {
             parameter("page", page)
             // 空 offset 不带上去：首页带一个空游标容易被服务端当成非法分页参数
             offset?.takeIf { it.isNotEmpty() }?.let { parameter("offset", it) }
+            // 路径里没有 wbi 字样，但不签名基本都会被风控拒绝（-352）
+            parameter("web_location", "333.1387")
+            parameter("x-bili-device-req-json", """{"platform":"web","device":"pc","spmid":"333.1387"}""")
+            parameter("x-bili-web-req-json", """{"spm_id":"333.1387"}""")
             header("referer", "https://space.bilibili.com/$hostMid/dynamic")
             attachCookies(sessData = sessData)
+            encWbi()
         }.bodyAsText()
         checkForVVoucher(bodyText)
         return json.decodeFromString(bodyText)

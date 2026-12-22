@@ -87,6 +87,10 @@ internal class LivePlayback(context: Context) {
         private set
     var aspect by mutableFloatStateOf(16f / 9f)
         private set
+
+    /** [aspect] 是不是真实画面的比例；没出画面之前只是个假定值 */
+    var aspectKnown by mutableStateOf(false)
+        private set
     var playing by mutableStateOf(false)
         private set
 
@@ -115,7 +119,10 @@ internal class LivePlayback(context: Context) {
             error = null
             buffering = false
             val ratio = player.videoWidth.toFloat() / player.videoHeight.coerceAtLeast(1)
-            if (player.videoWidth > 0 && player.videoHeight > 0) aspect = ratio
+            if (player.videoWidth > 0 && player.videoHeight > 0) {
+                aspect = ratio
+                aspectKnown = true
+            }
             if (!paused) player.start()
         }
 

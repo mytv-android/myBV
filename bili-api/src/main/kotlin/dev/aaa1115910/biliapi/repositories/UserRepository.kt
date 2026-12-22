@@ -22,6 +22,7 @@ import dev.aaa1115910.biliapi.http.entity.user.RelationType
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.koin.core.annotation.Single
 import kotlin.math.ceil
@@ -300,13 +301,23 @@ class UserRepository(
     ): DynamicData {
         return when (preferApiType) {
             ApiType.Web -> {
-                val responseData = BiliHttpApi.getDynamicSpaceList(
-                    hostMid = hostMid,
-                    page = page,
-                    offset = offset,
-                    sessData = sessData ?: authRepository.sessionData ?: ""
-                ).getResponseData()
-                DynamicData.fromDynamicData(responseData)
+                suspend fun load() = DynamicData.fromDynamicData(
+                    BiliHttpApi.getDynamicSpaceList(
+                        hostMid = hostMid,
+                        page = page,
+                        offset = offset,
+                        sessData = sessData ?: authRepository.sessionData ?: ""
+                    ).getResponseData()
+                )
+
+                val first = load()
+                // 这个接口偶尔用“成功但一条都没有”代替拒绝，再要一次通常就有；仍为空才当真
+                if (offset.isEmpty() && first.dynamics.isEmpty() && first.historyOffset.isEmpty()) {
+                    delay(600)
+                    load()
+                } else {
+                    first
+                }
             }
 
             ApiType.App -> {

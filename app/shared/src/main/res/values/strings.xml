@@ -123,18 +123,10 @@
     <string name="pure_mode_blocked_video">纯净模式已开启，只能观看已关注 UP 主的视频</string>
 
     <!-- 历史 / 稍后再看 / 收藏 / 追番 的删除结果提示 -->
-    <string name="history_delete_success">已删除历史记录</string>
-    <string name="history_delete_failed">删除历史记录失败</string>
-    <string name="history_clear_success">已清空历史记录</string>
-    <string name="history_clear_failed">清空历史记录失败</string>
     <string name="toview_delete_success">已从稍后再看移除</string>
     <string name="toview_delete_failed">从稍后再看移除失败</string>
-    <string name="toview_clear_success">已清空稍后再看</string>
-    <string name="toview_clear_failed">清空稍后再看失败</string>
     <string name="favorite_delete_success">已取消收藏</string>
     <string name="favorite_delete_failed">取消收藏失败</string>
-    <string name="following_season_delete_success">已取消追番</string>
-    <string name="following_season_delete_failed">取消追番失败</string>
 
     <string name="player_controller_menu_danmaku_disabled">关闭</string>
     <string name="player_controller_menu_danmaku_enabled">开启</string>
@@ -171,31 +163,6 @@
     <string name="remote_control_panel_demo_tip_lr">后退/前进</string>
     <string name="remote_control_panel_demo_tip_up">剧集/合集/分 P 列表</string>
 
-    <string name="search_input_history">历史记录</string>
-    <string name="search_input_history_delete_all_confirm_dialog_cancel_button">手滑了</string>
-    <string name="search_input_history_delete_all_confirm_dialog_confirm_button">确认删除</string>
-    <string name="search_input_history_delete_all_confirm_dialog_text">是否删除所有历史记录，该操作无法撤销</string>
-    <string name="search_input_history_delete_all_confirm_dialog_title">删除所有记录</string>
-    <string name="search_input_hotword">bilibili 热搜</string>
-    <string name="search_input_soft_keybord_clear">清空</string>
-    <string name="search_input_soft_keybord_delete">删除</string>
-    <string name="search_input_soft_keybord_search">搜索</string>
-    <string name="search_input_suggest">你可能要找的是</string>
-    <string name="search_input_title">搜索</string>
-    <string name="search_result_filter_duration_10_to_30">10–30 分钟</string>
-    <string name="search_result_filter_duration_30_to_60">30–60 分钟</string>
-    <string name="search_result_filter_duration_all">全部时长</string>
-    <string name="search_result_filter_duration_less_than_10">10 分钟以下</string>
-    <string name="search_result_filter_duration_more_than_60">60 分钟以上</string>
-    <string name="search_result_filter_order_type_comprehensive_sort">综合排序</string>
-    <string name="search_result_filter_order_type_latest_publish">最新发布</string>
-    <string name="search_result_filter_order_type_most_clicks">最多点击</string>
-    <string name="search_result_filter_order_type_most_danmaku">最多弹幕</string>
-    <string name="search_result_filter_order_type_most_favorites">最多收藏</string>
-    <string name="search_result_type_name_bili_user">用户</string>
-    <string name="search_result_type_name_media_bangumi">番剧</string>
-    <string name="search_result_type_name_media_ft">影视</string>
-    <string name="search_result_type_name_video">视频</string>
 
     <string name="season_count_tip">系列共 %1$s 部</string>
     <string name="season_feature_film">正片</string>

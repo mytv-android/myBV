@@ -38,6 +38,7 @@ import com.github.mytv.bv.ui.designsystem.component.BvButton
 import com.github.mytv.bv.ui.designsystem.component.BvButtonStyle
 import com.github.mytv.bv.ui.designsystem.component.BvChip
 import com.github.mytv.bv.ui.designsystem.theme.BvType
+import com.github.mytv.bv.ui.navigation.userMessage
 import com.github.mytv.bv.util.formatHourMinSec
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -67,7 +68,6 @@ internal fun SponsorSegmentSubmitDialog(
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val firstRequester = remember { FocusRequester() }
-    val genericError = stringResource(R.string.sponsor_block_submit_failed)
     val invalidRangeError = stringResource(R.string.sponsor_block_submit_invalid_range)
 
     LaunchedEffect(Unit) {
@@ -194,7 +194,7 @@ internal fun SponsorSegmentSubmitDialog(
                                 } catch (e: CancellationException) {
                                     throw e
                                 } catch (e: Exception) {
-                                    e.message ?: genericError
+                                    e.userMessage()
                                 }
                                 submitting = false
                                 if (message == null) {

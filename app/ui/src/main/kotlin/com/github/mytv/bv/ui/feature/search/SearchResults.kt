@@ -59,6 +59,7 @@ import com.github.mytv.bv.ui.designsystem.component.safeLazyKey
 import com.github.mytv.bv.ui.designsystem.focus.TvColumnPivot
 import com.github.mytv.bv.ui.designsystem.focus.TvRowPivot
 import com.github.mytv.bv.ui.designsystem.focus.bvFocus
+import com.github.mytv.bv.ui.designsystem.focus.horizontalBleed
 import com.github.mytv.bv.ui.designsystem.theme.BvType
 import com.github.mytv.bv.ui.feature.home.LoadMoreEffect
 import com.github.mytv.bv.ui.feature.live.LiveBadge
@@ -372,8 +373,10 @@ private fun PgcResultsRow(pgcs: List<SearchItem.Pgc>, actions: SearchActions, me
             LazyRow(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .horizontalBleed(16.dp)
                     .focusRestorer()
                     .focusGroup(),
+                contentPadding = PaddingValues(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 itemsIndexed(pgcs, key = { index, item -> safeLazyKey(item.key, index) }) { _, item ->

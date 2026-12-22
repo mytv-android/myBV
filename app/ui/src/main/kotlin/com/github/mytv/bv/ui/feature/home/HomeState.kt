@@ -22,6 +22,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.lifecycle.viewModelScope
+import com.github.mytv.bv.ui.navigation.userMessage
 import dev.aaa1115910.biliapi.entity.ugc.UgcItem
 import dev.aaa1115910.biliapi.entity.ugc.UgcTypeV2
 import dev.aaa1115910.biliapi.entity.user.DynamicVideo
@@ -385,7 +386,7 @@ internal class HomeState(
         scope.launch {
             val result = runCatching { withContext(Dispatchers.IO) { toViewRepository.addToView(aid) } }
             val text = if (result.isSuccess) context.getString(R.string.home_toview_added)
-            else context.getString(R.string.home_toview_failed, result.exceptionOrNull()?.message ?: "")
+            else context.getString(R.string.home_toview_failed, result.exceptionOrNull()?.userMessage().orEmpty())
             Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
         }
     }
@@ -400,7 +401,7 @@ internal class HomeState(
                 HomeMemory.liked[aid] = target
                 context.getString(if (target) R.string.home_like_done else R.string.home_unlike_done)
             } else {
-                context.getString(R.string.home_like_failed, result.exceptionOrNull()?.message ?: "")
+                context.getString(R.string.home_like_failed, result.exceptionOrNull()?.userMessage().orEmpty())
             }
             Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
         }

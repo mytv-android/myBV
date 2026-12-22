@@ -11,6 +11,7 @@ import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.github.mytv.bv.util.readableMessage
 import dev.aaa1115910.biliapi.entity.story.StoryPage
 import dev.aaa1115910.biliapi.http.entity.AuthFailureException
 import dev.aaa1115910.biliapi.repositories.StoryRepository
@@ -224,7 +225,7 @@ class ShortsViewModel(
                 autoLoadFailures++
                 loadError = it.localizedMessage ?: it.toString()
                 logger.fWarn { "Load shorts page failed: ${it.stackTraceToString()}" }
-                _events.tryEmit(ShortsEvent.LoadFailed(it.localizedMessage))
+                _events.tryEmit(ShortsEvent.LoadFailed(it.readableMessage()))
             }
         } finally {
             if (generation == this.generation) loading = false
@@ -523,7 +524,7 @@ class ShortsViewModel(
 
     private fun emitFailure(action: ShortsAction, error: Throwable?) {
         val event = if (error is AuthFailureException) ShortsEvent.LoginRequired(action)
-        else ShortsEvent.ActionFailed(action, error?.localizedMessage)
+        else ShortsEvent.ActionFailed(action, error?.readableMessage())
         _events.tryEmit(event)
     }
 

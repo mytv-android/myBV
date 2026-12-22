@@ -50,6 +50,7 @@ import com.github.mytv.bv.ui.designsystem.component.safeLazyKey
 import com.github.mytv.bv.ui.designsystem.focus.TvColumnPivot
 import com.github.mytv.bv.ui.designsystem.focus.TvRowPivot
 import com.github.mytv.bv.ui.designsystem.focus.bvFocus
+import com.github.mytv.bv.ui.designsystem.focus.horizontalBleed
 import com.github.mytv.bv.ui.designsystem.theme.BvType
 import kotlinx.coroutines.delay
 
@@ -117,8 +118,10 @@ internal fun VideoDetailTv(
                 TvRowPivot {
                     LazyRow(
                         modifier = Modifier
+                            .horizontalBleed(16.dp)
                             .focusRestorer()
                             .focusGroup(),
+                        contentPadding = PaddingValues(horizontal = 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         itemsIndexed(
@@ -160,7 +163,8 @@ internal fun VideoDetailTv(
                     )
                 }
             }
-            if (ui.description.isNotBlank()) {
+            // 没写简介的视频，接口给的是一个“-”
+            if (ui.description.isNotBlank() && ui.description.trim() != "-") {
                 Text(
                     ui.description,
                     modifier = Modifier

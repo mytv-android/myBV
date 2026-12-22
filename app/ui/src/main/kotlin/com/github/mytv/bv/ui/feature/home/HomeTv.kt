@@ -84,6 +84,7 @@ import com.github.mytv.bv.ui.designsystem.focus.onBvKey
 import com.github.mytv.bv.ui.designsystem.theme.BvType
 import com.github.mytv.bv.ui.feature.live.LiveScreen
 import com.github.mytv.bv.ui.feature.pgc.PgcScreen
+import com.github.mytv.bv.ui.navigation.LoginRoute
 import com.github.mytv.bv.ui.navigation.openVideo
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
@@ -116,6 +117,8 @@ internal fun HomeTv(nav: NavController, state: HomeState) {
     val regionList = rememberLazyListState()
     val followingGrid = rememberLazyGridState()
     var chipsFocused by remember { mutableStateOf(false) }
+    // 影视、直播自己滚动，滚没滚走由它们报上来
+    var embeddedAtTop by remember { mutableStateOf(true) }
     // 每次进入页面（含从详情返回）只做一次初始焦点
     var entryPending by remember { mutableStateOf(true) }
     val chipRequesters = remember { List(6) { FocusRequester() } }
@@ -137,8 +140,7 @@ internal fun HomeTv(nav: NavController, state: HomeState) {
                 ChipPopular -> popularGrid.isNearTop(topThreshold)
                 ChipRegion -> regionList.isNearTop(topThreshold)
                 ChipFollowing -> followingGrid.isNearTop(topThreshold)
-                // 影视 / 直播的次级标签自己处理显隐，首页主标签始终保持可见。
-                else -> true
+                else -> embeddedAtTop
             }
         }
     }
@@ -219,16 +221,23 @@ internal fun HomeTv(nav: NavController, state: HomeState) {
                 tvEntryPending = entryPending,
                 onTvEntryDone = { entryPending = false },
                 onTvEntryRequest = { entryPending = true },
+                onTvAtTopChange = { embeddedAtTop = it },
             )
 
             ChipFollowing -> {
                 LaunchedEffect(Unit) { state.ensureDynamic() }
                 if (!state.dynamic.isLogin) {
-                    PageMessage(message = stringResource(R.string.home_login_required))
+                    val loginRequester = remember { FocusRequester() }
+                    PageMessage(
+                        message = stringResource(R.string.home_login_required),
+                        onRetry = { nav.navigate(LoginRoute) },
+                        actionText = stringResource(R.string.me_login),
+                        actionModifier = Modifier.focusRequester(loginRequester),
+                    )
                     LaunchedEffect(entryPending) {
                         if (entryPending) {
                             withFrameNanos { }
-                            chipRequesters[ChipFollowing].tryFocus()
+                            if (!loginRequester.tryFocus()) chipRequesters[ChipFollowing].tryFocus()
                             entryPending = false
                         }
                     }

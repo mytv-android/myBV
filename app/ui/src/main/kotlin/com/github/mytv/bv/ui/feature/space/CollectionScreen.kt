@@ -11,11 +11,15 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -134,12 +138,15 @@ fun CollectionScreen(nav: NavController, route: CollectionRoute) {
 @Composable
 private fun CollectionTv(vm: CollectionViewModel, player: SpacePlayer) {
     val focus = rememberTvFocusMemory()
+    val grid = rememberLazyGridState()
+    // 资料区滚出去了，下面的卡片开始压到头图上
+    val headGone by remember { derivedStateOf { grid.firstVisibleItemIndex > 0 } }
     Box(
         Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.surface)
     ) {
-        TvBackdrop(cover = vm.collection?.cover)
+        TvBackdrop(cover = vm.collection?.cover, scrolled = headGone)
         // 「接着看」要等合集信息出来才有
         LaunchedEffect(vm.collection != null) { if (vm.collection != null) focus.start() }
         CollectionGrid(
@@ -148,6 +155,7 @@ private fun CollectionTv(vm: CollectionViewModel, player: SpacePlayer) {
             contentPadding = PaddingValues(start = 48.dp, end = 48.dp, top = 27.dp, bottom = 27.dp),
             spacing = 18.dp,
             focus = focus,
+            grid = grid,
         )
         if (vm.videos.items.isNotEmpty()) BvTvHints(stringResource(R.string.library_hint_menu))
     }

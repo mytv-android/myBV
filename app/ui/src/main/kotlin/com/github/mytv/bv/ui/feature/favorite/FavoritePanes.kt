@@ -468,7 +468,7 @@ private fun EntryGrid(tab: FavTab, entries: List<FavEntry>, pages: PagedList<*, 
                     MediaCard(entry.ui, onClick = open, onLongClick = menu, modifier = modifier)
                 }
             }
-            item(key = "footer", span = { GridItemSpan(maxLineSpan) }) { PageFooter(pages) }
+            item(span = { GridItemSpan(maxLineSpan) }) { PageFooter(pages) }
         }
     }
 }

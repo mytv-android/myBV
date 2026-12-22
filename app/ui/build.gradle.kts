@@ -79,5 +79,6 @@ dependencies {
     implementation(androidx.glance.appwidget)
     implementation(libs.logging)
     testImplementation(libs.kotlin.test)
+    testImplementation(libs.kotlin.test.junit)
     debugImplementation(androidx.compose.ui.tooling)
 }

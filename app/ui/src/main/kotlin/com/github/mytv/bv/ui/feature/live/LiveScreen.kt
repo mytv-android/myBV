@@ -25,6 +25,7 @@ fun LiveScreen(
     tvEntryPending: Boolean? = null,
     onTvEntryDone: () -> Unit = {},
     onTvEntryRequest: () -> Unit = {},
+    onTvAtTopChange: (Boolean) -> Unit = {},
 ) {
     val vm: LiveHomeViewModel = koinViewModel()
     val userRepository: UserRepository = koinInject()
@@ -47,6 +48,6 @@ fun LiveScreen(
 
         layout == DeviceLayout.Phone -> LivePhone(nav, vm, login, embedded = embedded)
         layout == DeviceLayout.Tablet -> LiveTablet(nav, vm, login, embedded = embedded)
-        else -> LiveTv(nav, vm, login, embedded, tvEntryPending, onTvEntryDone, onTvEntryRequest)
+        else -> LiveTv(nav, vm, login, embedded, tvEntryPending, onTvEntryDone, onTvEntryRequest, onTvAtTopChange)
     }
 }

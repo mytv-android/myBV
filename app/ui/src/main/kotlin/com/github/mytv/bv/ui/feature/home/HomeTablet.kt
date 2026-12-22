@@ -213,7 +213,7 @@ private fun TabletRecommendPage(
                 }
                 ugcCards(list, skip = featured.size, onOpen = { nav.openVideo(it) })
                 if (vm.loading) {
-                    item(key = "loading", span = { GridItemSpan(maxLineSpan) }, contentType = "loading") {
+                    item(span = { GridItemSpan(maxLineSpan) }, contentType = "loading") {
                         LoadMoreIndicator()
                     }
                 }
@@ -251,7 +251,7 @@ private fun TabletPopularPage(
             ) {
                 ugcCards(list, onOpen = { nav.openVideo(it) })
                 if (vm.loading) {
-                    item(key = "loading", span = { GridItemSpan(maxLineSpan) }, contentType = "loading") {
+                    item(span = { GridItemSpan(maxLineSpan) }, contentType = "loading") {
                         LoadMoreIndicator()
                     }
                 }

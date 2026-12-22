@@ -279,7 +279,7 @@ internal fun <T> SubPageGrid(
                     )
                 }
                 if (!noMore) {
-                    item(key = "loading", span = { GridItemSpan(maxLineSpan) }, contentType = "loading") {
+                    item(span = { GridItemSpan(maxLineSpan) }, contentType = "loading") {
                         LoadMoreIndicator()
                     }
                 }

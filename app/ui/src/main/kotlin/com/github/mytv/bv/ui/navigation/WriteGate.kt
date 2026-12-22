@@ -12,6 +12,7 @@ import androidx.navigation.NavController
 import com.github.mytv.bv.appui.R
 import com.github.mytv.bv.ui.designsystem.component.BvConfirmDialog
 import com.github.mytv.bv.ui.designsystem.component.BvMessages
+import com.github.mytv.bv.util.readableMessage
 import dev.aaa1115910.biliapi.http.BiliSessionApi
 import dev.aaa1115910.biliapi.http.WriteAccount
 import dev.aaa1115910.biliapi.http.entity.BiliApiException
@@ -87,15 +88,7 @@ class WriteGate(
 val LocalWriteGate = staticCompositionLocalOf<WriteGate> { error("WriteGate not provided") }
 
 /** 给用户看的失败原因 */
-fun Throwable.userMessage(): String = when (this) {
-    is BiliApiException -> when (kind) {
-        BiliErrorKind.RateLimited -> "操作太频繁，请稍后再试"
-        BiliErrorKind.NotLoggedIn -> message.ifBlank { "请先登录" }
-        else -> message
-    }
-
-    else -> localizedMessage?.takeIf { it.isNotBlank() } ?: "操作失败，请稍后再试"
-}
+fun Throwable.userMessage(): String = readableMessage()
 
 @Composable
 internal fun WriteGateHost(gate: WriteGate, nav: NavController) {

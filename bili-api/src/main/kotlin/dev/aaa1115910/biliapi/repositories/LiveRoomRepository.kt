@@ -52,13 +52,24 @@ class LiveRoomRepository(private val session: BiliSessionApi) {
     // ---------- 读取 ----------
 
     suspend fun getDetail(roomId: Int): LiveRoomDetail {
-        val data = session.get(
-            "/xlive/web-room/v1/index/getInfoByRoom",
-            mapOf("room_id" to roomId, "web_location" to WEB_LOCATION),
-            host = BiliSessionApi.LIVE,
-            wbi = true,
-            referer = REFERER,
-        ).asObject() ?: throw noDetail()
+        val data = try {
+            session.get(
+                "/xlive/web-room/v1/index/getInfoByRoom",
+                mapOf("room_id" to roomId, "web_location" to WEB_LOCATION),
+                host = BiliSessionApi.LIVE,
+                wbi = true,
+                referer = REFERER,
+            )
+        } catch (e: BiliApiException) {
+            if (e.kind != BiliErrorKind.Captcha) throw e
+            // 没登录时上面那个约有一半会被风控拒绝。手机网页用的这个不会，只少一份页签开关
+            session.get(
+                "/xlive/web-room/v1/index/getH5InfoByRoom",
+                mapOf("room_id" to roomId),
+                host = BiliSessionApi.LIVE,
+                referer = REFERER,
+            )
+        }.asObject() ?: throw noDetail()
         val room = data.child("room_info") ?: throw noDetail()
         val anchor = data.child("anchor_info")
         val base = anchor?.child("base_info")

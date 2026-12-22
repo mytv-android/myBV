@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -152,7 +153,8 @@ internal fun SpaceTvHeader(state: SpaceState, buttons: @Composable () -> Unit) {
         } else {
             Row(horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
                 BvAvatar(url = profile.avatar.ifEmpty { null }, size = 72.dp, fallbackText = profile.name)
-                Column(Modifier.fillMaxWidth(.7f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                // 再宽就写到头图上没有渐变的那半边去了
+                Column(Modifier.widthIn(max = 440.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             profile.name,
@@ -180,8 +182,8 @@ internal fun SpaceTvHeader(state: SpaceState, buttons: @Composable () -> Unit) {
 }
 
 @Composable
-internal fun SpaceTvBackground(state: SpaceState) {
-    TvBackdrop(cover = state.vm.profile?.banner)
+internal fun SpaceTvBackground(state: SpaceState, scrolled: Boolean) {
+    TvBackdrop(cover = state.vm.profile?.banner, scrolled = scrolled)
 }
 
 @Composable

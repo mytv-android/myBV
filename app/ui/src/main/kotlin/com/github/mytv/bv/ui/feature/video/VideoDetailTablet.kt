@@ -2,6 +2,7 @@ package com.github.mytv.bv.ui.feature.video
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,6 +27,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -154,7 +156,13 @@ internal fun VideoDetailTablet(
                         modifier = Modifier.clickable(onClick = callbacks.onUpClick),
                     )
                     Column(
-                        Modifier.weight(1f, fill = false),
+                        Modifier
+                            .weight(1f, fill = false)
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                                onClick = callbacks.onUpClick,
+                            ),
                         verticalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
                         Text(

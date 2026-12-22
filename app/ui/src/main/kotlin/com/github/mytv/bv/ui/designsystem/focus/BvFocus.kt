@@ -23,6 +23,7 @@ import androidx.compose.ui.graphics.drawscope.scale as drawScale
 import androidx.compose.ui.layout.Measurable
 import androidx.compose.ui.layout.MeasureResult
 import androidx.compose.ui.layout.MeasureScope
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
 import androidx.compose.ui.node.DrawModifierNode
 import androidx.compose.ui.node.LayoutModifierNode
@@ -34,11 +35,24 @@ import androidx.compose.ui.node.observeReads
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.offset
 import com.github.mytv.bv.ui.designsystem.adaptive.BvInputMode
 import com.github.mytv.bv.ui.designsystem.adaptive.LocalDeviceProfile
 import com.github.mytv.bv.player.design.LocalBvMotionScheme
 import kotlinx.coroutines.launch
 import kotlin.math.min
+
+/**
+ * 让横向滚动的一行向左右各多占 [width]，布局位置不变。滚动容器会按自己的边界裁切，
+ * 头一个控件聚焦放大时左边会被切掉；配合同样大小的内边距（contentPadding）使用。
+ */
+fun Modifier.horizontalBleed(width: Dp): Modifier = layout { measurable, constraints ->
+    val extra = width.roundToPx()
+    val placeable = measurable.measure(constraints.offset(horizontal = extra * 2))
+    layout((placeable.width - extra * 2).coerceAtLeast(0), placeable.height) {
+        placeable.placeRelative(-extra, 0)
+    }
+}
 
 /** 焦点描边/光晕颜色，由 BvTheme 从 MaterialTheme.colorScheme.primary 注入。 */
 val LocalFocusColor = staticCompositionLocalOf { Color.Unspecified }

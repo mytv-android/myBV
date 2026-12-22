@@ -233,7 +233,7 @@ private fun LiveRankPane(ui: LiveRoomUi) {
                             itemsIndexed(rank.users, key = { index, user -> safeLazyKey(user.uid, index) }) { _, user ->
                                 LiveRankRow(user, user.name) { ui.openUser(user.uid) }
                             }
-                            if (rank.loading) item(key = "loading") { LoadMoreIndicator() }
+                            if (rank.loading) item { LoadMoreIndicator() }
                             if (error != null) {
                                 item(key = "error") {
                                     BvButton(

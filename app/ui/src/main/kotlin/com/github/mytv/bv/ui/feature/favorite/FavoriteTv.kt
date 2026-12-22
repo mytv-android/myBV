@@ -318,7 +318,7 @@ private fun TvResources(
                         modifier = focus.on(item.key),
                     )
                 }
-                item(key = "footer", span = { GridItemSpan(maxLineSpan) }) { PageFooter(list) }
+                item(span = { GridItemSpan(maxLineSpan) }) { PageFooter(list) }
             }
         }
     }

@@ -162,7 +162,7 @@ private fun HistoryDays(actions: HistoryActions, focus: TvListFocus) {
                     DayRow(records, actions, focus)
                 }
             }
-            item(key = "footer") { PageFooter(list) }
+            item { PageFooter(list) }
         }
     }
 }

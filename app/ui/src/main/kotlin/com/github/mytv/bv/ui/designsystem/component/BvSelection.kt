@@ -140,8 +140,8 @@ fun BvSelectionBar(
                 RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
             )
             .then(if (tv) Modifier else Modifier.navigationBarsPadding())
-            .padding(horizontal = if (tv) 48.dp else 12.dp, vertical = 10.dp)
             .horizontalScroll(rememberScrollState())
+            .padding(horizontal = if (tv) 48.dp else 12.dp, vertical = 10.dp)
             .focusGroup(),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,

@@ -23,6 +23,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -106,6 +108,8 @@ internal fun SpaceTv(state: SpaceState) {
     val vm = state.vm
     val focus = rememberTvFocusMemory()
     val grid = rememberLazyGridState()
+    // 资料区滚出去了，下面的卡片开始压到头图上
+    val headGone by remember { derivedStateOf { grid.firstVisibleItemIndex > 0 } }
     val profile = LocalDeviceProfile.current
     val showsRows = state.tab == SpaceTab.Collections && !state.blocked
 
@@ -122,7 +126,7 @@ internal fun SpaceTv(state: SpaceState) {
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.surface)
     ) {
-        SpaceTvBackground(state)
+        SpaceTvBackground(state, scrolled = headGone)
         TvColumnPivot {
             LazyVerticalGrid(
                 columns = if (showsRows) GridCells.Fixed(1) else profile.spaceColumns(state.cell(isTv = true)),
@@ -248,7 +252,8 @@ private fun TvCollectionRow(state: SpaceState, collection: SpaceCollection, focu
                         ),
                     )
                 }
-                item(key = "all", contentType = "all") {
+                // 不给固定 key：它比视频先出现，带 key 的话视频插到前面后，这一行会跟着它停在末尾
+                item(contentType = "all") {
                     // 视频没读到时也能从这里进去
                     CardFrame(
                         cover = null,
@@ -267,7 +272,7 @@ private fun TvCollectionRow(state: SpaceState, collection: SpaceCollection, focu
                     ) {}
                 }
                 if (videos == null) {
-                    item(key = "loading", contentType = "loading") {
+                    item(contentType = "loading") {
                         Box(Modifier.height(122.dp), contentAlignment = Alignment.Center) { LoadMoreIndicator() }
                     }
                 }

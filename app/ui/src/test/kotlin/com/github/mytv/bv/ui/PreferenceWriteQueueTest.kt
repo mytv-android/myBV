@@ -103,7 +103,8 @@ class PreferenceWriteQueueTest {
         fixture.queue.enqueue { nextSaved = true }
 
         fixture.dispatcher.runUntilIdle()
-        assertSame(failure, assertFailsWith<IllegalStateException> { runBlocking { failed.await() } })
+        val thrown = assertFailsWith<IllegalStateException> { runBlocking<Unit> { failed.await() } }
+        assertSame(failure, thrown)
         assertEquals(listOf(failure), fixture.failures)
         assertTrue(nextSaved)
         assertFalse(fixture.queue.hasPending)

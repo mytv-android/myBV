@@ -226,7 +226,7 @@ private fun PhoneRecommendPage(
                 // 精选已经展示的前 5 条不再重复
                 ugcCards(list, skip = featured.size, onOpen = { nav.openVideo(it) })
                 if (vm.loading) {
-                    item(key = "loading", span = { GridItemSpan(maxLineSpan) }, contentType = "loading") {
+                    item(span = { GridItemSpan(maxLineSpan) }, contentType = "loading") {
                         LoadMoreIndicator()
                     }
                 }
@@ -272,7 +272,7 @@ private fun PhonePopularPage(
             ) {
                 ugcCards(list, onOpen = { nav.openVideo(it) })
                 if (vm.loading) {
-                    item(key = "loading", span = { GridItemSpan(maxLineSpan) }, contentType = "loading") {
+                    item(span = { GridItemSpan(maxLineSpan) }, contentType = "loading") {
                         LoadMoreIndicator()
                     }
                 }
@@ -356,7 +356,7 @@ internal fun RegionGrid(
             ) {
                 ugcCards(items, onOpen = { nav.openVideo(it) })
                 if (vm.updating && !refreshing) {
-                    item(key = "loading", span = { GridItemSpan(maxLineSpan) }, contentType = "loading") {
+                    item(span = { GridItemSpan(maxLineSpan) }, contentType = "loading") {
                         LoadMoreIndicator()
                     }
                 }

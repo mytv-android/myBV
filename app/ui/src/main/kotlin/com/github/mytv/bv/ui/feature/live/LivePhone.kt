@@ -1,9 +1,9 @@
 package com.github.mytv.bv.ui.feature.live
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -68,19 +68,19 @@ internal fun LivePhone(nav: NavController, vm: LiveHomeViewModel, login: Boolean
                 modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp),
             )
         }
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(end = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+        // 搜索按钮叠在标签行上，标签底下的分隔线才能通到头
+        Box(Modifier.fillMaxWidth()) {
             BvTabRow(
                 tabs = tabs,
                 selected = pager.currentPage,
                 onSelect = { scope.launch { pager.animateScrollToPage(it) } },
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.fillMaxWidth(),
             )
-            LiveSearchButton(nav)
+            Box(
+                Modifier
+                    .align(Alignment.CenterEnd)
+                    .padding(end = 8.dp)
+            ) { LiveSearchButton(nav) }
         }
         HorizontalPager(
             state = pager,

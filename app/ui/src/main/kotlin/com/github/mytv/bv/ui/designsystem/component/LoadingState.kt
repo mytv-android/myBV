@@ -42,12 +42,14 @@ fun LoadMoreIndicator(modifier: Modifier = Modifier) {
     }
 }
 
-/** 加载失败 / 空列表提示，可选「重试」。 */
+/** 加载失败 / 空列表提示，可选「重试」；[actionText] 换掉按钮上的字（如「登录」）。 */
 @Composable
 fun PageMessage(
     message: String = stringResource(R.string.ds_empty),
     modifier: Modifier = Modifier,
     onRetry: (() -> Unit)? = null,
+    actionText: String = stringResource(R.string.ds_retry),
+    actionModifier: Modifier = Modifier,
 ) {
     Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Column(
@@ -56,7 +58,12 @@ fun PageMessage(
         ) {
             Text(message, style = BvType.Body, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (onRetry != null) {
-                BvButton(text = stringResource(R.string.ds_retry), onClick = onRetry, style = BvButtonStyle.Tonal)
+                BvButton(
+                    text = actionText,
+                    onClick = onRetry,
+                    modifier = actionModifier,
+                    style = BvButtonStyle.Tonal,
+                )
             }
         }
     }

@@ -207,13 +207,16 @@ private fun LiveTouchRoom(
                         .background(Color.Black)
                         .statusBarsPadding()
                 )
-                val vertical = ui.vm.roomInfo?.isPortrait == true || playback.aspect < 1f
+                // 竖屏房连麦时推的是横画面，出了画面就按画面算
+                val vertical = if (playback.aspectKnown) playback.aspect < 1f else ui.vm.roomInfo?.isPortrait == true
                 stage(
                     // 竖屏直播按横的放太小，给半屏高
                     if (vertical) Modifier
                         .fillMaxWidth()
                         .fillMaxHeight(.5f)
-                    else Modifier.videoSlot(),
+                    else Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(playback.aspect.coerceIn(1f, VIDEO_RATIO)),
                     false,
                 )
                 LiveAnchorRow(ui)

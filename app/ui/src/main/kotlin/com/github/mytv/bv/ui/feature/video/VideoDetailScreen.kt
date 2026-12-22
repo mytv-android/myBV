@@ -14,6 +14,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
+import com.github.mytv.bv.ui.navigation.userMessage
 import dev.aaa1115910.biliapi.entity.video.VideoDetail
 import dev.aaa1115910.biliapi.entity.video.VideoPage
 import dev.aaa1115910.biliapi.repositories.VideoDetailRepository
@@ -81,7 +82,7 @@ fun VideoDetailScreen(nav: NavController, route: VideoRoute) {
         holder.loadError = null
         runCatching { detailVm.loadDetail(route.aid) }
             .onSuccess { holder.loadedKey = route.aid }
-            .onFailure { holder.loadError = it.localizedMessage ?: it.javaClass.simpleName }
+            .onFailure { holder.loadError = it.userMessage() }
     }
 
     val playVideoList: (VideoDetail, Long) -> Unit = { d, cid -> applyVideoList(d, cid, detailVm, videoInfoRepository) }

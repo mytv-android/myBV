@@ -300,7 +300,7 @@ internal fun <T : Any> MediaList(
             }
             items(group.items, key = { "item-${keyOf(it)}" }, contentType = { "item" }) { content(it) }
         }
-        item(key = "footer", span = { GridItemSpan(maxLineSpan) }, contentType = "footer") { PageFooter(pages) }
+        item(span = { GridItemSpan(maxLineSpan) }, contentType = "footer") { PageFooter(pages) }
     }
 }
 

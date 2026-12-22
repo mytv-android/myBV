@@ -195,7 +195,7 @@ internal fun LiveRoomGridPage(
         ) {
             liveCards(items, onOpen)
             if (loading && showLoadMore) {
-                item(key = "loading", span = { GridItemSpan(maxLineSpan) }, contentType = "loading") {
+                item(span = { GridItemSpan(maxLineSpan) }, contentType = "loading") {
                     LoadMoreIndicator()
                 }
             }

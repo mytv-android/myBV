@@ -121,6 +121,8 @@ private fun SpaceTabs(state: SpaceState, onSelect: (SpaceTab) -> Unit, modifier:
 @Composable
 private fun SpaceTopBar(state: SpaceState, solid: Boolean, touchesTop: Boolean) {
     val surface = MaterialTheme.colorScheme.surface
+    // 顶栏叠在头图上时，图标垫一块圆底，头图再花也看得清
+    val iconGround = if (solid || state.searching || state.vm.profile?.banner.isNullOrEmpty()) null else surface.copy(alpha = .72f)
     Row(
         Modifier
             .fillMaxWidth()
@@ -135,6 +137,7 @@ private fun SpaceTopBar(state: SpaceState, solid: Boolean, touchesTop: Boolean) 
             icon = painterResource(R.drawable.ic_arrow_back_24),
             contentDescription = stringResource(R.string.ds_back),
             onClick = { if (state.searching) state.closeSearch() else state.back() },
+            containerColor = iconGround,
         )
         if (state.searching) {
             LibrarySearchField(
@@ -162,12 +165,14 @@ private fun SpaceTopBar(state: SpaceState, solid: Boolean, touchesTop: Boolean) 
                     icon = painterResource(R.drawable.ic_search_24),
                     contentDescription = stringResource(R.string.space_search),
                     onClick = { state.searching = true },
+                    containerColor = iconGround,
                 )
             }
             BvIconButton(
                 icon = painterResource(R.drawable.ic_more_vert_24),
                 contentDescription = stringResource(R.string.common_more),
                 onClick = { state.overlay = SpaceOverlay.Menu },
+                containerColor = iconGround,
             )
         }
     }
@@ -192,6 +197,9 @@ internal fun SpaceDetailPane(state: SpaceState, onPictures: (List<Picture>, Int)
         }
         return
     }
+    // 不公开的话左栏已经写了
+    val hidden = state.tab == SpaceTab.Favorites && !vm.showsFavorites || state.tab == SpaceTab.Seasons && !vm.showsSeasons
+    if (hidden && !state.blocked) return
     if (state.tab == SpaceTab.Favorites && vm.showsFavorites) {
         val first = vm.folders.items.firstOrNull()
         LaunchedEffect(first?.id) {

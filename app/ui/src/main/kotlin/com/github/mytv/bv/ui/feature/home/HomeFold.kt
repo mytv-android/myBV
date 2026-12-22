@@ -280,7 +280,7 @@ private fun FoldFeedPane(
             ) {
                 ugcCards(list, skip = skip, onOpen = { nav.openVideo(it) })
                 if (loading) {
-                    item(key = "loading") { LoadMoreIndicator() }
+                    item { LoadMoreIndicator() }
                 }
             }
         }

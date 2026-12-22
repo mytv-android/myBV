@@ -328,6 +328,7 @@ private fun SearchTvInput(
     ) {
         Text(
             stringResource(R.string.search_hot),
+            modifier = Modifier.padding(top = 4.dp),
             style = BvType.Eyebrow,
             color = MaterialTheme.colorScheme.primary,
         )
@@ -345,7 +346,7 @@ private fun SearchTvInput(
     if (!showPreview) return
     Column(
         Modifier
-            .padding(start = 430.dp, top = 330.dp)
+            .padding(start = 430.dp, top = 312.dp)
             .fillMaxWidth()
     ) {
         Row(

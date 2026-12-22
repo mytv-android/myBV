@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
@@ -58,8 +59,8 @@ internal fun CollectionGrid(
     head: CollectionHead = CollectionHead.Full,
     spacing: Dp = 16.dp,
     focus: TvFocusMemory? = null,
+    grid: LazyGridState = rememberLazyGridState(),
 ) {
-    val grid = rememberLazyGridState()
     LaunchedEffect(vm.collection?.key, vm.reversed) {
         // 刚回到这一页时列表是满的，不动它的位置
         if (!vm.videos.loaded) grid.scrollToItem(0)

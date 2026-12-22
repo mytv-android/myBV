@@ -53,6 +53,7 @@ import com.github.mytv.bv.ui.designsystem.component.PageMessage
 import com.github.mytv.bv.ui.designsystem.component.compactCount
 import com.github.mytv.bv.ui.designsystem.focus.TvColumnPivot
 import com.github.mytv.bv.ui.designsystem.focus.bvFocus
+import com.github.mytv.bv.ui.designsystem.focus.horizontalBleed
 import com.github.mytv.bv.ui.designsystem.theme.BvType
 import com.github.mytv.bv.ui.feature.comment.rememberBvLinkOpener
 import com.github.mytv.bv.ui.feature.home.LoadMoreEffect
@@ -169,7 +170,7 @@ internal fun LiveMatchPane(
                                 }
                             }
                         }
-                        if (list.loading) item(key = "loading") { LoadMoreIndicator() }
+                        if (list.loading) item { LoadMoreIndicator() }
                         if (error != null) {
                             item(key = "error") {
                                 BvButton(
@@ -312,7 +313,10 @@ private fun LiveGradeSheet(vm: LiveMatchViewModel) {
         )
         if (grade != null && grade.rounds > 1) {
             LazyRow(
-                Modifier.padding(bottom = 8.dp),
+                Modifier
+                    .padding(bottom = 8.dp)
+                    .horizontalBleed(12.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 items((1..grade.rounds).toList(), key = { it }) { round ->

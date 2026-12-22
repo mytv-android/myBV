@@ -25,6 +25,8 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.github.mytv.bv.appui.R
+import com.github.mytv.bv.ui.designsystem.adaptive.LocalDeviceProfile
+import com.github.mytv.bv.ui.designsystem.focus.horizontalBleed
 import com.github.mytv.bv.ui.designsystem.theme.BvType
 
 /** 一组筛选条件；[options] 的第一项是默认值（不算「已选」）。 */
@@ -68,10 +70,13 @@ fun BvFilterBar(
     leading: (@Composable () -> Unit)? = null,
 ) {
     val active = groups.activeOptions(selection)
+    val bleed = if (LocalDeviceProfile.current.isTv) 16.dp else 0.dp
     Row(
         modifier
             .fillMaxWidth()
+            .horizontalBleed(bleed)
             .horizontalScroll(rememberScrollState())
+            .padding(horizontal = bleed)
             .focusGroup(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,

@@ -8,12 +8,14 @@ import android.graphics.PorterDuffXfermode
 import android.graphics.RectF
 import android.graphics.Shader
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -36,10 +38,23 @@ import kotlin.math.roundToInt
  * 叠横向（surface → surface α0.7 @30% → 透明 @62%）与纵向（底部 2% surface → 48% 透明）两层渐变。
  * 渐变以不透明的 surface 收尾，只能放在纯 surface 底上（首页、影视）：
  * 压在氛围光上时，封面框的左缘和底缘会从氛围光突变成一块纯 surface，详情页用 [TvDetailBackdrop]。
+ *
+ * @param scrolled 会滚动的页面传入「内容滚走没有」。封面固定不动，滚上来的文字会压到没有渐变的
+ * 那半边，碰到浅色封面就看不清，所以滚动后把封面压到只剩一点影子；没滚动时也先压一层。
+ * 不滚动的页面传 null
  */
 @Composable
-fun TvBackdrop(cover: String?, modifier: Modifier = Modifier) {
+fun TvBackdrop(cover: String?, modifier: Modifier = Modifier, scrolled: Boolean? = null) {
     val surface = MaterialTheme.colorScheme.surface
+    val dim by animateFloatAsState(
+        when (scrolled) {
+            null -> 0f
+            false -> 0.35f
+            true -> 0.9f
+        },
+        MaterialTheme.motionScheme.defaultEffectsSpec(),
+        label = "tvBackdropDim",
+    )
     val horizontal = remember(surface) {
         Brush.horizontalGradient(
             0f to surface,
@@ -81,6 +96,7 @@ fun TvBackdrop(cover: String?, modifier: Modifier = Modifier) {
                     .drawBehind {
                         drawRect(horizontal)
                         drawRect(vertical)
+                        if (dim > 0f) drawRect(surface, alpha = dim)
                     }
             )
         }

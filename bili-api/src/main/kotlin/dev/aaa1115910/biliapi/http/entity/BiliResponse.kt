@@ -19,7 +19,8 @@ data class BiliResponse<T>(
             0 -> {}
             -101 -> throw AuthFailureException(message)
             -352 -> throw RiskControlException(
-                message,
+                // 服务端这里的 message 通常就是“-352”，直接给人看没有意义
+                message.takeUnless { it.isBlank() || it.toIntOrNull() != null } ?: "服务器要求验证，请稍后再试",
                 (data as? VVoucherHolder)?.vVoucher
                     ?: (result as? VVoucherHolder)?.vVoucher
             )

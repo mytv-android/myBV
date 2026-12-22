@@ -52,6 +52,7 @@ import com.github.mytv.bv.ui.feature.home.LoadMoreEffect
 import com.github.mytv.bv.ui.feature.message.focusSoon
 import com.github.mytv.bv.ui.feature.timeline.tryRequestFocus
 import com.github.mytv.bv.ui.navigation.LivePlayerRoute
+import com.github.mytv.bv.ui.navigation.LoginRoute
 import com.github.mytv.bv.viewmodel.live.LiveHomeViewModel
 
 /** LazyColumn/网格顶部留给顶栏标签的空间（同 HomeTv）。 */
@@ -71,6 +72,7 @@ internal fun LiveTv(
     externalEntryPending: Boolean? = null,
     onExternalEntryDone: () -> Unit = {},
     onExternalEntryRequest: () -> Unit = {},
+    onAtTopChange: (Boolean) -> Unit = {},
 ) {
     var chip by rememberSaveable { mutableIntStateOf(LiveTabRecommend) }
     val recommendGrid = rememberLazyGridState()
@@ -112,6 +114,7 @@ internal fun LiveTv(
             }
         }
     }
+    LaunchedEffect(atTop || chipsFocused) { onAtTopChange(atTop || chipsFocused) }
     // 内容滚动到顶栏下面时隐藏顶栏，避免与卡片重叠；焦点在标签上时始终显示
     val barAlpha by animateFloatAsState(
         if (atTop || chipsFocused) 1f else 0f,
@@ -142,11 +145,17 @@ internal fun LiveTv(
             )
 
             LiveTabFollowing -> if (!login) {
-                PageMessage(message = stringResource(R.string.live_login_required))
+                val loginRequester = remember { FocusRequester() }
+                PageMessage(
+                    message = stringResource(R.string.live_login_required),
+                    onRetry = { nav.navigate(LoginRoute) },
+                    actionText = stringResource(R.string.me_login),
+                    actionModifier = Modifier.focusRequester(loginRequester),
+                )
                 LaunchedEffect(entryPending) {
                     if (entryPending) {
                         withFrameNanos { }
-                        chipRequesters[LiveTabFollowing].tryRequestFocus()
+                        if (!loginRequester.tryRequestFocus()) chipRequesters[LiveTabFollowing].tryRequestFocus()
                         finishEntry()
                     }
                 }
@@ -310,7 +319,7 @@ private fun TvGridContent(
         ) {
             liveCards(items, onOpen)
             if (loading) {
-                item(key = "loading", span = { GridItemSpan(maxLineSpan) }, contentType = "loading") { LoadMoreIndicator() }
+                item(span = { GridItemSpan(maxLineSpan) }, contentType = "loading") { LoadMoreIndicator() }
             }
         }
     }
@@ -423,7 +432,7 @@ private fun TvAreaContent(
                     ) {
                         liveCards(vm.areaRooms, openRoom)
                         if (vm.areaRoomsLoading) {
-                            item(key = "loading", span = { GridItemSpan(maxLineSpan) }, contentType = "loading") { LoadMoreIndicator() }
+                            item(span = { GridItemSpan(maxLineSpan) }, contentType = "loading") { LoadMoreIndicator() }
                         }
                     }
                 }
