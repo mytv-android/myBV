@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 历史、收藏、稍后再看共用 -->
+    <string name="library_stalled">前面几页没有符合的</string>
+    <string name="library_keep_looking">继续往前找</string>
+    <string name="library_manage">管理</string>
+    <string name="library_search">搜索</string>
+    <string name="library_close_search">退出搜索</string>
+    <string name="library_no_match">没有找到</string>
+    <string name="library_open">打开</string>
+    <string name="library_toview">稍后再看</string>
+    <string name="library_toview_adding">正在加到稍后再看…</string>
+    <string name="library_toview_added">已加到稍后再看（%1$d 个）</string>
+    <string name="library_toview_failed">没加进稍后再看：%1$s</string>
+    <string name="library_toview_partial">加进稍后再看 %1$d 个，%2$d 个没加成：%3$s</string>
+    <string name="library_play_from">从 %1$s 接着看</string>
+    <string name="library_play_start">从头看</string>
+    <string name="library_play_all">播放全部</string>
+    <string name="library_nothing_to_play">这里没有能播放的视频</string>
+    <string name="library_open_up">UP 主主页</string>
+    <string name="library_finished">已看完</string>
+    <string name="library_watched_to">看到 %1$s</string>
+    <string name="library_invalid">已失效</string>
+    <string name="library_pgc">番剧</string>
+    <string name="library_move_top">移到最前</string>
+    <string name="library_move_up">上移</string>
+    <string name="library_move_down">下移</string>
+    <string name="library_drag">按住拖动</string>
+    <string name="library_hint_menu">长按确认键 更多操作</string>
+</resources>

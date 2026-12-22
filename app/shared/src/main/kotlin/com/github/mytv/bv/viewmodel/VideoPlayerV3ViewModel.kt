@@ -62,6 +62,7 @@ import com.github.mytv.bv.repository.PlaybackCdnController
 import com.github.mytv.bv.repository.VideoInfoRepository
 import com.github.mytv.bv.util.GeetestSession
 import com.github.mytv.bv.util.GeetestSubmitResult
+import com.github.mytv.bv.util.HistoryPrefs
 import com.github.mytv.bv.util.PlayerPanelPrefs
 import com.github.mytv.bv.util.Prefs
 import com.github.mytv.bv.util.SubtitlePolicy
@@ -1385,6 +1386,8 @@ class VideoPlayerV3ViewModel(
     }
 
     suspend fun uploadHistory(time: Int) {
+        // 历史页里关掉了“这台设备同步进度”
+        if (!HistoryPrefs.syncProgress()) return
         runCatching {
             if (!fromSeason) {
                 logger.info { "Send heartbeat: [avid=$currentAid, cid=$currentCid, time=$time]" }

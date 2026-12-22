@@ -62,11 +62,14 @@ import com.github.mytv.bv.ui.feature.message.UnreadBadge
 import com.github.mytv.bv.ui.feature.timeline.SubGridSpec
 import com.github.mytv.bv.ui.feature.timeline.SubPageLoginPrompt
 import com.github.mytv.bv.ui.feature.toview.ToViewContent
+import com.github.mytv.bv.ui.navigation.FavoriteRoute
+import com.github.mytv.bv.ui.navigation.HistoryRoute
 import com.github.mytv.bv.ui.navigation.LocalBottomBarPadding
 import com.github.mytv.bv.ui.navigation.LoginRoute
 import com.github.mytv.bv.ui.navigation.SeasonRoute
 import com.github.mytv.bv.ui.navigation.SpaceRoute
 import com.github.mytv.bv.ui.puremode.LocalPureMode
+import com.github.mytv.bv.ui.navigation.ToViewRoute
 import com.github.mytv.bv.ui.navigation.UserLockRoute
 import com.github.mytv.bv.ui.navigation.openVideo
 import com.github.mytv.bv.viewmodel.user.FollowViewModel
@@ -202,6 +205,7 @@ internal fun MeTablet(nav: NavController, state: MeState, onLogout: () -> Unit, 
                         grid = paneGrid(4),
                         chipsPadding = PaddingValues(bottom = 12.dp),
                         onOpen = { nav.openVideo(it) },
+                        onManage = { nav.navigate(FavoriteRoute) },
                         modifier = Modifier.weight(1f),
                     )
                 }
@@ -212,6 +216,7 @@ internal fun MeTablet(nav: NavController, state: MeState, onLogout: () -> Unit, 
                         vm = state.toView,
                         grid = paneGrid(4),
                         onOpen = { nav.openVideo(it) },
+                        onManage = { nav.navigate(ToViewRoute) },
                         modifier = Modifier.weight(1f),
                     )
                 }
@@ -290,13 +295,19 @@ private fun ColumnScope.HistoryPane(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         PaneTitle(stringResource(R.string.me_history), Modifier.weight(1f, fill = false))
-        // 纯净模式下只剩已关注 UP 主的视频，「全部 / 视频 / 番剧」没有可筛的
-        if (!pure) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            // 纯净模式下只剩已关注 UP 主的视频，「全部 / 视频 / 番剧」没有可筛的
+            if (!pure) {
                 HistoryFilter.entries.forEach { item ->
                     BvChip(text = stringResource(item.label), selected = item == filter, onClick = { onFilter(item) })
                 }
             }
+            BvChip(
+                text = stringResource(R.string.library_manage),
+                selected = false,
+                icon = painterResource(R.drawable.ic_open_in_new_24),
+                onClick = { nav.navigate(HistoryRoute) },
+            )
         }
     }
 

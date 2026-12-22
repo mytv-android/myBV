@@ -26,6 +26,7 @@ import com.github.mytv.bv.ui.designsystem.component.BvConfirmDialog
 import com.github.mytv.bv.ui.designsystem.component.FullPageLoading
 import com.github.mytv.bv.ui.designsystem.component.PageMessage
 import com.github.mytv.bv.ui.designsystem.theme.CoverTheme
+import com.github.mytv.bv.ui.feature.favorite.FavoritePickSheet
 import com.github.mytv.bv.ui.feature.player.PlayRequest
 import com.github.mytv.bv.ui.feature.player.VideoDownloadDialog
 import com.github.mytv.bv.viewmodel.CommentViewModel
@@ -148,6 +149,7 @@ internal fun DetailPage(
                                 contentDescription = favoriteLabel,
                                 checked = actionsVm.favoured,
                                 onClick = { onFavoriteClick(actionsVm, dialogs) },
+                                hold = rememberFavoriteHold(actionsVm, dialogs),
                             ),
                             TvDetailAction(
                                 icon = if (actionsVm.inToView) painterResource(R.drawable.ic_watch_later_24) else painterResource(R.drawable.ic_watch_later_outlined_24),
@@ -255,7 +257,12 @@ internal fun DetailPage(
                 )
             }
             if (dialogs.favorite) {
-                FavoriteDialog(actionsVm) { dialogs.favorite = false }
+                val aid = actionsVm.aid
+                FavoritePickSheet(
+                    aid = aid,
+                    onDismiss = { dialogs.favorite = false },
+                    onChanged = { actionsVm.onFavoriteChanged(aid, it) },
+                )
             }
             if (ui != null) {
                 val rowKey = dialogs.episodesRow

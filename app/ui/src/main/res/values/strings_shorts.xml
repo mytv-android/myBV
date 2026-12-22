@@ -39,9 +39,6 @@
     <string name="shorts_coin_two">2 枚</string>
     <string name="shorts_coin_also_like">同时点赞</string>
     <string name="shorts_coin_full">已经投满 2 枚硬币了</string>
-    <string name="shorts_favorite_title">选择收藏夹</string>
-    <string name="shorts_favorite_count">%1$d 个内容</string>
-    <string name="shorts_favorite_empty">没有收藏夹</string>
     <string name="shorts_confirm">确定</string>
     <string name="shorts_cancel">取消</string>
     <string name="shorts_share_chooser">分享到</string>

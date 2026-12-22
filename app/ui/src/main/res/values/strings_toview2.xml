@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 稍后再看 -->
+    <string name="toview2_all">全部</string>
+    <string name="toview2_unfinished">没看完</string>
+    <string name="toview2_not_watched">还没看</string>
+    <string name="toview2_total">一共 %1$d 个</string>
+    <string name="toview2_search_hint">在稍后再看里搜</string>
+    <string name="toview2_invalid">这个视频已经失效，打不开</string>
+    <string name="toview2_open_detail">看详情</string>
+    <string name="toview2_play_next_hint">播完接着放下一个</string>
+    <!-- 移出 -->
+    <string name="toview2_removed">已移出 %1$d 个</string>
+    <string name="toview2_remove_count">移出 %1$d 个</string>
+    <!-- 管理 -->
+    <string name="toview2_manage">管理稍后再看</string>
+    <string name="toview2_oldest_first">先加的排在前面</string>
+    <string name="toview2_oldest_first_hint">关掉时，刚加的在最前</string>
+    <string name="toview2_clear_finished">清掉看完的</string>
+    <string name="toview2_clear_finished_title">清掉看完的？</string>
+    <string name="toview2_clear_finished_text">已经加载出来的里面有 %1$d 个看完了；没加载出来的看完的也会一起清掉，找不回来。</string>
+    <string name="toview2_finished_cleared">已清掉看完的</string>
+    <string name="toview2_clear_invalid">清掉失效的</string>
+    <string name="toview2_clear_invalid_title">清掉失效的？</string>
+    <string name="toview2_clear_invalid_text">已经加载出来的里面有 %1$d 个失效；没加载出来的也会一起清掉，找不回来。</string>
+    <string name="toview2_invalid_cleared">已清掉失效的</string>
+    <string name="toview2_clear_all">清空稍后再看</string>
+    <string name="toview2_clear_all_title">清空稍后再看？</string>
+    <string name="toview2_clear_all_text">网页端和官方 App 里也会清空，找不回来。</string>
+    <string name="toview2_clear_all_count">清空 %1$d 个</string>
+    <string name="toview2_clear_all_confirm">全部清空</string>
+    <string name="toview2_all_cleared">已清空稍后再看</string>
+    <!-- 电视 -->
+    <string name="toview2_hint_play">确认键 接着看</string>
+    <string name="toview2_hint_menu">长按确认键 移出、多选</string>
+</resources>

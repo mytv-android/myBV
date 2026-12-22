@@ -7,8 +7,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -19,10 +17,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
@@ -35,7 +30,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -128,61 +122,6 @@ internal fun CoinDialog(vm: VideoActionsViewModel, onDismiss: () -> Unit) {
                 icon = if (alsoLike) painterResource(R.drawable.ic_done_24) else null,
             )
         }
-    }
-}
-
-/** 收藏夹多选对话框（照抄旧电视 FavoriteDialog：每次勾选立即提交）。 */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-internal fun FavoriteDialog(vm: VideoActionsViewModel, onDismiss: () -> Unit) {
-    val doneRequester = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { doneRequester.requestFocus() } }
-    DetailDialogFrame(onDismiss) {
-        Text(stringResource(R.string.video_detail_favorite_title), style = BvType.PanelTitle)
-        when {
-            vm.favoriteFoldersLoading && vm.favoriteFolders.isEmpty() -> Box(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 16.dp),
-                contentAlignment = Alignment.Center,
-            ) { LoadingIndicator() }
-
-            vm.favoriteFolders.isEmpty() -> Text(
-                stringResource(R.string.video_detail_favorite_empty),
-                style = BvType.Small,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-
-            else -> FlowRow(
-                modifier = Modifier
-                    .heightIn(max = 320.dp)
-                    .verticalScroll(rememberScrollState())
-                    .padding(vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                vm.favoriteFolders.forEach { folder ->
-                    val selected = folder.videoInThisFav
-                    BvChip(
-                        text = folder.title,
-                        selected = selected,
-                        icon = if (selected) painterResource(R.drawable.ic_done_24) else null,
-                        onClick = {
-                            val ids = vm.favoriteFolders.filter { it.videoInThisFav }.map { it.id }
-                            vm.updateFavoriteFolders(if (selected) ids - folder.id else ids + folder.id)
-                        },
-                    )
-                }
-            }
-        }
-        BvButton(
-            text = stringResource(R.string.video_detail_done),
-            onClick = onDismiss,
-            modifier = Modifier
-                .align(Alignment.End)
-                .focusRequester(doneRequester),
-            style = BvButtonStyle.Tonal,
-        )
     }
 }
 
@@ -374,6 +313,8 @@ internal fun TvDescriptionDialog(
                         }
                         .bvFocus(scale = 1f, corner = 16.dp)
                         .focusable(),
+                    // 焦点框画在列表四周，文字往里让一点，不贴着框
+                    contentPadding = PaddingValues(12.dp),
                 ) {
                     item {
                         Text(title, style = BvType.BodyBold)

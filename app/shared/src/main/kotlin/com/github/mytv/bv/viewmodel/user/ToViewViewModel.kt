@@ -155,38 +155,4 @@ class ToViewViewModel(
             }
         }
     }
-
-    fun clearToView() {
-        if (deleting) return
-        deleting = true
-        viewModelScope.launch(Dispatchers.IO) {
-            runCatching {
-                ToViewRepository.clearToView(
-                    preferApiType = Prefs.apiType
-                )
-            }.onSuccess {
-                withContext(Dispatchers.Main) {
-                    histories.clear()
-                    cursor = 0L
-                    noMore = false
-                }
-                logger.fInfo { "Clear toview success" }
-                WidgetSignals.notifyChanged()
-                runCatching { tvPublisher.syncToView(force = true) }
-                withContext(Dispatchers.Main) {
-                    BVApp.context.getString(R.string.toview_clear_success)
-                        .toast(BVApp.context)
-                }
-            }.onFailure {
-                logger.fWarn { "Clear toview failed: ${it.stackTraceToString()}" }
-                withContext(Dispatchers.Main) {
-                    BVApp.context.getString(R.string.toview_clear_failed)
-                        .toast(BVApp.context)
-                }
-            }
-            withContext(Dispatchers.Main) {
-                deleting = false
-            }
-        }
-    }
 }

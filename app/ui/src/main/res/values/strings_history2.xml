@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 观看历史 -->
+    <string name="history2_title">观看历史</string>
+    <string name="history2_tab_live">直播</string>
+    <string name="history2_tab_article">专栏</string>
+    <string name="history2_search_hint">搜看过的</string>
+    <string name="history2_search_title">搜「%1$s」</string>
+    <string name="history2_date_format">M月d日</string>
+    <string name="history2_when_where">%1$s · 在%2$s上</string>
+    <string name="history2_device_phone">手机</string>
+    <string name="history2_device_web">电脑</string>
+    <string name="history2_device_tablet">平板</string>
+    <string name="history2_device_tv">电视</string>
+    <string name="history2_device_other">其他设备</string>
+    <string name="history2_opened">点开过</string>
+    <string name="history2_living">直播中</string>
+    <string name="history2_other">其他内容</string>
+    <string name="history2_watched_of">%1$s，一共 %2$s</string>
+    <string name="history2_cannot_open">这种内容还不能打开</string>
+    <string name="history2_open_detail">看详情</string>
+    <!-- 筛选 -->
+    <string name="history2_filter_state">看到哪了</string>
+    <string name="history2_filter_device">在哪里看的</string>
+    <string name="history2_unfinished">没看完</string>
+    <!-- 删除 -->
+    <string name="history2_deleted">已删除 %1$d 条记录</string>
+    <string name="history2_delete_count">删除 %1$d 条</string>
+    <string name="history2_delete_one">删掉这条记录</string>
+    <string name="history2_delete_one_hint">5 秒内可以撤销</string>
+    <string name="history2_no_finished">已经加载出来的里面没有看完的</string>
+    <!-- 管理 -->
+    <string name="history2_manage">管理历史</string>
+    <string name="history2_clear_finished">删掉已看完的</string>
+    <string name="history2_clear_finished_hint">只处理已经加载出来的</string>
+    <string name="history2_clear_finished_title">删掉 %1$d 条看完的？</string>
+    <string name="history2_clear_finished_text">已经加载出来的 %1$d 条里，有 %2$d 条看完了。删掉后找不回来。</string>
+    <string name="history2_record">记录观看</string>
+    <string name="history2_record_hint">关掉后，这个账号在哪里看都不记</string>
+    <string name="history2_pause">暂停记录</string>
+    <string name="history2_resume">恢复记录</string>
+    <string name="history2_resume_short">恢复</string>
+    <string name="history2_pause_scope">对整个 B 站账号生效</string>
+    <string name="history2_pause_unknown">没读到是否在记录</string>
+    <string name="history2_tap_to_retry">点一下重新读</string>
+    <string name="history2_paused_done">已暂停记录</string>
+    <string name="history2_resumed_done">已恢复记录</string>
+    <string name="history2_paused_title">观看记录已暂停</string>
+    <string name="history2_paused_text">这个账号在哪里看都不会被记下</string>
+    <string name="history2_sync">这台设备同步进度</string>
+    <string name="history2_sync_on">在这里看到哪，别的设备也知道</string>
+    <string name="history2_sync_off">在这里看的不上报</string>
+    <string name="history2_clear_all">清空全部历史</string>
+    <string name="history2_clear_all_hint">网页端和官方 App 里也会清空</string>
+    <string name="history2_clear_all_title">清空全部历史？</string>
+    <string name="history2_clear_all_text">这个账号的观看记录会全部删掉，网页端和官方 App 里也会清空，找不回来。</string>
+    <string name="history2_clear_all_confirm">全部清空</string>
+    <string name="history2_cleared">已清空历史</string>
+    <!-- 电视 -->
+    <string name="history2_hint_play">确认键 接着看</string>
+    <string name="history2_hint_menu">长按确认键 删除、稍后再看</string>
+</resources>

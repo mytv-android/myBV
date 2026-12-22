@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -35,7 +34,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -87,6 +85,7 @@ import com.github.mytv.bv.ui.designsystem.theme.BvType
 import com.github.mytv.bv.ui.feature.comment.CommentActionHost
 import com.github.mytv.bv.ui.feature.comment.CommentCard
 import com.github.mytv.bv.ui.feature.comment.rememberCommentActions
+import com.github.mytv.bv.ui.feature.favorite.FavoritePickSheet
 import com.github.mytv.bv.ui.feature.video.CommentInputBar
 import com.github.mytv.bv.ui.navigation.SearchRoute
 import com.github.mytv.bv.ui.navigation.SpaceRoute
@@ -149,7 +148,6 @@ internal class ShortsActions(
             toast(R.string.shorts_toast_login)
             return
         }
-        vm.loadFavoriteFolders(item.aid)
         favoriteTarget = item
     }
 
@@ -193,7 +191,7 @@ internal fun rememberShortsActions(vm: ShortsViewModel, nav: NavController): Sho
     return remember(vm, nav, context) { ShortsActions(context, vm, nav) }
 }
 
-/** 投币（1 / 2 枚）与收藏夹多选对话框 */
+/** 投币（1 / 2 枚）与「收藏到」弹层 */
 @Composable
 internal fun ShortsActionDialogs(actions: ShortsActions) {
     actions.coinTarget?.let { item ->
@@ -208,7 +206,11 @@ internal fun ShortsActionDialogs(actions: ShortsActions) {
         )
     }
     actions.favoriteTarget?.let { item ->
-        FavoriteDialog(item = item, vm = actions.vm, onDismiss = actions::dismissFavorite)
+        FavoritePickSheet(
+            aid = item.aid,
+            onDismiss = actions::dismissFavorite,
+            onChanged = { actions.vm.onFavoriteChanged(item.aid, it) },
+        )
     }
 }
 
@@ -253,68 +255,6 @@ private fun CoinDialog(
                     contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp),
                     trailing = { Checkbox(checked = alsoLike, onCheckedChange = null) },
                 )
-            }
-        },
-    )
-}
-
-@Composable
-private fun FavoriteDialog(item: ShortsItem, vm: ShortsViewModel, onDismiss: () -> Unit) {
-    val folders = vm.favoriteFolders
-    val loading = vm.favoriteFoldersLoading
-    var selected by remember(item.aid) { mutableStateOf(emptySet<Long>()) }
-    var initialized by remember(item.aid) { mutableStateOf(false) }
-    LaunchedEffect(item.aid, loading, folders.size) {
-        if (!initialized && !loading && vm.favoriteFoldersAid == item.aid && folders.isNotEmpty()) {
-            selected = folders.filter { it.videoInThisFav }.map { it.id }.toSet()
-            initialized = true
-        }
-    }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        confirmButton = {
-            TextButton(
-                onClick = {
-                    vm.updateFavoriteFolders(item.aid, selected.toList())
-                    onDismiss()
-                },
-                enabled = initialized,
-            ) { Text(stringResource(R.string.shorts_confirm)) }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.shorts_cancel)) }
-        },
-        title = { Text(stringResource(R.string.shorts_favorite_title)) },
-        text = {
-            when {
-                loading -> Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { LoadingIndicator() }
-                folders.isEmpty() -> Text(
-                    stringResource(R.string.shorts_favorite_empty),
-                    style = BvType.Body,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-
-                else -> LazyColumn(
-                    Modifier.heightIn(max = 360.dp),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    itemsIndexed(
-                        items = folders,
-                        key = { index, folder -> safeLazyKey(folder.id, index) },
-                        contentType = { _, _ -> "folder" },
-                    ) { _, folder ->
-                        val checked = folder.id in selected
-                        BvListItem(
-                            title = folder.title,
-                            subtitle = stringResource(R.string.shorts_favorite_count, folder.mediaCount),
-                            onClick = {
-                                selected = if (checked) selected - folder.id else selected + folder.id
-                            },
-                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp),
-                            trailing = { Checkbox(checked = checked, onCheckedChange = null) },
-                        )
-                    }
-                }
             }
         },
     )
@@ -534,7 +474,7 @@ internal fun ShortsCommentList(
                 }
             }
             if (loading || !ready) {
-                item(key = "loading") { LoadMoreIndicator() }
+                item(contentType = "loading") { LoadMoreIndicator() }
             } else if (list.isEmpty()) {
                 item(key = "empty") {
                     Text(

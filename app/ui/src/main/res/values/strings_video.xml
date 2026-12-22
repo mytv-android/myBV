@@ -54,9 +54,6 @@
     <string name="video_detail_coin_one">1 枚</string>
     <string name="video_detail_coin_two">2 枚</string>
     <string name="video_detail_coin_also_like">同时点赞</string>
-    <string name="video_detail_favorite_title">收藏到</string>
-    <string name="video_detail_favorite_empty">没有收藏夹</string>
-    <string name="video_detail_done">完成</string>
     <string name="video_detail_cancel">取消</string>
     <string name="video_detail_login_required">请先登录</string>
     <string name="video_detail_action_failed">操作失败：%s</string>

@@ -11,7 +11,6 @@ import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import dev.aaa1115910.biliapi.entity.FavoriteFolderMetadata
 import dev.aaa1115910.biliapi.entity.story.StoryPage
 import dev.aaa1115910.biliapi.http.entity.AuthFailureException
 import dev.aaa1115910.biliapi.repositories.StoryRepository
@@ -21,11 +20,11 @@ import dev.aaa1115910.biliapi.repositories.VideoPlayRepository
 import com.github.mytv.bv.entity.ShortsItem
 import com.github.mytv.bv.player.entity.Resolution
 import com.github.mytv.bv.repository.PlayUrlResolver
+import com.github.mytv.bv.util.HistoryPrefs
 import com.github.mytv.bv.util.Prefs
 import com.github.mytv.bv.util.WidgetSignals
 import com.github.mytv.bv.util.fInfo
 import com.github.mytv.bv.util.fWarn
-import com.github.mytv.bv.util.swapList
 import io.github.oshai.kotlinlogging.KotlinLogging
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -96,13 +95,6 @@ class ShortsViewModel(
 
     /** 每个 UP 主（mid）的关注状态，没有记录表示未知 */
     val followingStates: SnapshotStateMap<Long, Boolean> = mutableStateMapOf()
-
-    /** 最近一次 [loadFavoriteFolders] 取到的收藏夹，属于视频 [favoriteFoldersAid] */
-    val favoriteFolders: SnapshotStateList<FavoriteFolderMetadata> = mutableStateListOf()
-    var favoriteFoldersAid by mutableStateOf<Long?>(null)
-        private set
-    var favoriteFoldersLoading by mutableStateOf(false)
-        private set
 
     /** 已确认转成剧集的稿件（aid → epid），之后直接按剧集取流；会在 IO 线程并发读写 */
     private val pgcEpids = ConcurrentHashMap<Long, Int>()
@@ -374,80 +366,12 @@ class ShortsViewModel(
 
     // ---------------- 收藏 ----------------
 
-    /** 加载收藏夹列表（用于收藏夹多选对话框），结果在 [favoriteFolders] */
-    fun loadFavoriteFolders(aid: Long) {
-        if (!checkLogin(ShortsAction.Favorite)) return
-        favoriteFoldersAid = aid
-        favoriteFoldersLoading = true
-        favoriteFolders.clear()
-        viewModelScope.launch {
-            try {
-                runCatching {
-                    withContext(Dispatchers.IO) {
-                        videoActionRepository.getFavoriteFolders(aid, Prefs.apiType)
-                    }
-                }.onSuccess { folders ->
-                    if (favoriteFoldersAid != aid) return@onSuccess
-                    favoriteFolders.swapList(folders)
-                    val favoured = folders.any { it.videoInThisFav }
-                    actionStates[aid] = actionStateOf(aid).copy(favoured = favoured)
-                }.onFailure {
-                    if (it is CancellationException) throw it
-                    logger.fWarn { "Load favorite folders failed: ${it.stackTraceToString()}" }
-                    emitFailure(ShortsAction.Favorite, it)
-                }
-            } finally {
-                if (favoriteFoldersAid == aid) favoriteFoldersLoading = false
-            }
-        }
-    }
-
-    /**
-     * 把视频放进 [selectedFolderIds] 这些收藏夹，并从 [favoriteFolders] 里其余的收藏夹移除
-     * （需先 [loadFavoriteFolders]）
-     */
-    fun updateFavoriteFolders(aid: Long, selectedFolderIds: List<Long>) {
-        val action = ShortsAction.Favorite
-        if (!checkLogin(action)) return
-        if (favoriteFoldersAid != aid || favoriteFolders.isEmpty()) {
-            logger.fWarn { "Favorite folders of av$aid are not loaded" }
-            return
-        }
-        if (!pendingActions.add("fav:$aid")) return
-        val allFolderIds = favoriteFolders.map { it.id }
-        viewModelScope.launch {
-            try {
-                runCatching {
-                    withContext(Dispatchers.IO) {
-                        videoActionRepository.updateFavoriteFolders(
-                            aid = aid,
-                            selectedFolderIds = selectedFolderIds,
-                            allFolderIds = allFolderIds,
-                            preferApiType = Prefs.apiType
-                        )
-                    }
-                }.onSuccess {
-                    val before = actionStateOf(aid)
-                    val favoured = selectedFolderIds.isNotEmpty()
-                    actionStates[aid] = before.copy(favoured = favoured)
-                    if (favoured != before.favoured) {
-                        updateItemCounts(aid, favoriteDelta = if (favoured) 1 else -1)
-                    }
-                    if (favoriteFoldersAid == aid) {
-                        favoriteFolders.swapList(
-                            favoriteFolders.map { it.copy(videoInThisFav = it.id in selectedFolderIds) }
-                        )
-                    }
-                    _events.tryEmit(ShortsEvent.ActionSucceeded(action, aid))
-                }.onFailure {
-                    if (it is CancellationException) throw it
-                    logger.fWarn { "Update favorite folders of av$aid failed: ${it.stackTraceToString()}" }
-                    emitFailure(action, it)
-                }
-            } finally {
-                pendingActions.remove("fav:$aid")
-            }
-        }
+    /** 「收藏到」弹层提交之后，同步按钮和计数 */
+    fun onFavoriteChanged(aid: Long, favorited: Boolean) {
+        val before = actionStateOf(aid)
+        if (before.favoured == favorited) return
+        actionStates[aid] = before.copy(favoured = favorited)
+        updateItemCounts(aid, favoriteDelta = if (favorited) 1 else -1)
     }
 
     // ---------------- 关注 ----------------
@@ -570,6 +494,7 @@ class ShortsViewModel(
     fun reportHistory(item: ShortsItem, timeSeconds: Int) {
         if (!isLoggedIn || item.cid <= 0) return
         viewModelScope.launch {
+            if (!HistoryPrefs.syncProgress()) return@launch
             runCatching {
                 withContext(Dispatchers.IO) {
                     videoPlayRepository.sendHeartbeat(

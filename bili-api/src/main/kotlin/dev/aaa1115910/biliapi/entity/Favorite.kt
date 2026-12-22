@@ -23,10 +23,13 @@ enum class FavoriteItemType(val value: Int) {
     All(0),
     Video(2),
     Audio(12),
-    VideoCollection(21);
+    VideoCollection(21),
+
+    /** 番剧单集等没处理的类型，列表里跳过 */
+    Unknown(-1);
 
     companion object {
-        fun fromValue(typeId: Int) = entries.first { it.value == typeId }
+        fun fromValue(typeId: Int) = entries.firstOrNull { it.value == typeId } ?: Unknown
     }
 }
 

@@ -3,13 +3,10 @@ package com.github.mytv.bv.viewmodel.video
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import dev.aaa1115910.biliapi.entity.FavoriteFolderMetadata
 import dev.aaa1115910.biliapi.http.BiliHttpApi
 import dev.aaa1115910.biliapi.http.entity.AuthFailureException
 import dev.aaa1115910.biliapi.repositories.VideoActionRepository
@@ -19,7 +16,6 @@ import com.github.mytv.bv.util.Prefs
 import com.github.mytv.bv.util.WidgetSignals
 import com.github.mytv.bv.util.fInfo
 import com.github.mytv.bv.util.fWarn
-import com.github.mytv.bv.util.swapList
 import io.github.oshai.kotlinlogging.KotlinLogging
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -32,11 +28,10 @@ import kotlinx.coroutines.withContext
 import org.koin.android.annotation.KoinViewModel
 
 /**
- * 视频详情页的操作：点赞、投币、收藏（收藏夹多选）、稍后再看、关注 UP 主，以及 UP 主粉丝数。
+ * 视频详情页的操作：点赞、投币、收藏、稍后再看、关注 UP 主，以及 UP 主粉丝数。
  *
  * - 全部走 [VideoActionRepository]（与刷刷相同）；
- * - 收藏逻辑照抄旧电视版 FavoriteButton：未收藏时直接加入默认收藏夹，已收藏时由界面弹出收藏夹多选对话框，
- *   每次勾选立即提交（[updateFavoriteFolders]）；
+ * - 收藏：未收藏时点一下加入默认收藏夹；已收藏或长按时由界面打开「收藏到」弹层，提交后调 [onFavoriteChanged]；
  * - 所有 Compose 状态只在主线程（viewModelScope 默认的 Main.immediate）写入，网络请求在 IO 线程；
  * - 结果通过 [events] 通知界面（提示文案由界面决定）。
  *
@@ -92,12 +87,6 @@ class VideoActionsViewModel(
     var favoriteDelta by mutableIntStateOf(0)
         private set
 
-    /** 收藏夹列表（收藏夹多选对话框用），属于视频 [aid] */
-    val favoriteFolders: SnapshotStateList<FavoriteFolderMetadata> = mutableStateListOf()
-    var favoriteFoldersLoading by mutableStateOf(false)
-        private set
-    private var favoriteFoldersAid = 0L
-
     private val _events = MutableSharedFlow<VideoActionEvent>(extraBufferCapacity = 16)
     val events: SharedFlow<VideoActionEvent> = _events.asSharedFlow()
 
@@ -134,8 +123,6 @@ class VideoActionsViewModel(
         likeDelta = 0
         coinDelta = 0
         favoriteDelta = 0
-        favoriteFolders.clear()
-        favoriteFoldersAid = 0L
 
         loadJob = viewModelScope.launch {
             val mid = upMid?.takeIf { it > 0 }
@@ -280,9 +267,6 @@ class VideoActionsViewModel(
                         if (result.favoured && !favoured) {
                             favoured = true
                             favoriteDelta += 1
-                            // 收藏夹列表里还没有这次的勾选，下次打开重新拉
-                            favoriteFolders.clear()
-                            favoriteFoldersAid = 0L
                         }
                     }
                     _events.tryEmit(VideoActionEvent.Tripled(result.liked, result.coined, result.favoured))
@@ -299,34 +283,6 @@ class VideoActionsViewModel(
 
     // ---------------- 收藏 ----------------
 
-    /** 加载收藏夹列表（收藏夹多选对话框用），结果在 [favoriteFolders] */
-    fun loadFavoriteFolders() {
-        val aid = aid.takeIf { it != 0L } ?: return
-        if (!checkLogin(VideoAction.Favorite)) return
-        if (favoriteFoldersLoading) return
-        favoriteFoldersLoading = true
-        viewModelScope.launch {
-            try {
-                runCatching {
-                    withContext(Dispatchers.IO) {
-                        videoActionRepository.getFavoriteFolders(aid, Prefs.apiType)
-                    }
-                }.onSuccess { folders ->
-                    if (this@VideoActionsViewModel.aid != aid) return@onSuccess
-                    favoriteFoldersAid = aid
-                    favoriteFolders.swapList(folders)
-                    favoured = folders.any { it.videoInThisFav }
-                }.onFailure {
-                    if (it is CancellationException) throw it
-                    logger.fWarn { "Load favorite folders failed: ${it.stackTraceToString()}" }
-                    emitFailure(VideoAction.Favorite, it)
-                }
-            } finally {
-                favoriteFoldersLoading = false
-            }
-        }
-    }
-
     /** 未收藏时：加入默认收藏夹（旧电视版 addVideoToDefaultFavoriteFolder） */
     fun addToDefaultFavoriteFolder() {
         val aid = aid.takeIf { it != 0L } ?: return
@@ -336,12 +292,8 @@ class VideoActionsViewModel(
         viewModelScope.launch {
             try {
                 runCatching {
-                    val folders = if (favoriteFoldersAid == aid && favoriteFolders.isNotEmpty()) {
-                        favoriteFolders.toList()
-                    } else {
-                        withContext(Dispatchers.IO) {
-                            videoActionRepository.getFavoriteFolders(aid, Prefs.apiType)
-                        }
+                    val folders = withContext(Dispatchers.IO) {
+                        videoActionRepository.getFavoriteFolders(aid, Prefs.apiType)
                     }
                     val defaultFolder = folders.firstOrNull { it.title == DEFAULT_FOLDER_TITLE }
                         ?: folders.firstOrNull()
@@ -355,11 +307,8 @@ class VideoActionsViewModel(
                             preferApiType = Prefs.apiType
                         )
                     }
-                    folders to selected
-                }.onSuccess { (folders, selected) ->
+                }.onSuccess {
                     if (this@VideoActionsViewModel.aid != aid) return@onSuccess
-                    favoriteFoldersAid = aid
-                    favoriteFolders.swapList(folders.map { it.copy(videoInThisFav = it.id in selected) })
                     if (!favoured) favoriteDelta += 1
                     favoured = true
                     _events.tryEmit(VideoActionEvent.Succeeded(action))
@@ -374,47 +323,11 @@ class VideoActionsViewModel(
         }
     }
 
-    /**
-     * 把视频放进[selectedFolderIds]这些收藏夹，并从 [favoriteFolders] 里其余的收藏夹移除
-     * （需先 [loadFavoriteFolders]）
-     */
-    fun updateFavoriteFolders(selectedFolderIds: List<Long>) {
-        val aid = aid.takeIf { it != 0L } ?: return
-        val action = VideoAction.Favorite
-        if (!checkLogin(action)) return
-        if (favoriteFoldersAid != aid || favoriteFolders.isEmpty()) {
-            logger.fWarn { "Favorite folders of av$aid are not loaded" }
-            return
-        }
-        val allFolderIds = favoriteFolders.map { it.id }
-        val before = favoriteFolders.toList()
-        val wasFavoured = favoured
-        // 先更新界面，失败时回滚
-        favoriteFolders.swapList(before.map { it.copy(videoInThisFav = it.id in selectedFolderIds) })
-        val nowFavoured = selectedFolderIds.isNotEmpty()
-        favoured = nowFavoured
-        if (nowFavoured != wasFavoured) favoriteDelta += if (nowFavoured) 1 else -1
-        viewModelScope.launch {
-            runCatching {
-                withContext(Dispatchers.IO) {
-                    videoActionRepository.updateFavoriteFolders(
-                        aid = aid,
-                        selectedFolderIds = selectedFolderIds,
-                        allFolderIds = allFolderIds,
-                        preferApiType = Prefs.apiType
-                    )
-                }
-            }.onFailure {
-                if (it is CancellationException) throw it
-                logger.fWarn { "Update favorite folders of av$aid failed: ${it.stackTraceToString()}" }
-                if (this@VideoActionsViewModel.aid == aid) {
-                    favoriteFolders.swapList(before)
-                    if (nowFavoured != wasFavoured) favoriteDelta -= if (nowFavoured) 1 else -1
-                    favoured = wasFavoured
-                }
-                emitFailure(action, it)
-            }
-        }
+    /** 「收藏到」弹层提交之后，同步按钮和计数 */
+    fun onFavoriteChanged(aid: Long, favorited: Boolean) {
+        if (this.aid != aid || favorited == favoured) return
+        favoured = favorited
+        favoriteDelta += if (favorited) 1 else -1
     }
 
     // ---------------- 关注 ----------------

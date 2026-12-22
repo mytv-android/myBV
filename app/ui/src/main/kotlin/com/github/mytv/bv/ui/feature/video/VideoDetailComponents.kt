@@ -22,6 +22,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -76,13 +77,20 @@ internal fun rememberTripleHold(vm: VideoActionsViewModel, dialogs: DetailDialog
     }
 }
 
-/** 收藏按钮：照抄旧电视版 FavoriteButton——未收藏时直接加入默认收藏夹，已收藏时弹出收藏夹多选对话框。 */
+/** 收藏按钮：未收藏时直接加入默认收藏夹，已收藏时打开「收藏到」。 */
 internal fun onFavoriteClick(vm: VideoActionsViewModel, dialogs: DetailDialogs) {
-    if (vm.favoured && vm.isLoggedIn) {
-        dialogs.favorite = true
-        vm.loadFavoriteFolders()
-    } else {
-        vm.addToDefaultFavoriteFolder()
+    if (vm.favoured && vm.isLoggedIn) dialogs.favorite = true else vm.addToDefaultFavoriteFolder()
+}
+
+/** 按住收藏：不管收藏过没有，都打开「收藏到」。 */
+@Composable
+internal fun rememberFavoriteHold(vm: VideoActionsViewModel, dialogs: DetailDialogs): HoldAction {
+    val state = rememberHoldState()
+    val label = stringResource(R.string.favorite2_pick_title)
+    return remember(state, vm, dialogs, label) {
+        // 没登录时由 ViewModel 发出「请先登录」
+        val open: () -> Unit = { if (vm.isLoggedIn) dialogs.favorite = true else vm.addToDefaultFavoriteFolder() }
+        HoldAction(state, label, onHold = open, onAssist = open)
     }
 }
 
@@ -116,6 +124,9 @@ internal fun rememberDetailActionItems(
     val laterLabel = stringResource(R.string.video_detail_later)
     val shareLabel = stringResource(R.string.video_detail_share)
     val triple = rememberTripleHold(vm, dialogs)
+    val favorite = rememberFavoriteHold(vm, dialogs)
+    // 收藏按钮平时跟着三连一起涨，自己被按住时画自己的进度
+    val pickingFolder by remember(favorite) { derivedStateOf { favorite.state.fraction > 0f } }
     return listOf(
         ActionItem(
             icon = if (vm.liked) painterResource(R.drawable.ic_thumb_up_24) else painterResource(R.drawable.ic_thumb_up_outlined_24),
@@ -137,7 +148,8 @@ internal fun rememberDetailActionItems(
             label = favoriteLabel,
             checked = vm.favoured,
             onClick = { onFavoriteClick(vm, dialogs) },
-            fill = triple.state,
+            hold = favorite,
+            fill = if (pickingFolder) favorite.state else triple.state,
         ),
         ActionItem(
             icon = if (vm.inToView) painterResource(R.drawable.ic_watch_later_24) else painterResource(R.drawable.ic_watch_later_outlined_24),
