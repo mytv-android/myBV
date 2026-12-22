@@ -56,8 +56,8 @@ class VideoPlayRepository(
         aid: Long,
         cid: Long,
         preferApiType: ApiType = ApiType.Web
-    ): PlayData {
-        return when (preferApiType) {
+    ): PlayData = authRepository.withRole(AccountRole.Play) {
+        when (preferApiType) {
             ApiType.Web -> {
                 val playUrlData = BiliHttpApi.getVideoPlayUrl(
                     av = aid,
@@ -146,9 +146,9 @@ class VideoPlayRepository(
         preferApiType: ApiType = ApiType.Web,
         enableProxy: Boolean = false,
         proxyArea: String = ""
-    ): PlayData {
+    ): PlayData = authRepository.withRole(AccountRole.Play) {
         println("get pgc play data: [aid=$aid, cid=$cid, epid=$epid, preferCodec=$preferCodec, preferApiType=$preferApiType, enableProxy=$enableProxy, proxyArea=$proxyArea]")
-        return when (preferApiType) {
+        when (preferApiType) {
             ApiType.Web -> {
                 val playUrlData = if (enableProxy) {
                     BiliHttpProxyApi.getPgcVideoPlayUrl(
@@ -275,8 +275,12 @@ class VideoPlayRepository(
         duration: Int? = null,
         scene: String? = null,
         preferApiType: ApiType = ApiType.Web
-    ) {
-        val result = when (preferApiType) {
+    ): Unit = authRepository.withRole(AccountRole.Record) {
+        // 指定了游客就不上报
+        if (authRepository.isGuest) return@withRole
+        // 用 Cookie 登录的账号没有 App 令牌
+        val appReady = !authRepository.accessToken.isNullOrBlank()
+        val result = when (if (appReady) preferApiType else ApiType.Web) {
             ApiType.Web -> BiliHttpApi.sendHeartbeat(
                 avid = aid.toLong(),
                 cid = cid,

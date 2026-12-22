@@ -1,6 +1,9 @@
 package com.github.mytv.bv.entity
 
+import com.github.mytv.bv.security.CredentialCipher
 import com.github.mytv.bv.util.Prefs
+import dev.aaa1115910.biliapi.entity.login.LoginCredentials
+import dev.aaa1115910.biliapi.repositories.RequestIdentity
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
@@ -26,9 +29,26 @@ data class AuthData(
     val refreshToken: String = ""
 ) {
     companion object {
-        fun fromJson(json: String): AuthData {
-            return Json.decodeFromString(json)
-        }
+        private val json = Json { ignoreUnknownKeys = true }
+
+        /**
+         * 读取 [toJson] 存下的文本，没加密过的旧数据也认。
+         *
+         * @throws IllegalArgumentException 解不开或内容不完整
+         */
+        fun fromJson(text: String): AuthData =
+            json.decodeFromString(CredentialCipher.open(text))
+
+        fun of(credentials: LoginCredentials) = AuthData(
+            uid = credentials.uid,
+            uidCkMd5 = credentials.uidCkMd5,
+            sid = credentials.sid,
+            biliJct = credentials.biliJct,
+            sessData = credentials.sessData,
+            tokenExpiredData = credentials.expiresAt,
+            accessToken = credentials.accessToken,
+            refreshToken = credentials.refreshToken,
+        )
 
         fun fromPrefs(): AuthData {
             return AuthData(
@@ -44,7 +64,35 @@ data class AuthData(
         }
     }
 
-    fun toJson(): String = Json.encodeToString(this)
+    /** 存进数据库用的文本，Keystore 可用时是密文 */
+    fun toJson(): String = CredentialCipher.seal(toPlainJson())
+
+    /** 明文，只用来放进二维码和加密备份 */
+    fun toPlainJson(): String = json.encodeToString(this)
+
+    fun toCredentials() = LoginCredentials(
+        uid = uid,
+        uidCkMd5 = uidCkMd5,
+        sid = sid,
+        biliJct = biliJct,
+        sessData = sessData,
+        accessToken = accessToken,
+        refreshToken = refreshToken,
+        expiresAt = tokenExpiredData,
+    )
+
+    fun toIdentity() = RequestIdentity(
+        sessionData = sessData,
+        biliJct = biliJct,
+        dedeUserIDCkMd5 = uidCkMd5,
+        sid = sid,
+        accessToken = accessToken,
+        mid = uid,
+    )
+
+    /** 凭证不进日志 */
+    override fun toString(): String = "AuthData(uid=$uid)"
+
     fun saveToPrefs() {
         Prefs.uid = uid
         Prefs.uidCkMd5 = uidCkMd5

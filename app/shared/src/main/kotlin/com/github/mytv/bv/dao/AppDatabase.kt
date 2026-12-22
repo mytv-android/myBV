@@ -16,11 +16,13 @@ import java.util.concurrent.Executors
 
 @Database(
     entities = [SearchHistoryDB::class, UserDB::class],
-    version = 3,
+    version = 4,
     exportSchema = true,
     autoMigrations = [
         AutoMigration(from = 1, to = 2),
-        AutoMigration(from = 2, to = 3)
+        AutoMigration(from = 2, to = 3),
+        // 账号表加了 vip 和 expired 两列，都有默认值
+        AutoMigration(from = 3, to = 4),
     ]
 )
 @TypeConverters(Converters::class)
@@ -47,7 +49,8 @@ abstract class AppDatabase : RoomDatabase() {
             )
                 .setQueryCallback(object : QueryCallback {
                     override fun onQuery(sqlQuery: String, bindArgs: List<Any?>) {
-                        if (BuildConfig.DEBUG) logger.info { "SQL Query: $sqlQuery SQL Args: $bindArgs" }
+                        // 参数里有登录凭证，只打语句
+                        if (BuildConfig.DEBUG) logger.info { "SQL Query: $sqlQuery" }
                     }
                 }, Executors.newSingleThreadExecutor())
                 .build()

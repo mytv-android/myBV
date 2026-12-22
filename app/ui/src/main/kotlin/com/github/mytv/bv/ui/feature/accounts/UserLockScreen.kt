@@ -62,6 +62,7 @@ import com.github.mytv.bv.appui.R
 import com.github.mytv.bv.entity.db.UserDB
 import com.github.mytv.bv.puremode.PureModeRepository
 import com.github.mytv.bv.repository.UserRepository
+import com.github.mytv.bv.security.LockHasher
 import com.github.mytv.bv.ui.designsystem.adaptive.BvInputMode
 import com.github.mytv.bv.ui.designsystem.adaptive.LocalDeviceProfile
 import com.github.mytv.bv.ui.designsystem.component.AvatarShape
@@ -79,7 +80,9 @@ import com.github.mytv.bv.ui.feature.tools.ToolPage
 import com.github.mytv.bv.ui.navigation.LoginRoute
 import com.github.mytv.bv.viewmodel.UserSwitchViewModel
 import io.github.oshai.kotlinlogging.KotlinLogging
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
 
@@ -98,8 +101,6 @@ private fun BvKey.toLockSettingChar(): Char? = when (this) {
     BvKey.Right -> 'r'
     else -> null
 }
-
-private fun String.isNumericLockValue() = isNotEmpty() && all { it.isDigit() }
 
 /** 方向序列显示为箭头（旧 UserLockSettingsContent.inputShow）。 */
 private fun String.toArrows(): String = map {
@@ -138,6 +139,8 @@ fun UserLockScreen(nav: NavController) {
     var input by remember { mutableStateOf("") }
     var firstInput by remember { mutableStateOf("") }
     var saving by remember { mutableStateOf(false) }
+    /** 正在核对旧密码，这时不收新的按键 */
+    var checking by remember { mutableStateOf(false) }
     var initialized by remember { mutableStateOf(false) }
     val chooseRequester = remember { FocusRequester() }
     val captureRequester = remember { FocusRequester() }
@@ -164,17 +167,24 @@ fun UserLockScreen(nav: NavController) {
         if (!saving) {
             saving = true
             scope.launch {
-                runCatching { userRepository.updateUser(user.copy(lock = lock)) }
+                runCatching {
+                    withContext(Dispatchers.Default) {
+                        val stored = LockHasher.hash(lock)
+                        // 启动后会把旧的明文锁换成哈希，这个页面打开时读到的可能已经不是最新的
+                        val old = userRepository.findUserByUid(user.uid)?.lock ?: user.lock
+                        userRepository.setLock(user.uid, stored)
+                        // 纯净模式的密码跟着守护账号的用户锁走
+                        pureMode.onGuardLockChanged(oldLock = old, newLock = stored)
+                    }
+                }
                     .onSuccess {
                         lockLogger.info { "update user lock for ${user.uid}" }
-                        // 纯净模式的密码跟着守护账号的用户锁走（user.lock 是修改前的锁）
-                        pureMode.onGuardLockChanged(oldLock = user.lock, newLock = lock)
                         toast(if (lock.isEmpty()) R.string.accounts_lock_removed else R.string.accounts_lock_saved)
                         vm.updateData()
                         nav.popBackStack()
                     }
                     .onFailure {
-                        lockLogger.warn(it) { "update user lock failed" }
+                        lockLogger.warn { "update user lock failed: ${it.javaClass.simpleName}" }
                         toast(R.string.accounts_lock_save_failed)
                         saving = false
                     }
@@ -187,12 +197,16 @@ fun UserLockScreen(nav: NavController) {
         val user = target ?: return@submit
         when (step) {
             LockStep.InputOld -> {
-                if (input == user.lock) {
-                    step = LockStep.InputNew
-                } else {
-                    toast(R.string.accounts_lock_wrong)
+                val typed = input
+                if (!checking && typed.isNotEmpty()) {
+                    checking = true
+                    scope.launch {
+                        val matched = withContext(Dispatchers.Default) { LockHasher.verify(user.lock, typed) }
+                        checking = false
+                        input = ""
+                        if (matched) step = LockStep.InputNew else toast(R.string.accounts_lock_wrong)
+                    }
                 }
-                input = ""
             }
 
             LockStep.InputNew -> {
@@ -230,11 +244,12 @@ fun UserLockScreen(nav: NavController) {
     val oldLock = target?.lock.orEmpty()
     // 当前步骤用哪种键盘
     val numericPad = when (step) {
-        LockStep.InputOld -> oldLock.isNumericLockValue()
+        LockStep.InputOld -> LockHasher.isNumeric(oldLock)
         LockStep.InputNew, LockStep.ConfirmNew -> !dpad
         LockStep.ChooseUser -> false
     }
-    val padLength = if (step == LockStep.InputOld) oldLock.length else NUMERIC_LOCK_LENGTH
+    val padLength = if (step == LockStep.InputOld) LockHasher.lengthOf(oldLock) else NUMERIC_LOCK_LENGTH
+    val type: (Char) -> Unit = { if (!checking && !saving) input += it }
 
     // 数字密码输满后自动确认
     LaunchedEffect(input, step, numericPad) {
@@ -253,6 +268,7 @@ fun UserLockScreen(nav: NavController) {
     // 返回键：删除一位 → 回到选择账号（多账号时）→ 退出页面
     BackHandler(enabled = !saving) {
         when {
+            checking -> Unit
             step != LockStep.ChooseUser && input.isNotEmpty() -> input = input.dropLast(1)
             step != LockStep.ChooseUser && users.size > 1 -> {
                 step = LockStep.ChooseUser
@@ -354,8 +370,8 @@ fun UserLockScreen(nav: NavController) {
                             numericPad -> {
                                 LockPinDots(total = padLength, filled = input.length)
                                 LockNumericPad(
-                                    onDigit = { d -> if (input.length < padLength) input += d },
-                                    onDelete = { input = input.dropLast(1) },
+                                    onDigit = { d -> if (input.length < padLength) type(d) },
+                                    onDelete = { if (!checking) input = input.dropLast(1) },
                                     firstRequester = padRequester,
                                 )
                                 LockTip(stringResource(R.string.accounts_lock_tip_numeric, padLength))
@@ -373,7 +389,7 @@ fun UserLockScreen(nav: NavController) {
                                             val char = key.toLockSettingChar()
                                             when {
                                                 char != null -> {
-                                                    input += char
+                                                    type(char)
                                                     true
                                                 }
 
@@ -405,8 +421,8 @@ fun UserLockScreen(nav: NavController) {
                                     contentAlignment = Alignment.Center,
                                 ) { LockInputText(input.toArrows()) }
                                 LockDirectionPad(
-                                    onKey = { input += it },
-                                    onDelete = { input = input.dropLast(1) },
+                                    onKey = type,
+                                    onDelete = { if (!checking) input = input.dropLast(1) },
                                     onConfirm = submit,
                                     firstRequester = padRequester,
                                 )
@@ -425,7 +441,7 @@ fun UserLockScreen(nav: NavController) {
                             )
                         }
                     }
-                    if (saving) LoadingIndicator()
+                    if (saving || checking) LoadingIndicator()
                 }
             }
         }

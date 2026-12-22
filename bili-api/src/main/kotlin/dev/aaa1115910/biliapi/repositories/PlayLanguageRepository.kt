@@ -16,12 +16,18 @@ class LocalizedPlayData(val playData: PlayData, val languages: List<PlayLanguage
 
 /** 视频的配音：先问有哪些，再按选中的语言重新取播放地址。 */
 @Single
-class PlayLanguageRepository(private val session: BiliSessionApi) {
+class PlayLanguageRepository(
+    private val session: BiliSessionApi,
+    private val authRepository: AuthRepository,
+) {
     /**
      * @param language 空字符串是原声
      * @param app 按 App 规则取地址；要和播放内核用的请求头一致，否则 CDN 会拒绝
      */
-    suspend fun load(aid: Long, cid: Long, language: String, app: Boolean): LocalizedPlayData {
+    suspend fun load(aid: Long, cid: Long, language: String, app: Boolean): LocalizedPlayData =
+        authRepository.withRole(AccountRole.Play) { request(aid, cid, language, app) }
+
+    private suspend fun request(aid: Long, cid: Long, language: String, app: Boolean): LocalizedPlayData {
         val data = session.get(
             path = if (app) "/x/player/playurl" else "/x/player/wbi/playurl",
             params = mapOf(

@@ -1,105 +1,163 @@
 package com.github.mytv.bv.ui.feature.accounts
 
-import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
-import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
-import com.github.mytv.bv.BVApp
 import com.github.mytv.bv.appui.R
 import com.github.mytv.bv.entity.db.UserDB
-import com.github.mytv.bv.puremode.PureModeRepository
-import com.github.mytv.bv.ui.designsystem.adaptive.BvInputMode
+import com.github.mytv.bv.ui.designsystem.adaptive.BvPaneLayout
+import com.github.mytv.bv.ui.designsystem.adaptive.BvTwoPane
 import com.github.mytv.bv.ui.designsystem.adaptive.LocalDeviceProfile
+import com.github.mytv.bv.ui.designsystem.adaptive.rememberBvPaneLayout
 import com.github.mytv.bv.ui.designsystem.component.BvAvatar
-import com.github.mytv.bv.ui.designsystem.component.BvButton
-import com.github.mytv.bv.ui.designsystem.component.BvButtonStyle
 import com.github.mytv.bv.ui.designsystem.component.BvIconButton
-import com.github.mytv.bv.ui.designsystem.component.BvIconButtonStyle
 import com.github.mytv.bv.ui.designsystem.component.BvListItem
+import com.github.mytv.bv.ui.designsystem.component.BvTvHints
 import com.github.mytv.bv.ui.designsystem.component.FullPageLoading
+import com.github.mytv.bv.ui.designsystem.component.SectionHeader
 import com.github.mytv.bv.ui.designsystem.component.safeLazyKey
 import com.github.mytv.bv.ui.designsystem.focus.BvKey
 import com.github.mytv.bv.ui.designsystem.focus.TvColumnPivot
 import com.github.mytv.bv.ui.designsystem.focus.onBvKey
 import com.github.mytv.bv.ui.designsystem.theme.BvType
-import com.github.mytv.bv.ui.feature.login.LoginDialogFrame
+import com.github.mytv.bv.ui.feature.library.ActionRow
+import com.github.mytv.bv.ui.feature.library.TvListFocus
+import com.github.mytv.bv.ui.feature.library.rememberTvListFocus
+import com.github.mytv.bv.ui.feature.offline.PaneHeader
 import com.github.mytv.bv.ui.feature.timeline.SubPageFrame
-import com.github.mytv.bv.ui.feature.timeline.tryRequestFocus
+import com.github.mytv.bv.ui.navigation.AccountRolesRoute
+import com.github.mytv.bv.ui.navigation.BackupRoute
 import com.github.mytv.bv.ui.navigation.LoginRoute
 import com.github.mytv.bv.ui.navigation.UserLockRoute
 import com.github.mytv.bv.viewmodel.UserSwitchViewModel
-import io.github.oshai.kotlinlogging.KotlinLogging
-import kotlinx.coroutines.launch
+import dev.aaa1115910.biliapi.repositories.AccountRole
 import org.koin.androidx.compose.koinViewModel
-import org.koin.compose.koinInject
-import com.github.mytv.bv.repository.UserRepository as BvUserRepository
 
-private val accountsLogger = KotlinLogging.logger("BvAccounts")
+internal val RowPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
 
 /**
- * 账号管理（第 9.11 节模板，数据 UserSwitchViewModel；逻辑照抄旧电视 UserSwitchScreen）：
- * 已保存账号列表（点击切换，有用户锁的账号先输入密码；右侧删除）+「添加账号」→ LoginRoute +「用户锁」→ UserLockRoute。
- * 切换成功后返回上一页。电视：可聚焦列表，初始焦点在当前账号。
+ * 账号管理。手机：一列；平板、折叠屏、双面屏：左边账号、右边备份与恢复；
+ * 电视：左边账号，右边是「带到手机」的二维码。
  */
 @Composable
 fun AccountsScreen(nav: NavController) {
     val vm: UserSwitchViewModel = koinViewModel()
     LaunchedEffect(vm) { vm.updateData() }
-    SubPageFrame(title = stringResource(R.string.accounts_list_title), onBack = { nav.popBackStack() }) { spec ->
-        AccountsContent(
-            vm = vm,
-            onAdd = { nav.navigate(LoginRoute) },
-            onUserLock = { nav.navigate(UserLockRoute) },
-            onSwitched = { nav.popBackStack() },
-            contentPadding = PaddingValues(
-                start = if (spec.tv) spec.horizontal else 8.dp,
-                end = if (spec.tv) spec.horizontal else 8.dp,
-                top = spec.top,
-                bottom = spec.bottom,
-            ),
-            modifier = Modifier.weight(1f),
-            tv = spec.tv,
-        )
+    val layout = rememberBvPaneLayout(tabletFirst = 480.dp)
+    when {
+        LocalDeviceProfile.current.isTv -> AccountsTv(nav, vm)
+        layout is BvPaneLayout.Split -> AccountsTwoPane(nav, vm, layout)
+        else -> SubPageFrame(stringResource(R.string.accounts_list_title), onBack = { nav.popBackStack() }) { spec ->
+            AccountsContent(
+                vm = vm,
+                onAdd = { nav.navigate(LoginRoute) },
+                onUserLock = { nav.navigate(UserLockRoute) },
+                onSwitched = { nav.popBackStack() },
+                onBackup = { nav.navigate(BackupRoute) },
+                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = spec.top, bottom = spec.bottom),
+                modifier = Modifier.weight(1f),
+                tv = false,
+            )
+        }
     }
 }
 
+/** 左边账号、右边备份。从「备份与恢复」进来也是这一页 */
+@Composable
+internal fun AccountsTwoPane(nav: NavController, vm: UserSwitchViewModel, layout: BvPaneLayout.Split) {
+    val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 20.dp
+    BvTwoPane(
+        layout,
+        Modifier.background(MaterialTheme.colorScheme.surface),
+        first = {
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding()
+            ) {
+                PaneHeader(stringResource(R.string.accounts_list_title), onBack = { nav.popBackStack() })
+                AccountsContent(
+                    vm = vm,
+                    onAdd = { nav.navigate(LoginRoute) },
+                    onUserLock = { nav.navigate(UserLockRoute) },
+                    onSwitched = { nav.popBackStack() },
+                    contentPadding = PaddingValues(
+                        start = 12.dp,
+                        end = 12.dp,
+                        top = 8.dp,
+                        bottom = if (layout.vertical) bottom else 8.dp,
+                    ),
+                    modifier = Modifier.weight(1f),
+                    tv = false,
+                )
+            }
+        },
+        second = {
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                    .then(if (layout.vertical) Modifier.statusBarsPadding() else Modifier)
+            ) {
+                Text(
+                    stringResource(R.string.backup_title),
+                    style = BvType.PaneTitle,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 10.dp),
+                )
+                BackupContent(
+                    contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = bottom),
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        },
+    )
+}
+
 /**
- * 账号列表（「我的」平板右栏「账号与用户锁」也用）。[onSwitched] 在切换成功后调用。
+ * 账号列表和相关入口（「我的」平板右栏也用）。
+ *
+ * @param onSwitched 换账号成功后调用
+ * @param tv 电视有自己的布局，这里只用于触屏
+ * @param onBackup 为 null 时不显示备份入口（旁边已经有了）
  */
 @Composable
 internal fun AccountsContent(
@@ -110,476 +168,319 @@ internal fun AccountsContent(
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
     tv: Boolean = LocalDeviceProfile.current.isTv,
+    onBackup: (() -> Unit)? = null,
 ) {
-    val userRepository: BvUserRepository = koinInject()
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val users = vm.userDbList
-    val currentUid = userRepository.uid
-    var busy by remember { mutableStateOf(false) }
-    var unlockFor by remember { mutableStateOf<UserDB?>(null) }
-    var deleteFor by remember { mutableStateOf<UserDB?>(null) }
-    // 纯净模式：删除守护账号等于绕过关闭纯净模式的密码，确认删除后要先验证它的用户锁
-    val pureMode: PureModeRepository = koinInject()
-    var verifyDeleteFor by remember { mutableStateOf<UserDB?>(null) }
-    val initialRequester = remember { FocusRequester() }
-    val addRequester = remember { FocusRequester() }
-    var entryPending by remember { mutableStateOf(true) }
-
-    LaunchedEffect(vm.loading) {
-        if (!tv || !entryPending || vm.loading) return@LaunchedEffect
-        withFrameNanos { }
-        if (!initialRequester.tryRequestFocus()) addRequester.tryRequestFocus()
-        entryPending = false
-    }
-
-    // 切换在主线程执行：UserRepository.setUser 会写 Compose 状态，数据库 / 网络调用都是挂起函数
-    val doSwitch: (UserDB) -> Unit = { user ->
-        if (!busy) {
-            busy = true
-            scope.launch {
-                val ok = runCatching { vm.switchUser(user) }
-                    .onFailure { accountsLogger.warn(it) { "switch user failed" } }
-                    .isSuccess
-                runCatching { vm.updateUserDbList() }
-                busy = false
-                if (ok) {
-                    Toast.makeText(
-                        context,
-                        context.getString(R.string.accounts_list_switched, user.username),
-                        Toast.LENGTH_SHORT
-                    ).show()
-                    onSwitched()
+    val actions = rememberAccountActions(vm, onLogin = onAdd, onSwitched = onSwitched)
+    val roles = rememberRoleActions()
+    Box(modifier.fillMaxSize()) {
+        AccountList(vm, actions, contentPadding, focus = null) {
+            item(key = "add", contentType = "action") { AddAccountRow(onAdd) }
+            item(key = "roles", contentType = "title") { GroupTitle(stringResource(R.string.account_roles_title)) }
+            AccountRole.entries.forEach { role ->
+                item(key = "role_$role", contentType = "action") {
+                    RoleRow(role, roles, onClick = { roles.pick(role) }, modifier = Modifier.widthIn(max = 720.dp))
+                }
+            }
+            item(key = "roles_note", contentType = "note") { RolesNote() }
+            item(key = "lock", contentType = "action") { UserLockRow(vm, onUserLock) }
+            if (onBackup != null) {
+                item(key = "backup", contentType = "action") {
+                    ActionRow(
+                        title = stringResource(R.string.accounts_list_backup),
+                        subtitle = stringResource(R.string.accounts_list_backup_sub),
+                        icon = R.drawable.ic_settings_backup_restore_24,
+                        onClick = onBackup,
+                        modifier = Modifier.widthIn(max = 720.dp),
+                    )
                 }
             }
         }
+        Busy(actions)
     }
-    val onSwitch: (UserDB) -> Unit = { user ->
-        when {
-            user.uid == currentUid -> Unit
-            user.lock.isNotBlank() -> unlockFor = user
-            else -> doSwitch(user)
-        }
-    }
-    // 删除当前账号：同旧版 deleteUser（切到剩下的第一个账号，没有就退出登录）；删除其他账号只删记录，不切换
-    val doDelete: (UserDB) -> Unit = { user ->
-        if (!busy) {
-            busy = true
-            scope.launch {
-                runCatching {
-                    if (user.uid == userRepository.uid) {
-                        vm.deleteUser(user)
-                    } else {
-                        BVApp.getAppDatabase().userDao().delete(user)
-                        vm.updateUserDbList()
-                    }
-                }.onFailure { accountsLogger.warn(it) { "delete user failed" } }
-                busy = false
-            }
-        }
-    }
+    AccountDialogs(actions, inlineTransfer = false)
+    RoleDialogs(roles)
+}
 
-    Box(modifier.fillMaxSize()) {
-        if (vm.loading && users.isEmpty()) {
-            FullPageLoading()
-        } else {
-            val initialUid = users.firstOrNull { it.uid == currentUid }?.uid ?: users.firstOrNull()?.uid
-            TvColumnPivot {
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .then(if (tv) Modifier.focusRestorer().focusGroup() else Modifier),
-                    contentPadding = contentPadding,
-                    verticalArrangement = Arrangement.spacedBy(if (tv) 10.dp else 4.dp),
-                ) {
-                    if (users.isEmpty()) {
-                        item(key = "empty", contentType = "empty") {
-                            Text(
-                                stringResource(R.string.accounts_list_empty),
-                                modifier = Modifier.fillMaxWidth(),
-                                style = BvType.Body,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+// ---------- 电视 ----------
+
+@Composable
+private fun AccountsTv(nav: NavController, vm: UserSwitchViewModel) {
+    val actions = rememberAccountActions(
+        vm = vm,
+        onLogin = { nav.navigate(LoginRoute) },
+        onSwitched = { nav.popBackStack() },
+    )
+    val roles = rememberRoleActions()
+    val transfer = actions.transfer
+    val focus = rememberTvListFocus(
+        keys = vm.userDbList.map { it.uid },
+        ready = !vm.loading,
+        busy = transfer != null,
+    )
+    BackHandler(transfer != null) { actions.closeTransfer() }
+    Box(
+        Modifier
+            .fillMaxSize()
+            .then(focus.page)
+    ) {
+        SubPageFrame(stringResource(R.string.accounts_list_title), onBack = { nav.popBackStack() }) { spec ->
+            Row(
+                Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .padding(horizontal = 36.dp),
+            ) {
+                Box(Modifier.width(432.dp)) {
+                    AccountList(
+                        vm = vm,
+                        actions = actions,
+                        // 给焦点框留出位置，列表文字仍然从 48dp 开始
+                        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = spec.top, bottom = 60.dp),
+                        focus = focus,
+                    ) {
+                        item(key = "add", contentType = "action") {
+                            AddAccountRow(
+                                onClick = { nav.navigate(LoginRoute) },
+                                modifier = Modifier.focusRequester(focus.top),
+                            )
+                        }
+                        item(key = "roles", contentType = "action") {
+                            ActionRow(
+                                title = stringResource(R.string.account_roles_title),
+                                subtitle = roles.summary(),
+                                icon = R.drawable.ic_group_24,
+                                onClick = { nav.navigate(AccountRolesRoute) },
+                            )
+                        }
+                        item(key = "lock", contentType = "action") {
+                            UserLockRow(vm, onClick = { nav.navigate(UserLockRoute) })
+                        }
+                        item(key = "backup", contentType = "action") {
+                            ActionRow(
+                                title = stringResource(R.string.accounts_list_backup),
+                                subtitle = stringResource(R.string.accounts_list_backup_sub),
+                                icon = R.drawable.ic_settings_backup_restore_24,
+                                onClick = { nav.navigate(BackupRoute) },
                             )
                         }
                     }
-                    itemsIndexed(
-                        items = users,
-                        key = { index, user -> safeLazyKey(user.uid, index) },
-                        contentType = { _, _ -> "account" },
-                    ) { _, user ->
-                        AccountRow(
-                            user = user,
-                            current = user.uid == currentUid,
-                            onClick = { onSwitch(user) },
-                            onDelete = { deleteFor = user },
-                            modifier = if (user.uid == initialUid) Modifier.focusRequester(initialRequester) else Modifier,
-                        )
-                    }
-                    item(key = "add", contentType = "action") {
-                        BvListItem(
-                            title = stringResource(R.string.accounts_list_add),
-                            modifier = Modifier
-                                .widthIn(max = 720.dp)
-                                .focusRequester(addRequester),
-                            subtitle = stringResource(R.string.accounts_list_add_sub),
-                            icon = painterResource(R.drawable.ic_person_add_24),
-                            onClick = onAdd,
-                        )
-                    }
-                    item(key = "lock", contentType = "action") {
-                        BvListItem(
-                            title = stringResource(R.string.accounts_list_lock),
-                            modifier = Modifier.widthIn(max = 720.dp),
-                            subtitle = stringResource(R.string.accounts_list_lock_sub),
-                            icon = painterResource(R.drawable.ic_lock_24),
-                            onClick = onUserLock,
-                        )
-                    }
                 }
+                Spacer(Modifier.weight(1f))
+                TransferCard(actions, Modifier.padding(top = spec.top, end = 12.dp, bottom = spec.bottom))
             }
         }
-        if (busy) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { LoadingIndicator() }
-        }
+        Busy(actions)
+        if (transfer == null) BvTvHints(stringResource(R.string.accounts_list_tv_hint))
     }
+    AccountDialogs(actions, inlineTransfer = true)
+}
 
-    unlockFor?.let { user ->
-        AccountUnlockDialog(
-            lock = user.lock,
-            title = stringResource(R.string.accounts_list_unlock_title, user.username),
-            onDismiss = { unlockFor = null },
-            onUnlocked = {
-                unlockFor = null
-                doSwitch(user)
-            },
+/** 右边的卡片：没选账号时说明怎么用 */
+@Composable
+private fun TransferCard(actions: AccountActions, modifier: Modifier = Modifier) {
+    val scheme = MaterialTheme.colorScheme
+    val code = actions.transfer
+    Column(
+        modifier
+            .width(380.dp)
+            .clip(RoundedCornerShape(28.dp))
+            .background(scheme.surfaceContainer)
+            .verticalScroll(rememberScrollState())
+            .focusGroup()
+            .padding(horizontal = 24.dp, vertical = 20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(
+            stringResource(R.string.accounts_transfer_title),
+            style = BvType.PanelTitle,
+            color = scheme.onSurface,
         )
-    }
-    deleteFor?.let { user ->
-        LoginDialogFrame(onDismiss = { deleteFor = null }) {
-            Text(stringResource(R.string.accounts_list_delete), style = BvType.PanelTitle)
-            Text(
-                stringResource(R.string.accounts_list_delete_message, user.username),
-                style = BvType.Body,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+        if (code == null) {
+            Icon(
+                painterResource(R.drawable.ic_qr_code_24),
+                contentDescription = null,
+                tint = scheme.onSurfaceVariant,
+                modifier = Modifier
+                    .padding(vertical = 12.dp)
+                    .size(72.dp),
             )
-            Row(
-                Modifier
-                    .align(Alignment.End)
-                    .focusRestorer()
-                    .focusGroup(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                BvButton(
-                    text = stringResource(R.string.accounts_list_cancel),
-                    onClick = { deleteFor = null },
-                    style = BvButtonStyle.Outlined,
-                )
-                BvButton(
-                    text = stringResource(R.string.accounts_list_confirm_delete),
-                    onClick = {
-                        deleteFor = null
-                        if (pureMode.isGuardUser(user.uid) && pureMode.guardLock.isNotBlank()) {
-                            verifyDeleteFor = user
-                        } else {
-                            doDelete(user)
-                        }
-                    },
-                    containerColor = MaterialTheme.colorScheme.error,
-                    contentColor = MaterialTheme.colorScheme.onError,
-                )
-            }
+            Text(
+                stringResource(R.string.accounts_transfer_tv_idle),
+                style = BvType.Body,
+                color = scheme.onSurfaceVariant,
+            )
+        } else {
+            Text(code.user.username, style = BvType.Label, color = scheme.onSurfaceVariant)
+            TransferContent(
+                code = code,
+                onAgain = { actions.bringToPhone(code.user) },
+                onClose = actions::closeTransfer,
+            )
         }
-    }
-    verifyDeleteFor?.let { user ->
-        AccountUnlockDialog(
-            lock = pureMode.guardLock,
-            title = stringResource(R.string.pure_mode_verify_delete, user.username),
-            onDismiss = { verifyDeleteFor = null },
-            onUnlocked = {
-                verifyDeleteFor = null
-                doDelete(user)
-            },
-        )
     }
 }
 
-/** 一个账号：BvListItem（头像 40 + 名字 + 当前 / 已设锁）+ 右侧删除按钮（与列表项并列，方向键可左右移动）。 */
+// ---------- 共用 ----------
+
+/** @param focus 电视上记住焦点在哪个账号；触屏为 null */
 @Composable
-private fun AccountRow(
-    user: UserDB,
-    current: Boolean,
-    onClick: () -> Unit,
-    onDelete: () -> Unit,
-    modifier: Modifier = Modifier,
+private fun AccountList(
+    vm: UserSwitchViewModel,
+    actions: AccountActions,
+    contentPadding: PaddingValues,
+    focus: TvListFocus?,
+    entries: LazyListScope.() -> Unit,
 ) {
-    val locked = user.lock.isNotBlank()
-    val subtitle = when {
-        current && locked -> stringResource(R.string.accounts_list_current_locked)
-        current -> stringResource(R.string.accounts_list_current)
-        locked -> stringResource(R.string.accounts_list_locked)
-        else -> null
+    val users = vm.userDbList
+    if (vm.loading && users.isEmpty()) {
+        FullPageLoading()
+        return
     }
+    TvColumnPivot {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .then(if (focus != null) Modifier.focusRestorer().focusGroup() else Modifier),
+            contentPadding = contentPadding,
+            verticalArrangement = Arrangement.spacedBy(if (focus != null) 8.dp else 2.dp),
+        ) {
+            if (users.isEmpty()) {
+                item(key = "empty", contentType = "note") {
+                    Text(
+                        stringResource(R.string.accounts_list_empty),
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
+                        style = BvType.Body,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            itemsIndexed(
+                items = users,
+                key = { index, user -> safeLazyKey(user.uid, index) },
+                contentType = { _, _ -> "account" },
+            ) { _, user ->
+                AccountRow(user, actions, focus)
+            }
+            entries()
+        }
+    }
+}
+
+/** 触屏右边是「更多」按钮；电视长按确认键或按菜单键 */
+@Composable
+private fun AccountRow(user: UserDB, actions: AccountActions, focus: TvListFocus?) {
+    val current = actions.isCurrent(user)
     Row(
         Modifier
             .widthIn(max = 720.dp)
             .fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         BvListItem(
             title = user.username,
-            modifier = modifier.weight(1f),
-            subtitle = subtitle,
-            selected = current,
-            onClick = onClick,
-            // 与右侧删除键只隔 8dp，不能沿用会覆盖它的 1.1 倍焦点缩放。
-            focusScale = 1.02f,
-            leading = { BvAvatar(url = user.avatar.ifBlank { null }, size = 40.dp, fallbackText = user.username) },
-        )
-        BvIconButton(
-            icon = painterResource(R.drawable.ic_delete_outline_24),
-            contentDescription = stringResource(R.string.accounts_list_delete),
-            onClick = onDelete,
-        )
-    }
-}
-
-/** 方向键序列密码的字符（同旧电视用户锁：u d l r）。 */
-private fun BvKey.toLockChar(): Char? = when (this) {
-    BvKey.Up -> 'u'
-    BvKey.Down -> 'd'
-    BvKey.Left -> 'l'
-    BvKey.Right -> 'r'
-    else -> null
-}
-
-/**
- * 输入一把用户锁密码（旧电视 UnlockSwitchUserContent 的逻辑：lock == 输入）。
- * 数字密码（触屏设置的 4 位）用数字键盘、输满自动校验；方向序列密码：电视上直接按方向键、确认键校验，
- * 触屏上显示方向键盘。切换到上锁的账号、关闭纯净模式、退出或删除纯净模式的守护账号都用它。
- */
-@Composable
-internal fun AccountUnlockDialog(
-    lock: String,
-    title: String,
-    onDismiss: () -> Unit,
-    onUnlocked: () -> Unit,
-) {
-    val context = LocalContext.current
-    val dpad = LocalDeviceProfile.current.input == BvInputMode.DPad
-    val numeric = lock.isNotEmpty() && lock.all { it.isDigit() }
-    var input by remember { mutableStateOf("") }
-    val captureRequester = remember { FocusRequester() }
-    val padRequester = remember { FocusRequester() }
-
-    val submit: () -> Unit = {
-        if (input == lock) {
-            onUnlocked()
-        } else {
-            Toast.makeText(context, R.string.accounts_unlock_wrong_password, Toast.LENGTH_SHORT).show()
-            input = ""
-        }
-    }
-    LaunchedEffect(input) {
-        if (numeric && input.length >= lock.length) submit()
-    }
-    LaunchedEffect(Unit) {
-        withFrameNanos { }
-        if (!numeric && dpad) captureRequester.tryRequestFocus() else padRequester.tryRequestFocus()
-    }
-
-    LoginDialogFrame(onDismiss = onDismiss) {
-        Text(
-            title,
-            style = BvType.PanelTitle,
-        )
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .height(48.dp)
+            modifier = Modifier
+                .weight(1f)
                 .then(
-                    if (!numeric && dpad) {
-                        Modifier
-                            .focusRequester(captureRequester)
-                            .onBvKey { key ->
-                                val char = key.toLockChar()
-                                when {
-                                    char != null -> {
-                                        input += char
-                                        true
-                                    }
-
-                                    key == BvKey.Center -> {
-                                        submit()
-                                        true
-                                    }
-
-                                    else -> false
-                                }
+                    if (focus == null) Modifier else focus
+                        .on(user.uid)
+                        .onBvKey { key ->
+                            val menu = key == BvKey.CenterLong || key == BvKey.Menu
+                            if (menu) {
+                                focus.opened(user.uid)
+                                actions.openMenu(user)
                             }
-                            .focusable()
-                    } else Modifier
+                            menu
+                        }
                 ),
-            contentAlignment = Alignment.Center,
-        ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                val count = if (numeric) lock.length else input.length
-                repeat(count) { i ->
-                    val filled = i < input.length
-                    Box(
-                        Modifier
-                            .size(14.dp)
-                            .clip(CircleShape)
-                            .background(
-                                if (filled) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.outlineVariant
-                            )
-                    )
-                }
-            }
-        }
-        when {
-            numeric -> {
-                NumberPad(
-                    onDigit = { d -> if (input.length < lock.length) input += d },
-                    onDelete = { input = input.dropLast(1) },
-                    firstRequester = padRequester,
-                )
-                Tip(stringResource(R.string.accounts_unlock_tip_numeric))
-            }
-
-            dpad -> Tip(stringResource(R.string.accounts_unlock_tip_dpad))
-
-            else -> {
-                ArrowPad(
-                    onKey = { input += it },
-                    onDelete = { input = input.dropLast(1) },
-                    onConfirm = submit,
-                    firstRequester = padRequester,
-                )
-                Tip(stringResource(R.string.accounts_unlock_tip_direction))
-            }
-        }
-        BvButton(
-            text = stringResource(R.string.accounts_list_cancel),
-            onClick = onDismiss,
-            modifier = Modifier.align(Alignment.End),
-            style = BvButtonStyle.Outlined,
+            subtitle = accountSubtitle(user, current),
+            selected = current,
+            onClick = {
+                focus?.opened(user.uid)
+                actions.click(user)
+            },
+            contentPadding = RowPadding,
+            leading = { BvAvatar(url = user.avatar.ifBlank { null }, size = 44.dp, fallbackText = user.username) },
+            trailing = { AccountMarks(user, current) },
+            focusScale = 1.03f,
         )
+        if (focus == null) {
+            BvIconButton(
+                icon = painterResource(R.drawable.ic_more_vert_24),
+                contentDescription = stringResource(R.string.accounts_list_more),
+                onClick = { actions.openMenu(user) },
+            )
+        }
+    }
+}
+
+/** 会员、上锁、当前 */
+@Composable
+private fun AccountMarks(user: UserDB, current: Boolean) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (user.vip > 0) {
+            Mark(
+                R.drawable.ic_workspace_premium_24,
+                if (user.vip == 2) R.string.accounts_list_vip_year else R.string.accounts_list_vip,
+            )
+        }
+        if (user.lock.isNotBlank()) Mark(R.drawable.ic_lock_24, R.string.accounts_list_locked)
+        if (current) Mark(R.drawable.ic_check_24, R.string.accounts_list_main)
     }
 }
 
 @Composable
-private fun Tip(text: String) {
-    Text(
-        text,
-        modifier = Modifier.fillMaxWidth(),
-        style = BvType.Label,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
+private fun Mark(icon: Int, description: Int) {
+    Icon(
+        painterResource(icon),
+        contentDescription = stringResource(description),
+        tint = LocalContentColor.current,
+        modifier = Modifier.size(20.dp),
     )
 }
 
-/** 数字键盘：1–9、删除、0。 */
 @Composable
-private fun NumberPad(onDigit: (Char) -> Unit, onDelete: () -> Unit, firstRequester: FocusRequester) {
-    val rows = listOf("123", "456", "789")
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .focusGroup(),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        rows.forEachIndexed { r, row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                row.forEachIndexed { c, d ->
-                    BvButton(
-                        text = d.toString(),
-                        onClick = { onDigit(d) },
-                        modifier = if (r == 0 && c == 0) Modifier.focusRequester(firstRequester) else Modifier,
-                        style = BvButtonStyle.Tonal,
-                        horizontalPadding = 22.dp,
-                    )
-                }
-            }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            BvIconButton(
-                icon = painterResource(R.drawable.ic_backspace_24),
-                contentDescription = stringResource(R.string.accounts_unlock_delete),
-                onClick = onDelete,
-                style = BvIconButtonStyle.Standard,
-            )
-            BvButton(
-                text = "0",
-                onClick = { onDigit('0') },
-                style = BvButtonStyle.Tonal,
-                horizontalPadding = 22.dp,
-            )
-        }
-    }
+internal fun accountSubtitle(user: UserDB, current: Boolean): String = stringResource(
+    when {
+        user.expired -> R.string.accounts_list_expired
+        current -> R.string.accounts_list_current
+        else -> R.string.accounts_list_uid
+    },
+    user.uid,
+)
+
+@Composable
+private fun AddAccountRow(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    ActionRow(
+        title = stringResource(R.string.accounts_list_add),
+        subtitle = stringResource(R.string.accounts_list_add_sub),
+        icon = R.drawable.ic_person_add_24,
+        onClick = onClick,
+        modifier = modifier.widthIn(max = 720.dp),
+    )
 }
 
-/** 方向键盘：↑ ↓ ← →、删除、确认。 */
 @Composable
-private fun ArrowPad(
-    onKey: (Char) -> Unit,
-    onDelete: () -> Unit,
-    onConfirm: () -> Unit,
-    firstRequester: FocusRequester,
-) {
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .focusGroup(),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        BvIconButton(
-            icon = painterResource(R.drawable.ic_keyboard_arrow_up_24),
-            contentDescription = null,
-            onClick = { onKey('u') },
-            modifier = Modifier.focusRequester(firstRequester),
-            style = BvIconButtonStyle.Tonal,
-            size = 48.dp,
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            BvIconButton(
-                icon = painterResource(R.drawable.ic_keyboard_arrow_left_24),
-                contentDescription = null,
-                onClick = { onKey('l') },
-                style = BvIconButtonStyle.Tonal,
-                size = 48.dp,
-            )
-            BvIconButton(
-                icon = painterResource(R.drawable.ic_check_24),
-                contentDescription = stringResource(R.string.accounts_unlock_confirm),
-                onClick = onConfirm,
-                style = BvIconButtonStyle.Filled,
-                size = 48.dp,
-            )
-            BvIconButton(
-                icon = painterResource(R.drawable.ic_keyboard_arrow_right_24),
-                contentDescription = null,
-                onClick = { onKey('r') },
-                style = BvIconButtonStyle.Tonal,
-                size = 48.dp,
-            )
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            BvIconButton(
-                icon = painterResource(R.drawable.ic_keyboard_arrow_down_24),
-                contentDescription = null,
-                onClick = { onKey('d') },
-                style = BvIconButtonStyle.Tonal,
-                size = 48.dp,
-            )
-            BvIconButton(
-                icon = painterResource(R.drawable.ic_backspace_24),
-                contentDescription = stringResource(R.string.accounts_unlock_delete),
-                onClick = onDelete,
-                size = 48.dp,
-            )
-        }
+private fun UserLockRow(vm: UserSwitchViewModel, onClick: () -> Unit) {
+    ActionRow(
+        title = stringResource(R.string.accounts_list_lock),
+        subtitle = stringResource(
+            if (vm.currentUser.lock.isNotBlank()) R.string.accounts_list_lock_on else R.string.accounts_list_lock_sub
+        ),
+        icon = R.drawable.ic_lock_24,
+        onClick = onClick,
+        modifier = Modifier.widthIn(max = 720.dp),
+    )
+}
+
+@Composable
+internal fun GroupTitle(text: String) {
+    SectionHeader(text, Modifier.padding(start = 8.dp, end = 8.dp, top = 14.dp, bottom = 4.dp))
+}
+
+@Composable
+private fun Busy(actions: AccountActions) {
+    if (actions.busy) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { LoadingIndicator() }
     }
 }

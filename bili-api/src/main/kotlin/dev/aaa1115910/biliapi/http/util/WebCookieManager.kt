@@ -83,6 +83,9 @@ object WebCookieManager {
     /** 请求头实际使用的 buvid3，用于保证它与 buvid4 由同一次 finger/spi 签发 */
     var appBuvid3Provider: () -> String? = { null }
 
+    /** 现在能不能带 bili_ticket：它跟着当前账号的会话走 */
+    var ticketUsable: () -> Boolean = { true }
+
     /** 新增/更新的 cookie 回调 */
     var onCookiesUpdated: (Map<String, String>) -> Unit = {}
 
@@ -129,8 +132,10 @@ object WebCookieManager {
 
     /** 汇总 Web 指纹 cookie，供 API 层附加到请求头 */
     fun cookieHeader(): String? {
+        val withTicket = ticketUsable()
         val parts = buildList {
             listOf("buvid3", "buvid4", "b_nut", "bili_ticket", "bili_ticket_expires")
+                .filter { withTicket || !it.startsWith("bili_ticket") }
                 .forEach { name ->
                     cookieGetter(name)?.takeIf { it.isNotBlank() }?.let { add("$name=$it") }
                 }

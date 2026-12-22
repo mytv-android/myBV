@@ -65,6 +65,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.github.mytv.bv.appui.R
 import com.github.mytv.bv.entity.db.UserDB
+import com.github.mytv.bv.security.LockHasher
 import com.github.mytv.bv.ui.designsystem.adaptive.BvInputMode
 import com.github.mytv.bv.ui.designsystem.adaptive.LocalDeviceProfile
 import com.github.mytv.bv.ui.designsystem.component.AvatarShape
@@ -76,9 +77,12 @@ import com.github.mytv.bv.ui.designsystem.focus.focusContainerColor
 import com.github.mytv.bv.ui.designsystem.focus.focusContentColor
 import com.github.mytv.bv.ui.designsystem.focus.onBvKey
 import com.github.mytv.bv.ui.designsystem.theme.BvType
+import com.github.mytv.bv.ui.navigation.userMessage
 import com.github.mytv.bv.viewmodel.UserSwitchViewModel
 import io.github.oshai.kotlinlogging.KotlinLogging
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.koin.androidx.compose.koinViewModel
 
 private val unlockLogger = KotlinLogging.logger("BvUnlockUser")
@@ -94,9 +98,6 @@ private fun BvKey.toLockChar(): Char? = when (this) {
     else -> null
 }
 
-/** 触屏上用 4 位数字密码（存同一个 lock 字段）；全是数字的 lock 用数字键盘输入。 */
-private fun String.isNumericLock() = isNotEmpty() && all { it.isDigit() }
-
 private tailrec fun Context.findActivity(): Activity? = when (this) {
     is Activity -> this
     is ContextWrapper -> baseContext.findActivity()
@@ -108,7 +109,7 @@ private fun FocusRequester.tryFocus(): Boolean =
 
 /**
  * 启动时的用户锁解锁界面（第 8.1 节；逻辑照抄旧电视 UnlockUserScreen + UnlockSwitchUserContent）：
- * 先选择账号（没有锁的账号直接切换进入），再输入该账号的密码；比较方式与旧版相同（lock == 输入）。
+ * 先选择账号（没有锁的账号直接切换进入），再输入该账号的密码。
  * - 电视（方向键）：方向键输入 u/d/l/r 序列，确认键解锁，返回键删除一位 / 回到选择账号；
  * - 触屏：4 位数字键盘（lock 为数字时，输满自动校验）；lock 是电视上设置的方向序列时显示方向键盘。
  * 样式：居中卡片（圆角 28，surfaceContainer）。
@@ -124,6 +125,8 @@ internal fun UnlockUserScreen(onUnlocked: () -> Unit) {
     var step by remember { mutableStateOf(UnlockStep.ChooseUser) }
     var input by remember { mutableStateOf("") }
     var unlocking by remember { mutableStateOf(false) }
+    /** 正在核对密码，这时不收新的按键 */
+    var checking by remember { mutableStateOf(false) }
     val chooseRequester = remember { FocusRequester() }
     val captureRequester = remember { FocusRequester() }
     val padRequester = remember { FocusRequester() }
@@ -135,23 +138,39 @@ internal fun UnlockUserScreen(onUnlocked: () -> Unit) {
             unlocking = true
             unlockLogger.info { "unlock user lock for user ${user.uid}" }
             scope.launch {
-                runCatching { vm.switchUser(user) }
-                    .onFailure { unlockLogger.warn(it) { "switch user failed" } }
-                onUnlocked()
+                val current = user.uid == vm.currentUser.uid
+                val error = runCatching { vm.switchUser(user) }.exceptionOrNull()
+                if (error == null || current) {
+                    onUnlocked()
+                } else {
+                    // 没换成的话当前还是那个上了锁的账号，不能放行
+                    unlockLogger.warn { "switch user failed: ${error.javaClass.simpleName}" }
+                    Toast.makeText(context, error.userMessage(), Toast.LENGTH_LONG).show()
+                    step = UnlockStep.ChooseUser
+                    input = ""
+                    unlocking = false
+                }
             }
         }
     }
     val submit: () -> Unit = {
         val user = selected
-        if (user != null) {
-            if (user.lock == input) {
-                unlock(user)
-            } else {
-                Toast.makeText(context, R.string.accounts_unlock_wrong_password, Toast.LENGTH_SHORT).show()
-                input = ""
+        val typed = input
+        if (user != null && !checking && !unlocking && typed.isNotEmpty()) {
+            checking = true
+            scope.launch {
+                val matched = withContext(Dispatchers.Default) { LockHasher.verify(user.lock, typed) }
+                checking = false
+                if (matched) {
+                    unlock(user)
+                } else {
+                    Toast.makeText(context, R.string.accounts_unlock_wrong_password, Toast.LENGTH_SHORT).show()
+                    input = ""
+                }
             }
         }
     }
+    val type: (Char) -> Unit = { if (!checking && !unlocking) input += it }
     val choose: (UserDB) -> Unit = { user ->
         selected = user
         input = ""
@@ -161,6 +180,7 @@ internal fun UnlockUserScreen(onUnlocked: () -> Unit) {
     // 返回键：删除一位 → 回到选择账号 → 退出应用（不能绕过用户锁）
     BackHandler {
         when {
+            checking || unlocking -> Unit
             step == UnlockStep.InputPassword && input.isNotEmpty() -> input = input.dropLast(1)
             step == UnlockStep.InputPassword -> step = UnlockStep.ChooseUser
             else -> context.findActivity()?.finish()
@@ -168,7 +188,8 @@ internal fun UnlockUserScreen(onUnlocked: () -> Unit) {
     }
 
     val lock = selected?.lock.orEmpty()
-    val numeric = lock.isNumericLock()
+    val numeric = remember(lock) { LockHasher.isNumeric(lock) }
+    val length = remember(lock) { LockHasher.lengthOf(lock) }
     LaunchedEffect(step, users.size) {
         withFrameNanos { }
         when {
@@ -179,7 +200,7 @@ internal fun UnlockUserScreen(onUnlocked: () -> Unit) {
     }
     // 数字密码输满后自动校验
     LaunchedEffect(input, numeric) {
-        if (step == UnlockStep.InputPassword && numeric && input.length >= lock.length) submit()
+        if (step == UnlockStep.InputPassword && numeric && input.length >= length) submit()
     }
 
     val scheme = MaterialTheme.colorScheme
@@ -245,10 +266,10 @@ internal fun UnlockUserScreen(onUnlocked: () -> Unit) {
                 if (step == UnlockStep.InputPassword && selected != null) {
                     when {
                         numeric -> {
-                            PinDots(total = lock.length, filled = input.length)
+                            PinDots(total = length, filled = input.length)
                             NumericPad(
-                                onDigit = { d -> if (input.length < lock.length) input += d },
-                                onDelete = { input = input.dropLast(1) },
+                                onDigit = { d -> if (input.length < length) type(d) },
+                                onDelete = { if (!checking) input = input.dropLast(1) },
                                 firstRequester = padRequester,
                             )
                             Tip(stringResource(R.string.accounts_unlock_tip_numeric))
@@ -265,7 +286,7 @@ internal fun UnlockUserScreen(onUnlocked: () -> Unit) {
                                         val char = key.toLockChar()
                                         when {
                                             char != null -> {
-                                                input += char
+                                                type(char)
                                                 true
                                             }
 
@@ -291,15 +312,15 @@ internal fun UnlockUserScreen(onUnlocked: () -> Unit) {
                                 contentAlignment = Alignment.Center,
                             ) { MaskedInput(input) }
                             DirectionPad(
-                                onKey = { input += it },
-                                onDelete = { input = input.dropLast(1) },
+                                onKey = type,
+                                onDelete = { if (!checking) input = input.dropLast(1) },
                                 onConfirm = submit,
                             )
                             Tip(stringResource(R.string.accounts_unlock_tip_direction))
                         }
                     }
                 }
-                if (unlocking) LoadingIndicator()
+                if (unlocking || checking) LoadingIndicator()
             }
         }
     }

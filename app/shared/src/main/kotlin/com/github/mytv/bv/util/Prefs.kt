@@ -40,6 +40,7 @@ import com.github.mytv.bv.player.entity.Resolution
 import com.github.mytv.bv.player.entity.VideoCodec
 import com.github.mytv.bv.player.entity.VideoRenderMode
 import com.github.mytv.bv.player.playback.deviceDefaultsToSurfaceRecreateCompat
+import com.github.mytv.bv.security.CredentialCipher
 import io.github.oshai.kotlinlogging.KotlinLogging
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -63,20 +64,20 @@ object Prefs {
         set(value) = runBlocking { dsm.editPreference(PrefKeys.prefUidKey, value) }
 
     var sid: String
-        get() = runBlocking { dsm.getPreferenceFlow(PrefKeys.prefSidRequest).first() }
-        set(value) = runBlocking { dsm.editPreference(PrefKeys.prefSidKey, value) }
+        get() = CredentialCipher.open(runBlocking { dsm.getPreferenceFlow(PrefKeys.prefSidRequest).first() })
+        set(value) = runBlocking { dsm.editPreference(PrefKeys.prefSidKey, CredentialCipher.seal(value)) }
 
     var sessData: String
-        get() = runBlocking { dsm.getPreferenceFlow(PrefKeys.prefSessDataRequest).first() }
-        set(value) = runBlocking { dsm.editPreference(PrefKeys.prefSessDataKey, value) }
+        get() = CredentialCipher.open(runBlocking { dsm.getPreferenceFlow(PrefKeys.prefSessDataRequest).first() })
+        set(value) = runBlocking { dsm.editPreference(PrefKeys.prefSessDataKey, CredentialCipher.seal(value)) }
 
     var biliJct: String
-        get() = runBlocking { dsm.getPreferenceFlow(PrefKeys.prefBiliJctRequest).first() }
-        set(value) = runBlocking { dsm.editPreference(PrefKeys.prefBiliJctKey, value) }
+        get() = CredentialCipher.open(runBlocking { dsm.getPreferenceFlow(PrefKeys.prefBiliJctRequest).first() })
+        set(value) = runBlocking { dsm.editPreference(PrefKeys.prefBiliJctKey, CredentialCipher.seal(value)) }
 
     var uidCkMd5: String
-        get() = runBlocking { dsm.getPreferenceFlow(PrefKeys.prefUidCkMd5Request).first() }
-        set(value) = runBlocking { dsm.editPreference(PrefKeys.prefUidCkMd5Key, value) }
+        get() = CredentialCipher.open(runBlocking { dsm.getPreferenceFlow(PrefKeys.prefUidCkMd5Request).first() })
+        set(value) = runBlocking { dsm.editPreference(PrefKeys.prefUidCkMd5Key, CredentialCipher.seal(value)) }
 
     var tokenExpiredData: Date
         get() = Date(runBlocking {
@@ -235,8 +236,8 @@ object Prefs {
 
     /**
      * 纯净模式的密码：开启时守护账号的用户锁。单独存一份，不跟着账号记录走——
-     * 登录态失效被自动退出会连账号记录和锁一起删掉，重新登录的记录没有锁，否则就能绕过去。
-     * 和 UserDB.lock 一样是明文。
+     * 从本机移除账号会连锁一起删掉，重新登录的记录没有锁，否则就能绕过去。
+     * 和 UserDB.lock 是同一份文本，格式见 [com.github.mytv.bv.security.LockHasher]。
      */
     var pureModeGuardLock: String
         get() = runBlocking { dsm.getPreferenceFlow(PrefKeys.prefPureModeGuardLockRequest).first() }
@@ -475,12 +476,12 @@ object Prefs {
         set(value) = runBlocking { dsm.editPreference(PrefKeys.prefAlphaKey, value) }
 
     var accessToken: String
-        get() = runBlocking { dsm.getPreferenceFlow(PrefKeys.prefAccessTokenRequest).first() }
-        set(value) = runBlocking { dsm.editPreference(PrefKeys.prefAccessTokenKey, value) }
+        get() = CredentialCipher.open(runBlocking { dsm.getPreferenceFlow(PrefKeys.prefAccessTokenRequest).first() })
+        set(value) = runBlocking { dsm.editPreference(PrefKeys.prefAccessTokenKey, CredentialCipher.seal(value)) }
 
     var refreshToken: String
-        get() = runBlocking { dsm.getPreferenceFlow(PrefKeys.prefRefreshTokenRequest).first() }
-        set(value) = runBlocking { dsm.editPreference(PrefKeys.prefRefreshTokenKey, value) }
+        get() = CredentialCipher.open(runBlocking { dsm.getPreferenceFlow(PrefKeys.prefRefreshTokenRequest).first() })
+        set(value) = runBlocking { dsm.editPreference(PrefKeys.prefRefreshTokenKey, CredentialCipher.seal(value)) }
 
     var apiType: ApiType
         get() = runBlocking {
@@ -671,13 +672,10 @@ object Prefs {
         get() = runBlocking { dsm.getPreferenceFlow(PrefKeys.prefShortsSwipeHintShownRequest).first() }
         set(value) = runBlocking { dsm.editPreference(PrefKeys.prefShortsSwipeHintShownKey, value) }
 
-    /** 自动跳过 PGC 片头片尾，默认关闭（照搬 fantasy） */
-    var skipPgcIntroOutro: Boolean
+    /** 旧版「自动跳过 PGC 片头片尾」开关，只用来决定没选过新选项时的默认值 */
+    val skipPgcIntroOutro: Boolean
         get() = runBlocking {
             dsm.getPreferenceFlow(PrefKeys.prefSkipPgcIntroOutroRequest).first()
-        }
-        set(value) = runBlocking {
-            dsm.editPreference(PrefKeys.prefSkipPgcIntroOutroKey, value)
         }
 
     /** 显示播放器左下角的加载日志，默认开启 */

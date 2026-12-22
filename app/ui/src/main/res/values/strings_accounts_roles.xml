@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 分开用：不同的事用不同的账号 -->
+    <string name="account_roles_title">分开用</string>
+    <string name="account_roles_sub">记录、推荐、播放各用哪个账号</string>
+    <string name="account_roles_note">点赞、评论、收藏、关注永远用主账号。</string>
+    <string name="account_roles_record">记录观看</string>
+    <string name="account_roles_record_sub">历史和进度记在这个账号</string>
+    <string name="account_roles_recommend">首页推荐</string>
+    <string name="account_roles_recommend_sub">按这个账号的口味推荐，刷刷也是</string>
+    <string name="account_roles_recommend_incognito">无痕模式开着，先用游客</string>
+    <string name="account_roles_play">播放视频</string>
+    <string name="account_roles_play_sub">用这个账号的会员画质</string>
+    <string name="account_roles_follow">主账号</string>
+    <string name="account_roles_follow_sub">换主账号时跟着换</string>
+    <string name="account_roles_guest">游客</string>
+    <string name="account_roles_guest_record">看过的不记到任何账号</string>
+    <string name="account_roles_guest_recommend">推荐不带个人口味</string>
+    <string name="account_roles_guest_play">没有登录后才有的画质</string>
+    <string name="account_roles_account_sub">固定用这个账号</string>
+    <string name="account_roles_removed">已移除的账号</string>
+    <string name="account_roles_summary_one">%1$s用%2$s</string>
+    <string name="account_roles_summary_separator">，</string>
+    <string name="account_roles_summary_follow">现在都用主账号</string>
+    <string name="account_roles_login_title">还没有账号</string>
+    <string name="account_roles_login_text">登录两个以上账号后，可以让它们各管一件事</string>
+    <string name="account_roles_login">登录</string>
+</resources>

@@ -23,6 +23,11 @@ class RecommendVideoRepository(
             PopularGrpcKt.PopularCoroutineStub(channelRepository.defaultChannel!!)
         }.getOrNull()
 
+    /** 用 Cookie 登录的账号没有 App 令牌，走 App 接口会变成游客推荐，改用网页接口 */
+    private fun usableType(prefer: ApiType): ApiType =
+        if (prefer == ApiType.App && authRepository.accessToken.isNullOrBlank() && !authRepository.isGuest) ApiType.Web
+        else prefer
+
     suspend fun getPopularVideos(
         page: PopularVideoPage,
         preferApiType: ApiType = ApiType.Web
@@ -69,9 +74,10 @@ class RecommendVideoRepository(
     suspend fun getRecommendVideos(
         page: RecommendPage = RecommendPage(),
         preferApiType: ApiType = ApiType.Web
-    ): RecommendData {
+    ): RecommendData = authRepository.withRole(AccountRole.Recommend) {
+        val apiType = usableType(preferApiType)
         var nextAppIdx = page.nextAppIdx
-        val items = when (preferApiType) {
+        val items = when (apiType) {
             ApiType.Web -> BiliHttpApi.getFeedRcmd(
                 idx = page.nextWebIdx,
                 sessData = authRepository.sessionData
@@ -82,7 +88,7 @@ class RecommendVideoRepository(
             ApiType.App -> {
                 val data = BiliHttpApi.getFeedIndex(
                     idx = page.nextAppIdx,
-                    accessKey = authRepository.accessToken
+                    accessKey = authRepository.accessToken?.takeIf { it.isNotBlank() }
                 ).getResponseData()
                 nextAppIdx = data.config.idx?.toInt()
                     ?: (data.items.lastOrNull()?.idx?.plus(1) ?: page.nextAppIdx)
@@ -91,7 +97,7 @@ class RecommendVideoRepository(
                     .map { UgcItem.fromRcmdItem(it) }
             }
         }
-        val nextPage = when (preferApiType) {
+        val nextPage = when (apiType) {
             ApiType.Web -> RecommendPage(
                 nextWebIdx = page.nextWebIdx + 1
             )
@@ -100,7 +106,7 @@ class RecommendVideoRepository(
                 nextAppIdx = nextAppIdx
             )
         }
-        return RecommendData(
+        RecommendData(
             items = items,
             nextPage = nextPage
         )
@@ -115,8 +121,8 @@ class RecommendVideoRepository(
     suspend fun getRecommendStoryItems(
         page: RecommendPage = RecommendPage(),
         preferApiType: ApiType = ApiType.Web
-    ): RecommendStoryData {
-        return when (preferApiType) {
+    ): RecommendStoryData = authRepository.withRole(AccountRole.Recommend) {
+        when (usableType(preferApiType)) {
             ApiType.Web -> {
                 val items = BiliHttpApi.getFeedRcmd(
                     idx = page.nextWebIdx,
@@ -131,7 +137,7 @@ class RecommendVideoRepository(
             ApiType.App -> {
                 val data = BiliHttpApi.getFeedIndex(
                     idx = page.nextAppIdx,
-                    accessKey = authRepository.accessToken
+                    accessKey = authRepository.accessToken?.takeIf { it.isNotBlank() }
                 ).getResponseData()
                 RecommendStoryData(
                     items = data.items.mapNotNull { StoryItem.fromAppRcmdItem(it) },

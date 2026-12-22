@@ -56,7 +56,9 @@ import com.github.mytv.bv.ui.designsystem.component.BvSwitch
 import com.github.mytv.bv.ui.designsystem.focus.BvKey
 import com.github.mytv.bv.ui.designsystem.focus.onBvKey
 import com.github.mytv.bv.ui.designsystem.theme.BvType
+import com.github.mytv.bv.ui.navigation.AccountRolesRoute
 import com.github.mytv.bv.ui.navigation.AccountsRoute
+import com.github.mytv.bv.ui.navigation.BackupRoute
 import com.github.mytv.bv.ui.navigation.DanmakuRulesRoute
 import com.github.mytv.bv.ui.navigation.LicensesRoute
 import com.github.mytv.bv.ui.navigation.LogsRoute
@@ -136,6 +138,8 @@ internal fun SettingsCategoryContent(
             onUserLock = { nav.navigate(UserLockRoute) },
             onDisablePureMode = { nav.navigate(PureModeDisableRoute) },
             onPureModeEnabled = { nav.navigateTopLevel(TopLevel.Home) },
+            onRoles = { nav.navigate(AccountRolesRoute) },
+            onBackup = { nav.navigate(BackupRoute) },
             container = container,
         )
 

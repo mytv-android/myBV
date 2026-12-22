@@ -1,38 +1,111 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- 登录（第 9.10 节）与 bugvideo://qrtoken 导入。注意：app/shared 已有 login_error / login_success 等名字，这里不要与之重名 -->
+    <!-- 登录与 bugvideo://qrtoken 导入。注意：app/shared 已有 login_error / login_success 等名字，这里不要与之重名 -->
     <string name="login_title">登录哔哩哔哩</string>
-    <string name="login_subtitle">登录后同步历史、收藏和追番，三台设备进度一致。</string>
+    <string name="login_subtitle">不登录也能看，只是没有收藏和高画质。</string>
+    <string name="login_done">登录成功</string>
+    <string name="login_close">关闭</string>
+    <string name="login_network_error">网络不通，请检查网络后再试</string>
+
+    <!-- 方式 -->
+    <string name="login_way_sms">短信</string>
+    <string name="login_way_qr">扫码</string>
+    <string name="login_way_password">密码</string>
+    <string name="login_way_cookie">Cookie</string>
+    <string name="login_way_web">网页</string>
+
+    <!-- 短信 -->
+    <string name="login_country">国家或地区</string>
+    <string name="login_country_search">搜索名称或区号</string>
+    <string name="login_country_none">没有找到</string>
     <string name="login_phone">手机号</string>
     <string name="login_code">验证码</string>
     <string name="login_get_code">获取验证码</string>
+    <string name="login_sending">发送中</string>
     <string name="login_resend_in">%1$d 秒后重发</string>
     <string name="login_submit">登录</string>
-    <string name="login_or">或</string>
-    <string name="login_scan_on_other_device">在另一台设备上扫码</string>
-    <string name="login_import_from_tv">导入电视上已登录的账号</string>
-    <string name="login_scan_title">用哔哩哔哩 App 扫码登录</string>
-    <string name="login_scan_meta">二维码 3 分钟后刷新 · 已扫码请在手机上确认</string>
+    <string name="login_submitting">登录中</string>
+    <string name="login_privacy">短信和密码直接发给哔哩哔哩，myBV 不保存密码。</string>
+
+    <!-- 密码 -->
+    <string name="login_username">手机号、邮箱或用户名</string>
+    <string name="login_password">密码</string>
+    <string name="login_password_show">显示密码</string>
+    <string name="login_password_hide">隐藏密码</string>
+
+    <!-- Cookie -->
+    <string name="login_cookie_hint">粘贴整段 Cookie，请求头、JSON 和 cookies.txt 都认</string>
+    <string name="login_cookie_paste">粘贴</string>
+    <string name="login_cookie_clear">清空</string>
+    <string name="login_cookie_found">找到了</string>
+    <string name="login_cookie_missing_sess">没找到，少了它就不算登录</string>
+    <string name="login_cookie_missing_uid">没找到，少了它就不知道是哪个账号</string>
+    <string name="login_cookie_missing_csrf">没找到，少了它就不能点赞和评论</string>
+    <string name="login_cookie_note">Cookie 相当于账号的钥匙，只贴你自己的。HDR Vivid 等依赖 App 通道的功能用不了，之后可以补一次扫码授权。</string>
+
+    <!-- 网页 -->
+    <string name="login_web">网页登录</string>
+    <string name="login_web_sub">打开官方登录页，完成后回来</string>
+    <string name="login_web_note">在哔哩哔哩官方的登录页里登录，完成后回到这里确认。HDR Vivid 等依赖 App 通道的功能用不了，之后可以补一次扫码授权。</string>
+    <string name="login_web_open">打开官方登录页</string>
+    <string name="login_web_waiting">在上面登录，完成后这里会出现确认按钮</string>
+    <string name="login_web_ready">已经登录 UID %1$d</string>
+    <string name="login_web_use">使用此账号</string>
+    <string name="login_web_unavailable">这台设备没有可用的网页组件，请换一种登录方式</string>
+
+    <!-- 扫码 -->
+    <string name="login_scan_app">用哔哩哔哩 App 扫一扫</string>
+    <string name="login_scan_web">网页二维码，用哔哩哔哩 App 扫一扫</string>
+    <string name="login_scan_left_minutes">%1$d 分 %2$d 秒后自动换新码</string>
+    <string name="login_scan_left_seconds">%1$d 秒后自动换新码</string>
+    <string name="login_scan_loading">正在获取二维码</string>
+    <string name="login_scan_confirm">已扫码，请在手机上确认</string>
+    <string name="login_scan_failed">二维码不可用</string>
+    <string name="login_scan_retry">换一张</string>
+    <string name="login_scan_to_web">换成网页二维码</string>
+    <string name="login_scan_to_web_sub">App 扫不了时用</string>
+    <string name="login_scan_to_app">换回 App 二维码</string>
+    <string name="login_scan_to_app_sub">功能最全</string>
+    <string name="login_scan_same_phone">哔哩哔哩就在这台手机上时，先截图，再到它的扫一扫里从相册选。</string>
     <string name="login_step_1">打开哔哩哔哩 App，点右上角扫一扫</string>
-    <string name="login_step_2">对准左侧二维码</string>
-    <string name="login_step_3">在手机上点「确认登录」</string>
-    <string name="login_use_sms">改用手机号和验证码</string>
-    <string name="login_use_qr">改用扫码登录</string>
-    <string name="login_switch_account">切换到已保存的账号</string>
-    <string name="login_send_sms_first">请先获取验证码</string>
-    <string name="login_done">登录成功</string>
-    <string name="login_qr_scanned">已扫码，请在手机上确认</string>
-    <string name="login_qr_failed">二维码已失效</string>
-    <string name="login_qr_retry">刷新二维码</string>
-    <string name="login_qr_dialog_title">扫码登录</string>
-    <string name="login_close">关闭</string>
-    <string name="login_got_it">知道了</string>
-    <string name="login_import_info_title">导入电视上已登录的账号</string>
-    <string name="login_import_info_body">在电视上的 BV 里打开账号管理，选中要导入的账号并显示它的用户凭证二维码，然后用这台手机的相机或扫码应用扫描该二维码，确认后即可导入。</string>
+    <string name="login_step_2">对准左边的二维码</string>
+    <string name="login_step_3">在手机上点“确认登录”</string>
+
+    <!-- 其他入口 -->
+    <string name="login_skip">先不登录</string>
+    <string name="login_skip_sub">以游客身份看</string>
+    <string name="login_saved">切换已保存的账号</string>
+    <string name="login_saved_sub">本机有 %1$d 个</string>
+    <string name="login_by_input">短信或密码登录</string>
+    <string name="login_by_input_sub">用遥控器输入</string>
+    <string name="login_back_to_qr">返回扫码</string>
+
+    <!-- 二次验证 -->
+    <string name="login_check_title">再验证一次手机号</string>
+    <string name="login_check_text">哔哩哔哩认为这次登录有风险，要用绑定的手机 %1$s 收一条验证码。</string>
+    <string name="login_check_submit">验证并登录</string>
+
+    <!-- 补 App 授权 -->
+    <string name="login_auth_title">还差一次 App 授权</string>
+    <string name="login_auth_text">已经登录，看视频、点赞、评论都没问题。HDR Vivid 等依赖 App 通道的功能还用不了，用哔哩哔哩 App 扫一次码就能补上。</string>
+    <string name="login_auth_scan">现在扫码</string>
+    <string name="login_auth_later">以后再说</string>
+    <string name="login_auth_done">已补上 App 授权</string>
+
+    <!-- 从电视带过来 -->
+    <string name="login_import">从电视带过来</string>
+    <string name="login_import_sub">扫电视上的账号二维码</string>
+    <string name="login_import_info">在电视的 myBV 里打开“账号管理”，长按要带走的账号，选“带到手机”，再用这台手机拍下二维码。二维码 60 秒内有效。</string>
+    <string name="login_import_shoot">拍照识别</string>
+    <string name="login_import_pick">从相册选</string>
+    <string name="login_import_not_found">照片里没有找到账号二维码，请让二维码占满画面、避开反光再拍一次</string>
+    <string name="login_import_no_camera">打不开相机，请用系统相机扫码，或从相册选一张照片</string>
     <string name="login_import_title">导入账号</string>
-    <string name="login_import_add">添加用户</string>
+    <string name="login_import_text">导入后会换到这个账号并重新打开应用。只导入你自己的账号。</string>
+    <string name="login_import_add">导入</string>
     <string name="login_import_cancel">取消</string>
-    <string name="login_import_added">添加成功</string>
-    <string name="login_import_invalid">无法识别的登录凭证</string>
+    <string name="login_import_added">已导入</string>
+    <string name="login_import_invalid">这不是 myBV 的账号二维码，或者没有扫完整</string>
+    <string name="login_import_expired">这张码过期了，或者两台设备的时间不一致。请在电视上换一张新的</string>
     <string name="login_import_uid">UID %1$d</string>
 </resources>

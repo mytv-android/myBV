@@ -33,7 +33,7 @@ class StoryRepository(
         page: StoryPage = StoryPage(),
         fallbackApiType: ApiType = ApiType.Web,
         allowAnonymousStory: Boolean = false
-    ): StoryData {
+    ): StoryData = authRepository.withRole(AccountRole.Recommend) {
         val accessKey = authRepository.accessToken?.takeIf { it.isNotBlank() }
         if (accessKey != null || allowAnonymousStory) {
             val storyItems = runCatching {
@@ -48,7 +48,7 @@ class StoryRepository(
             }.getOrNull()
 
             if (!storyItems.isNullOrEmpty()) {
-                return StoryData(
+                return@withRole StoryData(
                     items = storyItems,
                     nextPage = page.copy(
                         aid = storyItems.last().aid,
@@ -64,7 +64,7 @@ class StoryRepository(
             page = page.recommendPage,
             preferApiType = fallbackApiType
         )
-        return StoryData(
+        StoryData(
             // sortedByDescending 是稳定排序：竖屏在前，其余保持推荐流原顺序
             items = recommendData.items.sortedByDescending { it.dimension?.isVertical == true },
             nextPage = page.copy(recommendPage = recommendData.nextPage),

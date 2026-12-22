@@ -26,7 +26,25 @@ data class QrLoginResult(
     /** access_token 的到期时间戳（毫秒）；Web 扫码没有 App token 时为 null */
     val accessTokenExpiresAt: Long? = null,
     val cookies: WebCookies? = null
-)
+) {
+    /** 登录成功后的凭证；还没成功或缺少 Cookie 时为 null */
+    fun credentials(): LoginCredentials? {
+        val cookies = cookies?.takeIf { state == QrLoginState.Success } ?: return null
+        return LoginCredentials(
+            uid = cookies.dedeUserId,
+            uidCkMd5 = cookies.dedeUserIdCkMd5,
+            sid = cookies.sid,
+            biliJct = cookies.biliJct,
+            sessData = cookies.sessData,
+            accessToken = accessToken.orEmpty(),
+            refreshToken = refreshToken.orEmpty(),
+            expiresAt = accessTokenExpiresAt ?: cookies.expiredDate.time,
+        )
+    }
+
+    /** 凭证不进日志 */
+    override fun toString(): String = "QrLoginResult(state=$state)"
+}
 
 enum class QrLoginState {
     Ready,

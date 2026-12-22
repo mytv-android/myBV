@@ -1,6 +1,8 @@
 package com.github.mytv.bv.migration
 
 import android.content.Context
+import android.database.Cursor
+import android.database.sqlite.SQLiteDatabase
 import android.net.Uri
 import android.os.Bundle
 import android.util.Log
@@ -8,11 +10,42 @@ import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
 import com.github.mytv.bv.dataStore
 import com.github.mytv.bv.util.Prefs
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import java.io.File
+
+/** 旧版应用里的一个账号。[auth] 和 [lock] 是旧版存的原文 */
+class LegacyUser(val uid: Long, val name: String, val avatar: String, val auth: String, val lock: String)
+
+class LegacySearch(val keyword: String, val at: Long)
+
+class LegacyUnreadableException(cause: Throwable? = null) :
+    Exception("读不到旧版的数据，请先把旧版更新到最新，再试一次", cause)
+
+/** 从旧版读出来、还没写进任何地方的数据 */
+class LegacyData(
+    val versionName: String,
+    val prefs: Preferences,
+    val users: List<LegacyUser>,
+    val searches: List<LegacySearch>,
+)
+
+enum class LegacyState {
+    /** 没装旧版 */
+    Missing,
+
+    /** 装了，但版本太老，没有给新版读取数据的入口 */
+    TooOld,
+    Ready,
+}
 
 /**
  * 新版 myBV 从仍安装着的旧版 BV(applicationId=dev.aaa1115910.bv) 迁移：
@@ -79,6 +112,101 @@ object LegacyDataMigrator {
         runCatching { marker.createNewFile() }
         Log.i(TAG, "legacy data migrated")
         return true
+    }
+
+    /** 设置里手动迁移之前先看能不能迁。会访问另一个应用，不要在主线程调用 */
+    fun state(context: Context): LegacyState = when {
+        context.packageName != LegacyMigrationContract.NEW_APP_ID -> LegacyState.Missing
+        !isLegacyInstalled(context) -> LegacyState.Missing
+        queryInfo(context) == null -> LegacyState.TooOld
+        else -> LegacyState.Ready
+    }
+
+    /**
+     * 把旧版的数据读进内存，不改本机任何数据。
+     *
+     * @throws LegacyUnreadableException 旧版读不了
+     */
+    suspend fun read(context: Context): LegacyData = withContext(Dispatchers.IO) {
+        val info = queryInfo(context) ?: throw LegacyUnreadableException()
+        val dir = File(context.cacheDir, "legacy_${System.nanoTime()}")
+        try {
+            val prefs = if (info.getBoolean(LegacyMigrationContract.KEY_HAS_DATASTORE, false)) {
+                val file = File(dir, "legacy.preferences_pb")
+                copyAsset(context, legacyAuthority(), LegacyMigrationContract.PATH_DATASTORE, file)
+                readPreferences(file)
+            } else {
+                emptyPreferences()
+            }
+            var users = emptyList<LegacyUser>()
+            var searches = emptyList<LegacySearch>()
+            if (info.getBoolean(LegacyMigrationContract.KEY_HAS_DATABASE, false)) {
+                val file = File(dir, "legacy.db")
+                copyAsset(context, legacyAuthority(), LegacyMigrationContract.PATH_DATABASE, file)
+                // 旧版在复制前已经把 WAL 落盘，没有这个文件也不影响
+                runCatching {
+                    copyAsset(
+                        context,
+                        legacyAuthority(),
+                        LegacyMigrationContract.PATH_DATABASE_WAL,
+                        File(file.path + "-wal"),
+                    )
+                }
+                SQLiteDatabase.openDatabase(file.path, null, SQLiteDatabase.OPEN_READWRITE).use { db ->
+                    users = db.rawQuery("SELECT * FROM user", null).rows {
+                        LegacyUser(
+                            uid = long("uid"),
+                            name = text("username"),
+                            avatar = text("avatar"),
+                            auth = text("auth"),
+                            lock = text("lock"),
+                        )
+                    }
+                    searches = db.rawQuery("SELECT * FROM search_history", null).rows {
+                        LegacySearch(keyword = text("keyword"), at = long("search_date"))
+                    }
+                }
+            }
+            LegacyData(
+                versionName = runCatching {
+                    context.packageManager.getPackageInfo(LegacyMigrationContract.LEGACY_APP_ID, 0).versionName
+                }.getOrNull().orEmpty(),
+                prefs = prefs,
+                users = users,
+                searches = searches,
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            throw LegacyUnreadableException(e)
+        } finally {
+            // 里面有登录凭证，用完就删
+            dir.deleteRecursively()
+        }
+    }
+
+    private fun <T> Cursor.rows(read: Cursor.() -> T): List<T> = use {
+        buildList { while (moveToNext()) add(read(this@rows)) }
+    }
+
+    /** 旧数据库的列可能比现在少 */
+    private fun Cursor.text(column: String): String =
+        getColumnIndex(column).takeIf { it >= 0 }?.let { getString(it) }.orEmpty()
+
+    private fun Cursor.long(column: String): Long =
+        getColumnIndex(column).takeIf { it >= 0 }?.let { getLong(it) } ?: 0L
+
+    /** 读完就关：同一个文件同时只能有一个 DataStore，不关的话重试会报错 */
+    private suspend fun readPreferences(file: File): Preferences {
+        val job = SupervisorJob()
+        return try {
+            PreferenceDataStoreFactory.create(
+                scope = CoroutineScope(Dispatchers.IO + job),
+                produceFile = { file },
+            ).data.first()
+        } finally {
+            job.cancel()
+        }
     }
 
     private fun legacyAuthority(): Uri =
@@ -149,8 +277,7 @@ object LegacyDataMigrator {
         }
 
         return try {
-            val legacyStore = PreferenceDataStoreFactory.create(produceFile = { tempFile })
-            val legacy = runBlocking { legacyStore.data.first() }
+            val legacy = runBlocking { readPreferences(tempFile) }
             if (legacy.asMap().isEmpty()) {
                 true
             } else {

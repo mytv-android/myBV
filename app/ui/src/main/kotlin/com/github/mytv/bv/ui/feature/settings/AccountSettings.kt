@@ -20,6 +20,7 @@ import com.github.mytv.bv.util.Incognito
 import com.github.mytv.bv.util.IncognitoMode
 import com.github.mytv.bv.util.Prefs
 import com.github.mytv.bv.ui.PreferenceWrites
+import com.github.mytv.bv.ui.feature.accounts.rememberRoleActions
 import com.github.mytv.bv.ui.puremode.refreshLaunchersAfterPureModeChanged
 import com.github.mytv.bv.viewmodel.UserSwitchViewModel
 import kotlinx.coroutines.Dispatchers
@@ -29,7 +30,8 @@ import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
 
 /**
- * 「账号与安全」：多账号管理（AccountsRoute）、用户锁（UserLockRoute）、无痕模式、纯净模式。
+ * 「账号与安全」：多账号管理（AccountsRoute）、用户锁（UserLockRoute）、分开用（AccountRolesRoute）、
+ * 备份与恢复（BackupRoute）、无痕模式、纯净模式。
  */
 private data class AccountPrefs(
     val incognito: Boolean,
@@ -43,11 +45,14 @@ internal fun AccountSettings(
     onUserLock: () -> Unit,
     onDisablePureMode: () -> Unit,
     onPureModeEnabled: () -> Unit,
+    onRoles: () -> Unit = {},
+    onBackup: () -> Unit = {},
     container: SettingsContainer,
 ) {
     val userSwitch: UserSwitchViewModel = koinViewModel()
     val pureModeRepository: PureModeRepository = koinInject()
     val userRepository: UserRepository = koinInject()
+    val roles = rememberRoleActions()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val initial = rememberPreferenceSnapshot {
@@ -110,6 +115,16 @@ internal fun AccountSettings(
                     if (locked) R.string.settings_account_lock_on else R.string.settings_account_lock_off
                 ),
                 onClick = onUserLock,
+            )
+            SettingNavRow(
+                title = stringResource(R.string.account_roles_title),
+                subtitle = roles.summary(),
+                onClick = onRoles,
+            )
+            SettingNavRow(
+                title = stringResource(R.string.backup_title),
+                subtitle = stringResource(R.string.accounts_list_backup_sub),
+                onClick = onBackup,
             )
         }
 

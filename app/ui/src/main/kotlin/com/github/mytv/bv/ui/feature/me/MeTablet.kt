@@ -62,6 +62,7 @@ import com.github.mytv.bv.ui.feature.message.UnreadBadge
 import com.github.mytv.bv.ui.feature.timeline.SubGridSpec
 import com.github.mytv.bv.ui.feature.timeline.SubPageLoginPrompt
 import com.github.mytv.bv.ui.feature.toview.ToViewContent
+import com.github.mytv.bv.ui.navigation.BackupRoute
 import com.github.mytv.bv.ui.navigation.FavoriteRoute
 import com.github.mytv.bv.ui.navigation.HistoryRoute
 import com.github.mytv.bv.ui.navigation.LocalBottomBarPadding
@@ -250,6 +251,7 @@ internal fun MeTablet(nav: NavController, state: MeState, onLogout: () -> Unit, 
                         vm = state.accounts,
                         onAdd = { nav.navigate(LoginRoute) },
                         onUserLock = { nav.navigate(UserLockRoute) },
+                        onBackup = { nav.navigate(BackupRoute) },
                         onSwitched = {},
                         contentPadding = PaddingValues(bottom = 8.dp),
                         modifier = Modifier.weight(1f),
@@ -375,7 +377,7 @@ private fun ColumnScope.HistoryPane(
                     }
                 }
                 if (!data.noMore) {
-                    item(key = "loading", span = { GridItemSpan(maxLineSpan) }, contentType = "loading") {
+                    item(span = { GridItemSpan(maxLineSpan) }, contentType = "loading") {
                         LoadMoreIndicator()
                     }
                 }
