@@ -127,6 +127,36 @@ internal fun PeopleScreen(nav: NavController) {
     FollowSheets(actions)
 }
 
+/**
+ * 平板「我的」右栏里的关注列表，分组、搜索和批量管理在完整页面里。
+ *
+ * @param onManage 打开完整的「关注的人」
+ */
+@Composable
+internal fun FollowingContent(
+    vm: FollowGroupsViewModel,
+    nav: NavController,
+    onManage: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    LifecycleResumeEffect(vm) {
+        vm.resume()
+        onPauseOrDispose { }
+    }
+    val actions = rememberFollowActions(vm, nav)
+    Column(modifier.fillMaxSize()) {
+        BvChip(
+            stringResource(R.string.library_manage),
+            selected = false,
+            icon = painterResource(R.drawable.ic_open_in_new_24),
+            onClick = onManage,
+            modifier = Modifier.padding(bottom = 12.dp),
+        )
+        PeopleList(actions, grid = true, modifier = Modifier.weight(1f))
+    }
+    FollowSheets(actions)
+}
+
 @Composable
 private fun emptyText(vm: FollowGroupsViewModel): String = stringResource(
     when {

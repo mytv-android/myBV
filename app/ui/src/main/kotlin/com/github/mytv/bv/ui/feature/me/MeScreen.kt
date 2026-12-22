@@ -184,7 +184,7 @@ internal fun MeState.subtitle(entry: MeEntry, tablet: Boolean = false): String =
 /**
  * 我的（第 9.8 节，原型 mePhone / meTablet / meTv）。
  * 数据：UserViewModel（头像、昵称、等级、关注 / 粉丝 / 硬币）、MeDataViewModel（历史，逻辑同 HistoryViewModel）、
- * FavoriteViewModel、ToViewViewModel、FollowingSeasonViewModel、FollowViewModel、UserSwitchViewModel。
+ * FavoriteViewModel、ToViewViewModel、FollowingSeasonViewModel、FollowGroupsViewModel、UserSwitchViewModel。
  */
 @Composable
 fun MeScreen(nav: NavController) {

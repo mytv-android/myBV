@@ -2,6 +2,7 @@ package com.github.mytv.bv.ui.feature.dynamic
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -78,9 +79,15 @@ internal fun DynamicCard(
     val actions = LocalDynamicActions.current
     val dpad = LocalDeviceProfile.current.input == BvInputMode.DPad
     val container by animateColorAsState(
-        if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+        if (selected) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainerLow,
         MaterialTheme.motionScheme.defaultEffectsSpec(),
         label = "dynamicCard",
+    )
+    // 卡里字多，换成 secondaryContainer 底色时间和数字就看不清了，选中改用描边表示
+    val outline by animateColorAsState(
+        if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primary.copy(alpha = 0f),
+        MaterialTheme.motionScheme.defaultEffectsSpec(),
+        label = "dynamicCardOutline",
     )
     val openMenu: () -> Unit = { actions?.openMenu(item) }
     Column(
@@ -90,6 +97,7 @@ internal fun DynamicCard(
             .clip(RoundedCornerShape(24.dp))
             // 选中色动画在 Draw 阶段读取，避免每帧重组整张卡片
             .drawBehind { drawRect(container) }
+            .border(2.dp, outline, RoundedCornerShape(24.dp))
             .then(
                 if (dpad) Modifier
                     .tvCardKeys(onClick = onClick, onLongClick = openMenu)

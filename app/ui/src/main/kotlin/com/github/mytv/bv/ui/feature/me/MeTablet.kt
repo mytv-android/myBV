@@ -64,16 +64,16 @@ import com.github.mytv.bv.ui.feature.timeline.SubPageLoginPrompt
 import com.github.mytv.bv.ui.feature.toview.ToViewContent
 import com.github.mytv.bv.ui.navigation.BackupRoute
 import com.github.mytv.bv.ui.navigation.FavoriteRoute
+import com.github.mytv.bv.ui.navigation.FollowGroupsRoute
 import com.github.mytv.bv.ui.navigation.HistoryRoute
 import com.github.mytv.bv.ui.navigation.LocalBottomBarPadding
 import com.github.mytv.bv.ui.navigation.LoginRoute
 import com.github.mytv.bv.ui.navigation.SeasonRoute
-import com.github.mytv.bv.ui.navigation.SpaceRoute
 import com.github.mytv.bv.ui.puremode.LocalPureMode
 import com.github.mytv.bv.ui.navigation.ToViewRoute
 import com.github.mytv.bv.ui.navigation.UserLockRoute
 import com.github.mytv.bv.ui.navigation.openVideo
-import com.github.mytv.bv.viewmodel.user.FollowViewModel
+import com.github.mytv.bv.viewmodel.following.FollowGroupsViewModel
 import com.github.mytv.bv.viewmodel.user.FollowingSeasonViewModel
 import org.koin.androidx.compose.koinViewModel
 
@@ -235,12 +235,12 @@ internal fun MeTablet(nav: NavController, state: MeState, onLogout: () -> Unit, 
                 }
 
                 pane == MeEntry.Following -> {
-                    val follow: FollowViewModel = koinViewModel(key = "me_follow_${state.uid}")
+                    val follow: FollowGroupsViewModel = koinViewModel(key = "me_follow_${state.uid}")
                     PaneTitle(stringResource(R.string.me_following))
                     FollowingContent(
                         vm = follow,
-                        grid = paneGrid(2).let { SubGridSpec(it.columns, it.contentPadding, 8.dp, false) },
-                        onOpen = { nav.navigate(SpaceRoute(it.mid)) },
+                        nav = nav,
+                        onManage = { nav.navigate(FollowGroupsRoute) },
                         modifier = Modifier.weight(1f),
                     )
                 }
