@@ -134,7 +134,7 @@ internal fun MeTablet(nav: NavController, state: MeState, onLogout: () -> Unit, 
                         iconContainerColor = if (selected) scheme.primary else scheme.surfaceContainerHigh,
                         iconContentColor = if (selected) scheme.onPrimary else scheme.onSurface,
                         selected = selected,
-                        onClick = { pane = entry },
+                        onClick = { if (entry.opensPage) nav.navigate(entry.route) else pane = entry },
                     )
                 }
             }

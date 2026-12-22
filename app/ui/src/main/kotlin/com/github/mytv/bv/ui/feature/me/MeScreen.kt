@@ -32,6 +32,8 @@ import com.github.mytv.bv.ui.navigation.FavoriteRoute
 import com.github.mytv.bv.ui.navigation.FollowingRoute
 import com.github.mytv.bv.ui.navigation.FollowingSeasonRoute
 import com.github.mytv.bv.ui.navigation.HistoryRoute
+import com.github.mytv.bv.ui.navigation.MessagesRoute
+import com.github.mytv.bv.ui.navigation.OfflineRoute
 import com.github.mytv.bv.ui.navigation.ToViewRoute
 import com.github.mytv.bv.ui.puremode.LocalPureMode
 import com.github.mytv.bv.ui.puremode.PureModeState
@@ -55,7 +57,12 @@ internal enum class MeEntry(
     ToView(R.string.me_toview, { painterResource(R.drawable.ic_watch_later_24) }, TileRole.Secondary, ToViewRoute),
     Seasons(R.string.me_seasons, { painterResource(R.drawable.ic_movie_24) }, TileRole.Primary, FollowingSeasonRoute),
     Following(R.string.me_following, { painterResource(R.drawable.ic_person_24) }, TileRole.Primary, FollowingRoute),
+    Offline(R.string.me_offline, { painterResource(R.drawable.ic_download_outlined_24) }, TileRole.Secondary, OfflineRoute),
+    Messages(R.string.me_messages, { painterResource(R.drawable.ic_mail_24) }, TileRole.Tertiary, MessagesRoute),
     Accounts(R.string.me_accounts, { painterResource(R.drawable.ic_shield_24) }, TileRole.Primary, AccountsRoute);
+
+    /** 平板 / 折叠屏右栏里没有对应内容，点了直接打开页面 */
+    val opensPage: Boolean get() = this == Offline || this == Messages
 
     companion object {
         /** 四个彩色入口卡（手机 2×2、电视一行 4 个）。 */
@@ -145,6 +152,9 @@ internal fun MeState.subtitle(entry: MeEntry, tablet: Boolean = false): String =
     MeEntry.History -> if (isLogin && (historySnapshot.isNotEmpty() || data.noMore)) {
         stringResource(R.string.me_history_sub, todayCount())
     } else ""
+
+    MeEntry.Offline -> stringResource(R.string.me_offline_sub)
+    MeEntry.Messages -> stringResource(R.string.me_messages_sub)
 
     MeEntry.Favorite -> if (isLogin && !favorite.updatingFolders) {
         stringResource(R.string.me_favorite_sub, favorite.favoriteFolderMetadataList.size)

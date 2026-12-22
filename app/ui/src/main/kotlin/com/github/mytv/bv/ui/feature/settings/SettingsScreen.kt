@@ -6,8 +6,10 @@ import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.res.painterResource
 import androidx.navigation.NavController
 import com.github.mytv.bv.appui.R
+import com.github.mytv.bv.ui.designsystem.adaptive.BvPaneLayout
 import com.github.mytv.bv.ui.designsystem.adaptive.DeviceLayout
 import com.github.mytv.bv.ui.designsystem.adaptive.LocalDeviceProfile
+import com.github.mytv.bv.ui.designsystem.adaptive.rememberBvPaneLayout
 import com.github.mytv.bv.ui.navigation.SettingsRoute
 
 /** 分类图标容器的颜色角色（第 9.9 节表格：primary / tertiary / secondary 轮换）。 */
@@ -43,6 +45,12 @@ internal enum class SettingsCategory(
 @Composable
 fun SettingsScreen(nav: NavController, route: SettingsRoute) {
     val category = SettingsCategory.of(route.category)
+    // 折叠边 / 铰链把窗口分开时：左（上）侧分类，右（下）侧详情
+    val panes = rememberBvPaneLayout()
+    if (panes is BvPaneLayout.Split) {
+        SettingsFold(nav, category ?: SettingsCategory.Appearance, panes)
+        return
+    }
     when (LocalDeviceProfile.current.layout) {
         DeviceLayout.Phone ->
             if (category == null) SettingsPhoneList(nav) else SettingsPhoneDetail(nav, category)

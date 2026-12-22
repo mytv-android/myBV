@@ -35,20 +35,27 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.currentBackStackEntryAsState
+import dev.aaa1115910.biliapi.http.BiliSessionApi
 import dev.aaa1115910.biliapi.repositories.ToViewRepository
 import com.github.mytv.bv.appui.R
 import com.github.mytv.bv.ui.designsystem.adaptive.LocalContentStartInset
 import com.github.mytv.bv.ui.designsystem.adaptive.LocalDeviceProfile
 import com.github.mytv.bv.ui.designsystem.adaptive.NavKind
 import com.github.mytv.bv.ui.designsystem.adaptive.rememberFoldPanes
+import com.github.mytv.bv.ui.designsystem.component.BvMessageHost
+import com.github.mytv.bv.ui.designsystem.component.BvMessages
+import com.github.mytv.bv.ui.designsystem.component.FlushMessagesOnChange
+import com.github.mytv.bv.ui.designsystem.component.LocalBvMessages
 import com.github.mytv.bv.ui.designsystem.component.LocalVideoCardActions
 import com.github.mytv.bv.ui.designsystem.component.VideoCardActions
+import com.github.mytv.bv.ui.designsystem.component.bvMessageKeys
 import com.github.mytv.bv.ui.designsystem.nav.PhoneNavBar
 import com.github.mytv.bv.ui.designsystem.nav.TabletRail
 import com.github.mytv.bv.ui.designsystem.nav.TvRail
 import com.github.mytv.bv.ui.designsystem.nav.TvRailTarget
 import com.github.mytv.bv.ui.feature.settings.UpdatePillHost
 import com.github.mytv.bv.viewmodel.UserViewModel
+import com.github.mytv.bv.util.AppScope
 import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
@@ -106,6 +113,10 @@ fun AppShell(nav: NavHostController) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val toViewRepository: ToViewRepository = koinInject()
+    val session: BiliSessionApi = koinInject()
+    // 待提交的撤销操作要能活过换页和旋转，所以用应用级协程
+    val messages = remember { BvMessages(AppScope) }
+    val writeGate = rememberWriteGate(session, AppScope, messages)
     val onAddToView: (Long) -> Unit = { aid ->
         scope.launch {
             val ok = runCatching { toViewRepository.addToView(aid) }.isSuccess
@@ -162,6 +173,8 @@ fun AppShell(nav: NavHostController) {
         LocalVideoCardActions provides actions,
         LocalTvRailReveal provides revealRail,
         LocalTvShellUiState provides shellUi,
+        LocalBvMessages provides messages,
+        LocalWriteGate provides writeGate,
         // 原型尺寸精确到 dp，不让 M3 把小按钮的布局撑到 48dp
         LocalMinimumInteractiveComponentSize provides Dp.Unspecified,
     ) {
@@ -172,7 +185,9 @@ fun AppShell(nav: NavHostController) {
             Modifier
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.surface)
+                .then(if (isTv) Modifier.bvMessageKeys(messages) else Modifier)
         ) {
+            FlushMessagesOnChange(messages, backStack?.id)
             Row(Modifier.fillMaxSize()) {
                 if (showTabletRail) {
                     TabletRail(
@@ -245,6 +260,8 @@ fun AppShell(nav: NavHostController) {
                     modifier = Modifier.align(Alignment.CenterStart),
                 )
             }
+            BvMessageHost(messages, bottomPadding = if (showBar) 64.dp else 0.dp)
+            WriteGateHost(writeGate, nav)
         }
     }
 }

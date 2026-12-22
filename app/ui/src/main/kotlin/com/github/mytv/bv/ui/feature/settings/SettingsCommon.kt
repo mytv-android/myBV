@@ -57,6 +57,7 @@ import com.github.mytv.bv.ui.designsystem.focus.BvKey
 import com.github.mytv.bv.ui.designsystem.focus.onBvKey
 import com.github.mytv.bv.ui.designsystem.theme.BvType
 import com.github.mytv.bv.ui.navigation.AccountsRoute
+import com.github.mytv.bv.ui.navigation.LicensesRoute
 import com.github.mytv.bv.ui.navigation.LogsRoute
 import com.github.mytv.bv.ui.navigation.MediaCodecRoute
 import com.github.mytv.bv.ui.navigation.PureModeDisableRoute
@@ -135,7 +136,12 @@ internal fun SettingsCategoryContent(
         )
 
         SettingsCategory.Storage -> StorageSettings(onLogs = { nav.navigate(LogsRoute) }, container = container)
-        SettingsCategory.About -> AboutSettings(onMediaCodec = { nav.navigate(MediaCodecRoute) }, container = container)
+        SettingsCategory.About -> AboutSettings(
+            onMediaCodec = { nav.navigate(MediaCodecRoute) },
+            onLicenses = { nav.navigate(LicensesRoute()) },
+            onLogs = { nav.navigate(LogsRoute) },
+            container = container,
+        )
     }
 }
 

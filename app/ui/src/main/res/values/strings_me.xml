@@ -7,6 +7,10 @@
     <string name="me_seasons">追番追剧</string>
     <string name="me_following">关注</string>
     <string name="me_following_ups">关注的 UP 主</string>
+    <string name="me_offline">离线缓存</string>
+    <string name="me_offline_sub">没网也能看</string>
+    <string name="me_messages">消息</string>
+    <string name="me_messages_sub">回复、赞和私信</string>
     <string name="me_accounts">账号与用户锁</string>
     <string name="me_settings">设置</string>
     <string name="me_settings_sub">主题、播放、弹幕</string>

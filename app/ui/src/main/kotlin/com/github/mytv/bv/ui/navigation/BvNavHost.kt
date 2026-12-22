@@ -52,6 +52,21 @@ import com.github.mytv.bv.ui.feature.space.SpaceScreen
 import com.github.mytv.bv.ui.feature.tag.TagScreen
 import com.github.mytv.bv.ui.feature.timeline.PgcTimelineScreen
 import com.github.mytv.bv.ui.feature.tools.LogsScreen
+import com.github.mytv.bv.ui.feature.offline.OfflineScreen
+import com.github.mytv.bv.ui.feature.offline.OfflineGroupScreen
+import com.github.mytv.bv.ui.feature.offline.OfflinePlayerScreen
+import com.github.mytv.bv.ui.feature.message.MessagesScreen
+import com.github.mytv.bv.ui.feature.message.NoticeScreen
+import com.github.mytv.bv.ui.feature.message.ChatScreen
+import com.github.mytv.bv.ui.feature.compose.ComposeDynamicScreen
+import com.github.mytv.bv.ui.feature.following.FollowGroupsScreen
+import com.github.mytv.bv.ui.feature.following.BlacklistScreen
+import com.github.mytv.bv.ui.feature.pgc.PgcReviewScreen
+import com.github.mytv.bv.ui.feature.space.CollectionScreen
+import com.github.mytv.bv.ui.feature.danmaku.DanmakuRulesScreen
+import com.github.mytv.bv.ui.feature.accounts.AccountRolesScreen
+import com.github.mytv.bv.ui.feature.accounts.BackupScreen
+import com.github.mytv.bv.ui.feature.tools.LicensesScreen
 import com.github.mytv.bv.ui.feature.tools.MediaCodecScreen
 import com.github.mytv.bv.ui.feature.tools.SpeedTestScreen
 import com.github.mytv.bv.ui.feature.toview.ToViewScreen
@@ -174,5 +189,22 @@ fun BvNavHost(nav: NavHostController, modifier: Modifier = Modifier) {
         composable<LogsRoute> { Screen { LogsScreen(nav) } }
         composable<MediaCodecRoute> { Screen { MediaCodecScreen(nav) } }
         composable<SpeedTestRoute> { Screen { SpeedTestScreen(nav) } }
+        composable<LicensesRoute> { Screen { LicensesScreen(nav, it.toRoute()) } }
+        composable<OfflineRoute> { Screen { OfflineScreen(nav) } }
+        composable<OfflineGroupRoute> { Screen { OfflineGroupScreen(nav, it.toRoute()) } }
+        composable<OfflinePlayerRoute> { Screen { OfflinePlayerScreen(nav, it.toRoute()) } }
+        composable<MessagesRoute> { Screen { MessagesScreen(nav) } }
+        composable<NoticeRoute> { Screen { NoticeScreen(nav, it.toRoute()) } }
+        composable<ChatRoute> { Screen { ChatScreen(nav, it.toRoute()) } }
+        composable<ComposeDynamicRoute> { Screen { ComposeDynamicScreen(nav, it.toRoute()) } }
+        composable<FollowGroupsRoute> { Screen { FollowGroupsScreen(nav) } }
+        composable<BlacklistRoute> { Screen { BlacklistScreen(nav) } }
+        composable<PgcReviewRoute> {
+            PureModeRouteGate(nav, PgcReviewRoute::class) { Screen { PgcReviewScreen(nav, it.toRoute()) } }
+        }
+        composable<CollectionRoute> { Screen { CollectionScreen(nav, it.toRoute()) } }
+        composable<DanmakuRulesRoute> { Screen { DanmakuRulesScreen(nav) } }
+        composable<AccountRolesRoute> { Screen { AccountRolesScreen(nav) } }
+        composable<BackupRoute> { Screen { BackupScreen(nav) } }
     }
 }

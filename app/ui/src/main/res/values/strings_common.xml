@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="common_selected">已选中</string>
+    <string name="common_exit_selection">退出多选</string>
+    <string name="common_selected_count">已选 %1$d 项</string>
+    <string name="common_select_all">全选</string>
+    <string name="common_select_none">全不选</string>
+    <string name="common_multi_select">多选</string>
+    <string name="common_filter">筛选</string>
+    <string name="common_remove_filter">取消这个条件</string>
+    <string name="common_reset">重置</string>
+    <string name="common_done">完成</string>
+    <string name="common_show_results">看 %1$d 个结果</string>
+    <string name="common_undo">撤销</string>
+    <string name="common_menu_key_action">按菜单键%1$s</string>
+    <string name="common_login_title">需要登录</string>
+    <string name="common_login_text">这个操作要用你的 B 站账号。</string>
+    <string name="common_login_confirm">去登录</string>
+    <string name="common_copied">已复制</string>
+    <string name="common_retry">重试</string>
+    <string name="common_more">更多</string>
+    <string name="common_save">保存</string>
+    <string name="common_send">发送</string>
+</resources>

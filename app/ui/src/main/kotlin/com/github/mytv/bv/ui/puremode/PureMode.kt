@@ -39,6 +39,7 @@ import com.github.mytv.bv.ui.designsystem.component.BvButtonStyle
 import com.github.mytv.bv.ui.designsystem.theme.BvType
 import com.github.mytv.bv.ui.navigation.FollowingSeasonRoute
 import com.github.mytv.bv.ui.navigation.PgcIndexRoute
+import com.github.mytv.bv.ui.navigation.PgcReviewRoute
 import com.github.mytv.bv.ui.navigation.PgcRoute
 import com.github.mytv.bv.ui.navigation.PgcTimelineRoute
 import com.github.mytv.bv.ui.navigation.SeasonRoute
@@ -92,6 +93,7 @@ private val blockedRoutes: Set<KClass<*>> = setOf(
     SeasonRoute::class,
     FollowingSeasonRoute::class,
     TagRoute::class,
+    PgcReviewRoute::class,
 )
 
 /**

@@ -111,6 +111,15 @@ internal fun MePhone(nav: NavController, state: MeState, onLogout: () -> Unit) {
                 .padding(6.dp)
         ) {
             val iconContainer = MaterialTheme.colorScheme.surfaceContainerHighest
+            listOf(MeEntry.Offline, MeEntry.Messages).forEach { entry ->
+                BvListItem(
+                    title = stringResource(entry.title),
+                    subtitle = state.subtitle(entry),
+                    icon = entry.icon(),
+                    iconContainerColor = iconContainer,
+                    onClick = { nav.navigate(entry.route) },
+                )
+            }
             BvListItem(
                 title = stringResource(R.string.me_following_ups),
                 subtitle = state.subtitle(MeEntry.Following).ifEmpty { null },

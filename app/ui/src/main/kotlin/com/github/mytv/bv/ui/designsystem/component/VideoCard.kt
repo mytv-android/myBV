@@ -19,8 +19,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
@@ -84,6 +82,7 @@ fun VideoCard(
     showStats: Boolean = false,     // 封面底部「▶ 播放　弹 弹幕」渐变条
     large: Boolean = false,         // 列表行里 14sp 标题
     onLongClick: (() -> Unit)? = null,
+    menuActions: (() -> List<BvAction>)? = null,   // 页面自己的菜单项（多选、删除…），排在通用项后面
 ) {
     val actions = LocalVideoCardActions.current
     var menu by remember { mutableStateOf(false) }
@@ -155,25 +154,34 @@ fun VideoCard(
                 }
             }
         }
+        if (menu) VideoCardMenu(data, actions, menuActions, onDismiss = { menu = false })
+    }
+}
+
+/** 视频卡的操作菜单：触屏长按、电视长按确认键打开。通用项在前，页面自己的在后。 */
+@Composable
+private fun VideoCardMenu(
+    data: VideoCardData,
+    actions: VideoCardActions?,
+    extra: (() -> List<BvAction>)?,
+    onDismiss: () -> Unit,
+) {
+    val items = buildList {
         if (actions != null) {
-            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.ds_card_menu_shorts)) },
-                    onClick = { menu = false; actions.openShorts(data.avid) },
-                )
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.ds_card_menu_toview)) },
-                    onClick = { menu = false; actions.addToView(data.avid) },
-                )
-                data.upMid?.let { mid ->
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.ds_card_menu_up)) },
-                        onClick = { menu = false; actions.openUp(mid) },
-                    )
-                }
+            add(BvAction(stringResource(R.string.ds_card_menu_toview), R.drawable.ic_watch_later_outlined_24) { actions.addToView(data.avid) })
+            add(BvAction(stringResource(R.string.ds_card_menu_shorts), R.drawable.ic_shorts_24) { actions.openShorts(data.avid) })
+            data.upMid?.let { mid ->
+                add(BvAction(stringResource(R.string.ds_card_menu_up), R.drawable.ic_person_outlined_24) { actions.openUp(mid) })
             }
         }
+        extra?.let { addAll(it()) }
     }
+    BvActionMenu(
+        actions = items,
+        onDismiss = onDismiss,
+        title = data.title,
+        subtitle = data.upName.ifEmpty { null },
+    )
 }
 
 /** 时长角标：右下 6dp，内边距 6×2，圆角 8，黑 α0.55，等宽数字。 */
@@ -265,6 +273,7 @@ fun VideoRow(
     modifier: Modifier = Modifier,
     coverWidth: Dp = 128.dp,
     onLongClick: (() -> Unit)? = null,
+    menuActions: (() -> List<BvAction>)? = null,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
@@ -329,23 +338,6 @@ fun VideoRow(
                 )
             }
         }
-        if (actions != null) {
-            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.ds_card_menu_shorts)) },
-                    onClick = { menu = false; actions.openShorts(data.avid) },
-                )
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.ds_card_menu_toview)) },
-                    onClick = { menu = false; actions.addToView(data.avid) },
-                )
-                data.upMid?.let { mid ->
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.ds_card_menu_up)) },
-                        onClick = { menu = false; actions.openUp(mid) },
-                    )
-                }
-            }
-        }
+        if (menu) VideoCardMenu(data, actions, menuActions, onDismiss = { menu = false })
     }
 }

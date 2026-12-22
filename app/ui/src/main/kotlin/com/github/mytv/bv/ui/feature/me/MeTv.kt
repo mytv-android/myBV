@@ -78,6 +78,12 @@ internal fun MeTv(nav: NavController, state: MeState, onLogout: () -> Unit) {
                 horizontalArrangement = Arrangement.spacedBy(20.dp),
             ) {
                 BvButton(
+                    text = stringResource(R.string.me_messages),
+                    onClick = { nav.navigate(MeEntry.Messages.route) },
+                    style = BvButtonStyle.Tonal,
+                    icon = painterResource(R.drawable.ic_mail_24),
+                )
+                BvButton(
                     text = stringResource(R.string.me_switch_account),
                     onClick = { nav.navigate(AccountsRoute) },
                     style = BvButtonStyle.Tonal,
@@ -108,7 +114,7 @@ internal fun MeTv(nav: NavController, state: MeState, onLogout: () -> Unit) {
                 .focusGroup(),
             horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            MeEntry.tiles(LocalPureMode.current.enabled).forEachIndexed { index, entry ->
+            (MeEntry.tiles(LocalPureMode.current.enabled) + MeEntry.Offline).forEachIndexed { index, entry ->
                 ColorTile(
                     title = stringResource(entry.title),
                     subtitle = state.subtitle(entry),
