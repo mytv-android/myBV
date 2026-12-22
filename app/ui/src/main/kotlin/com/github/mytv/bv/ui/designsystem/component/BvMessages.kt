@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
@@ -39,6 +40,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.github.mytv.bv.appui.R
 import com.github.mytv.bv.ui.designsystem.adaptive.LocalDeviceProfile
+import com.github.mytv.bv.ui.designsystem.adaptive.rememberOverlayPanePadding
 import com.github.mytv.bv.ui.designsystem.theme.BvType
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -130,37 +132,46 @@ fun BoxScope.BvMessageHost(messages: BvMessages, bottomPadding: Dp = 0.dp) {
             .align(if (tv) Alignment.BottomEnd else Alignment.BottomCenter)
             .then(if (tv) Modifier.padding(end = 48.dp, bottom = 27.dp) else Modifier.navigationBarsPadding())
             .padding(bottom = bottomPadding),
+        contentAlignment = if (tv) Alignment.BottomEnd else Alignment.BottomCenter,
         label = "message",
     ) { message ->
+        // 每条提示出现时算一次，显示期间不会跳到另一边
+        val panePadding = if (tv) null else rememberOverlayPanePadding()
+        val area = if (panePadding != null) Modifier.fillMaxWidth().padding(panePadding) else Modifier
         if (message == null) {
-            Box(Modifier)
+            Box(area)
             return@AnimatedContent
         }
-        Row(
-            Modifier
-                .padding(horizontal = 16.dp, vertical = 12.dp)
-                .widthIn(max = 560.dp)
-                .clip(RoundedCornerShape(16.dp))
-                .background(MaterialTheme.colorScheme.inverseSurface)
-                .semantics { liveRegion = LiveRegionMode.Polite }
-                .padding(horizontal = 18.dp, vertical = 14.dp),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+        Box(area, contentAlignment = Alignment.BottomCenter) { MessageBar(message, messages, tv) }
+    }
+}
+
+@Composable
+private fun MessageBar(message: BvMessages.Message, messages: BvMessages, tv: Boolean) {
+    Row(
+        Modifier
+            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .widthIn(max = 560.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(MaterialTheme.colorScheme.inverseSurface)
+            .semantics { liveRegion = LiveRegionMode.Polite }
+            .padding(horizontal = 18.dp, vertical = 14.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            message.text,
+            style = BvType.Body,
+            color = MaterialTheme.colorScheme.inverseOnSurface,
+            modifier = Modifier.weight(1f, fill = false),
+        )
+        if (message.action != null) {
             Text(
-                message.text,
-                style = BvType.Body,
-                color = MaterialTheme.colorScheme.inverseOnSurface,
-                modifier = Modifier.weight(1f, fill = false),
+                if (tv) stringResource(R.string.common_menu_key_action, message.action) else message.action,
+                style = BvType.Button,
+                color = MaterialTheme.colorScheme.inversePrimary,
+                modifier = if (tv) Modifier else Modifier.clickable { messages.performAction() },
             )
-            if (message.action != null) {
-                Text(
-                    if (tv) stringResource(R.string.common_menu_key_action, message.action) else message.action,
-                    style = BvType.Button,
-                    color = MaterialTheme.colorScheme.inversePrimary,
-                    modifier = if (tv) Modifier else Modifier.clickable { messages.performAction() },
-                )
-            }
         }
     }
 }

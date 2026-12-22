@@ -4,6 +4,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -120,6 +121,22 @@ internal fun rememberOverlayPane(): Rect? {
                 else -> Rect(end, 0f, window.width.toFloat(), window.height.toFloat())
             }
         }
+    }
+}
+
+/**
+ * 贴着窗口底部的提示条左右各让多少，才能只待在 [rememberOverlayPane] 那一栏里；
+ * 居中摆会压在铰链上，双面屏看不见。没有折叠边隔开时返回 null。
+ */
+@Composable
+internal fun rememberOverlayPanePadding(): PaddingValues? {
+    val pane = rememberOverlayPane() ?: return null
+    val width = LocalWindowInfo.current.containerSize.width
+    return with(LocalDensity.current) {
+        PaddingValues.Absolute(
+            left = pane.left.toDp(),
+            right = (width - pane.right).coerceAtLeast(0f).toDp(),
+        )
     }
 }
 

@@ -62,6 +62,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.github.mytv.bv.appui.R
 import com.github.mytv.bv.ui.designsystem.adaptive.LocalDeviceProfile
 import com.github.mytv.bv.ui.designsystem.adaptive.NavKind
+import com.github.mytv.bv.ui.designsystem.adaptive.rememberOverlayPanePadding
 import com.github.mytv.bv.ui.designsystem.theme.BvDimens
 import com.github.mytv.bv.ui.designsystem.theme.BvType
 import com.github.mytv.bv.ui.feature.migration.shouldShowLegacyMigrationPrompt
@@ -383,11 +384,13 @@ fun BoxScope.UpdatePillHost(bottomBarPadding: Dp = 0.dp) {
 
     val profile = LocalDeviceProfile.current
     val phone = profile.navKind == NavKind.Bar
+    val panePadding = if (phone) rememberOverlayPanePadding() else null
     Box(
         modifier = if (phone) {
             Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
+                .then(if (panePadding != null) Modifier.padding(panePadding) else Modifier)
                 .padding(
                     start = BvDimens.PhoneGutter,
                     end = BvDimens.PhoneGutter,

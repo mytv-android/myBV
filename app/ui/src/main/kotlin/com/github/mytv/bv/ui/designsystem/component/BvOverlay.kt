@@ -10,6 +10,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -41,7 +42,9 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -55,6 +58,7 @@ import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
@@ -65,10 +69,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
+import androidx.core.view.WindowCompat
 import com.github.mytv.bv.appui.R
 import com.github.mytv.bv.ui.designsystem.adaptive.BvInputMode
 import com.github.mytv.bv.ui.designsystem.adaptive.LocalBvPaneBounds
 import com.github.mytv.bv.ui.designsystem.adaptive.LocalDeviceProfile
+import com.github.mytv.bv.ui.designsystem.adaptive.findActivity
 import com.github.mytv.bv.ui.designsystem.adaptive.rememberOverlayPane
 import com.github.mytv.bv.ui.designsystem.adaptive.WidthClass
 import com.github.mytv.bv.ui.designsystem.theme.BvType
@@ -106,6 +112,8 @@ fun BvOverlay(
     val profile = LocalDeviceProfile.current
     val density = LocalDensity.current
     val pane = rememberOverlayPane()
+    val host = LocalView.current
+    val dismiss by rememberUpdatedState(onDismiss)
     val tv = profile.isTv
     val sheet = !tv && style == BvOverlayStyle.Auto &&
         (profile.width == WidthClass.Compact || pane != null)
@@ -117,7 +125,18 @@ fun BvOverlay(
         ),
     ) {
         val window = (LocalView.current.parent as? DialogWindowProvider)?.window
-        SideEffect { window?.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND) }
+        SideEffect {
+            window?.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+            // 只压暗一栏时另一栏还是原来的亮度，系统栏图标要跟着页面，不能用弹窗默认的白色
+            val page = host.context.findActivity()?.window
+            if (pane != null && window != null && page != null) {
+                val bars = WindowCompat.getInsetsController(page, page.decorView)
+                WindowCompat.getInsetsController(window, window.decorView).apply {
+                    isAppearanceLightStatusBars = bars.isAppearanceLightStatusBars
+                    isAppearanceLightNavigationBars = bars.isAppearanceLightNavigationBars
+                }
+            }
+        }
         // 弹窗是独立窗口，电视密度要重新注入
         CompositionLocalProvider(LocalDensity provides density, LocalBvPaneBounds provides pane) {
             val shown = remember { MutableTransitionState(false) }.apply { targetState = true }
@@ -131,6 +150,10 @@ fun BvOverlay(
                 }
             }
             Box(Modifier.fillMaxSize()) {
+                // 另一栏没有压暗，点它同样算点了弹层外面
+                if (pane != null && dismissOnOutside) {
+                    Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { dismiss() } })
+                }
                 val area = if (pane != null) {
                     with(density) {
                         Modifier
