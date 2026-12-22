@@ -36,6 +36,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import dev.aaa1115910.biliapi.http.entity.live.LiveRoomItem
@@ -61,14 +62,31 @@ private val TvContentTop = 74.dp
  * 「分区」页 = 一级分区 / 子分区两行 chips + 网格。
  */
 @Composable
-internal fun LiveTv(nav: NavController, vm: LiveHomeViewModel, login: Boolean) {
+internal fun LiveTv(
+    nav: NavController,
+    vm: LiveHomeViewModel,
+    login: Boolean,
+    embedded: Boolean = false,
+    externalEntryPending: Boolean? = null,
+    onExternalEntryDone: () -> Unit = {},
+    onExternalEntryRequest: () -> Unit = {},
+) {
     var chip by rememberSaveable { mutableIntStateOf(LiveTabRecommend) }
     val recommendGrid = rememberLazyGridState()
     val followingGrid = rememberLazyGridState()
     val areaGrid = rememberLazyGridState()
     var chipsFocused by remember { mutableStateOf(false) }
     // 每次进入页面（含从直播间返回）只做一次初始焦点
-    var entryPending by remember { mutableStateOf(true) }
+    var localEntryPending by remember { mutableStateOf(true) }
+    val entryPending = externalEntryPending ?: localEntryPending
+    fun finishEntry() {
+        if (externalEntryPending == null) localEntryPending = false else onExternalEntryDone()
+    }
+    fun requestEntry() {
+        if (externalEntryPending == null) localEntryPending = true else onExternalEntryRequest()
+    }
+    val topOffset = if (embedded) 50.dp else 0.dp
+    val contentTop = TvContentTop + topOffset
     val chipRequesters = remember { List(LiveTabCount) { FocusRequester() } }
 
     LaunchedEffect(chip, login) {
@@ -106,6 +124,7 @@ internal fun LiveTv(nav: NavController, vm: LiveHomeViewModel, login: Boolean) {
         when (chip) {
             LiveTabRecommend -> TvGridContent(
                 gridState = recommendGrid,
+                contentTop = contentTop,
                 items = vm.recommendList,
                 loading = vm.recommendLoading,
                 onOpen = openRoom,
@@ -114,7 +133,7 @@ internal fun LiveTv(nav: NavController, vm: LiveHomeViewModel, login: Boolean) {
                 onRetry = vm::ensureRecommend,
                 entryPending = entryPending,
                 fallbackRequester = chipRequesters[LiveTabRecommend],
-                onEntryDone = { entryPending = false },
+                onEntryDone = { finishEntry() },
             )
 
             LiveTabFollowing -> if (!login) {
@@ -123,12 +142,13 @@ internal fun LiveTv(nav: NavController, vm: LiveHomeViewModel, login: Boolean) {
                     if (entryPending) {
                         withFrameNanos { }
                         chipRequesters[LiveTabFollowing].tryRequestFocus()
-                        entryPending = false
+                        finishEntry()
                     }
                 }
             } else {
                 TvGridContent(
                     gridState = followingGrid,
+                    contentTop = contentTop,
                     items = vm.followingList,
                     loading = vm.followingLoading,
                     onOpen = openRoom,
@@ -137,23 +157,25 @@ internal fun LiveTv(nav: NavController, vm: LiveHomeViewModel, login: Boolean) {
                     onRetry = { vm.ensureFollowing(true) },
                     entryPending = entryPending,
                     fallbackRequester = chipRequesters[LiveTabFollowing],
-                    onEntryDone = { entryPending = false },
+                    onEntryDone = { finishEntry() },
                 )
             }
 
             else -> TvAreaContent(
                 nav = nav,
+                contentTop = contentTop,
                 vm = vm,
                 gridState = areaGrid,
                 entryPending = entryPending,
                 fallbackRequester = chipRequesters[LiveTabArea],
-                onEntryDone = { entryPending = false },
+                onEntryDone = { finishEntry() },
             )
         }
 
         TvTopBar(
             chip = chip,
             requesters = chipRequesters,
+            topOffset = topOffset,
             onSelect = { chip = it },
             onReselect = {
                 // 同电视首页：在已选中的标签上按确认键刷新该页
@@ -163,12 +185,12 @@ internal fun LiveTv(nav: NavController, vm: LiveHomeViewModel, login: Boolean) {
                     else -> vm.selectArea(vm.selectedParent, vm.selectedChild)
                 }
             },
-            onDown = { entryPending = true },
+            onDown = { requestEntry() },
             alpha = { barAlpha },
             onFocusChanged = {
                 chipsFocused = it
                 // 用户已经自己把焦点移到标签上，不再做初始焦点
-                if (it) entryPending = false
+                if (it) finishEntry()
             },
         )
     }
@@ -182,6 +204,7 @@ private fun LazyGridState.isNearTop(threshold: Int) =
 private fun TvTopBar(
     chip: Int,
     requesters: List<FocusRequester>,
+    topOffset: Dp,
     onSelect: (Int) -> Unit,
     onReselect: (Int) -> Unit,
     onDown: () -> Unit,
@@ -192,7 +215,7 @@ private fun TvTopBar(
     Row(
         Modifier
             .fillMaxWidth()
-            .padding(start = 96.dp, top = 24.dp, end = 48.dp)
+            .padding(start = 96.dp, top = 24.dp + topOffset, end = 48.dp)
             .graphicsLayer { this.alpha = alpha() },
         horizontalArrangement = Arrangement.Start,
         verticalAlignment = Alignment.CenterVertically,
@@ -223,6 +246,7 @@ private fun TvTopBar(
 @Composable
 private fun TvGridContent(
     gridState: LazyGridState,
+    contentTop: Dp,
     items: List<LiveRoomItem>,
     loading: Boolean,
     onOpen: (LiveRoomItem) -> Unit,
@@ -246,7 +270,7 @@ private fun TvGridContent(
             loading = loading,
             modifier = Modifier
                 .fillMaxSize()
-                .padding(start = 96.dp, top = TvContentTop),
+                .padding(start = 96.dp, top = contentTop),
             onRetry = onRetry,
         )
         return
@@ -260,7 +284,7 @@ private fun TvGridContent(
                 .focusRequester(gridRequester)
                 .focusRestorer()
                 .focusGroup(),
-            contentPadding = PaddingValues(start = 102.dp, end = 48.dp, top = TvContentTop + 12.dp, bottom = 27.dp),
+            contentPadding = PaddingValues(start = 102.dp, end = 48.dp, top = contentTop + 12.dp, bottom = 27.dp),
             horizontalArrangement = Arrangement.spacedBy(18.dp),
             verticalArrangement = Arrangement.spacedBy(24.dp),
         ) {
@@ -276,6 +300,7 @@ private fun TvGridContent(
 @Composable
 private fun TvAreaContent(
     nav: NavController,
+    contentTop: Dp,
     vm: LiveHomeViewModel,
     gridState: LazyGridState,
     entryPending: Boolean,
@@ -299,7 +324,7 @@ private fun TvAreaContent(
     Column(
         Modifier
             .fillMaxSize()
-            .padding(top = TvContentTop)
+            .padding(top = contentTop)
     ) {
         LiveChipRow(
             names = parentNames,

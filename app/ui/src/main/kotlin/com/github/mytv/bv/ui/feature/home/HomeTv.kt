@@ -82,16 +82,20 @@ import com.github.mytv.bv.ui.designsystem.focus.TvRowPivot
 import com.github.mytv.bv.ui.designsystem.focus.bvFocus
 import com.github.mytv.bv.ui.designsystem.focus.onBvKey
 import com.github.mytv.bv.ui.designsystem.theme.BvType
+import com.github.mytv.bv.ui.feature.live.LiveScreen
+import com.github.mytv.bv.ui.feature.pgc.PgcScreen
 import com.github.mytv.bv.ui.navigation.openVideo
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-private const val ChipRecommend = 0
-private const val ChipPopular = 1
-private const val ChipRegion = 2
-private const val ChipFollowing = 3
+private const val ChipRecommend = PageRecommend
+private const val ChipPopular = PagePopular
+private const val ChipRegion = PageRegion
+private const val ChipPgc = PagePgc
+private const val ChipLive = PageLive
+private const val ChipFollowing = 5
 
 /** 「推荐」页里分区行的个数（前 5 个分区）。 */
 private const val TvRecommendRegionRows = 5
@@ -114,7 +118,7 @@ internal fun HomeTv(nav: NavController, state: HomeState) {
     var chipsFocused by remember { mutableStateOf(false) }
     // 每次进入页面（含从详情返回）只做一次初始焦点
     var entryPending by remember { mutableStateOf(true) }
-    val chipRequesters = remember { List(4) { FocusRequester() } }
+    val chipRequesters = remember { List(6) { FocusRequester() } }
 
     val featured = state.featured
     var featuredIndex by rememberSaveable { mutableIntStateOf(0) }
@@ -132,7 +136,9 @@ internal fun HomeTv(nav: NavController, state: HomeState) {
                 ChipRecommend -> recommendList.isNearTop(topThreshold)
                 ChipPopular -> popularGrid.isNearTop(topThreshold)
                 ChipRegion -> regionList.isNearTop(topThreshold)
-                else -> followingGrid.isNearTop(topThreshold)
+                ChipFollowing -> followingGrid.isNearTop(topThreshold)
+                // 影视 / 直播的次级标签自己处理显隐，首页主标签始终保持可见。
+                else -> true
             }
         }
     }
@@ -200,7 +206,22 @@ internal fun HomeTv(nav: NavController, state: HomeState) {
                 onEntryDone = { entryPending = false },
             )
 
-            else -> {
+            ChipPgc -> PgcScreen(
+                nav = nav,
+                embedded = true,
+                tvEntryPending = entryPending,
+                onTvEntryDone = { entryPending = false },
+            )
+
+            ChipLive -> LiveScreen(
+                nav = nav,
+                embedded = true,
+                tvEntryPending = entryPending,
+                onTvEntryDone = { entryPending = false },
+                onTvEntryRequest = { entryPending = true },
+            )
+
+            ChipFollowing -> {
                 LaunchedEffect(Unit) { state.ensureDynamic() }
                 if (!state.dynamic.isLogin) {
                     PageMessage(message = stringResource(R.string.home_login_required))
@@ -272,12 +293,7 @@ private fun TvTopBar(
     alpha: () -> Float,
     onFocusChanged: (Boolean) -> Unit,
 ) {
-    val labels = listOf(
-        stringResource(R.string.home_tab_recommend),
-        stringResource(R.string.home_tab_popular),
-        stringResource(R.string.home_tab_region),
-        stringResource(R.string.home_tab_following),
-    )
+    val labels = homeTabs() + stringResource(R.string.home_tab_following)
     Row(
         Modifier
             .fillMaxWidth()

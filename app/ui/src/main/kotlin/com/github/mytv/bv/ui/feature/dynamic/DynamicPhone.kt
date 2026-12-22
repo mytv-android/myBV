@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,6 +18,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -43,14 +45,21 @@ internal fun DynamicPhone(state: DynamicPageState, actions: DynamicActions) {
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.surface)
     ) {
-        Text(
-            stringResource(R.string.dynamic_title),
-            modifier = Modifier
+        Row(
+            Modifier
+                .fillMaxWidth()
                 .windowInsetsPadding(WindowInsets.statusBars)
-                .padding(start = 20.dp, top = 6.dp, bottom = 10.dp),
-            style = BvType.PageTitle,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
+                .padding(start = 20.dp, end = 16.dp, top = 6.dp, bottom = 10.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                stringResource(if (state.videoOnly) R.string.nav_home else R.string.dynamic_title),
+                style = BvType.PageTitle,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            if (state.videoOnly) PureHomeTabs(actions.onLive)
+        }
         if (!state.isLogin) {
             DynamicLoginPrompt(
                 onLogin = actions.onLogin,

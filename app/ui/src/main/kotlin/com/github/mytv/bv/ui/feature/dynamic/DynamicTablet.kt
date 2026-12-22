@@ -75,12 +75,20 @@ internal fun DynamicTablet(
                 .padding(top = 20.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Text(
-                stringResource(R.string.dynamic_title),
-                modifier = Modifier.padding(start = 16.dp),
-                style = BvType.PageTitleLarge,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    stringResource(if (state.videoOnly) R.string.nav_home else R.string.dynamic_title),
+                    style = BvType.PageTitleLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                if (state.videoOnly) PureHomeTabs(actions.onLive)
+            }
             if (!state.isLogin) {
                 DynamicLoginPrompt(
                     onLogin = actions.onLogin,

@@ -59,12 +59,13 @@ internal fun LiveTablet(
     vm: LiveHomeViewModel,
     login: Boolean,
     foldPanes: FoldPanes? = null,
+    embedded: Boolean = false,
 ) {
     var tab by rememberSaveable { mutableIntStateOf(LiveTabRecommend) }
     if (foldPanes != null) {
         LiveFold(nav, vm, login, tab, onTab = { tab = it }, panes = foldPanes)
     } else {
-        LiveTabletFlat(nav, vm, login, tab, onTab = { tab = it })
+        LiveTabletFlat(nav, vm, login, tab, onTab = { tab = it }, embedded = embedded)
     }
 }
 
@@ -75,6 +76,7 @@ private fun LiveTabletFlat(
     login: Boolean,
     tab: Int,
     onTab: (Int) -> Unit,
+    embedded: Boolean,
 ) {
     val tabs = rememberLiveTabNames()
     val openRoom: (LiveRoomItem) -> Unit = { nav.navigate(LivePlayerRoute(it.roomId)) }
@@ -83,8 +85,12 @@ private fun LiveTabletFlat(
         Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.surface)
-            .windowInsetsPadding(WindowInsets.statusBars)
-            .padding(start = 8.dp, end = 28.dp, top = 20.dp),
+            .then(if (embedded) Modifier else Modifier.windowInsetsPadding(WindowInsets.statusBars))
+            .padding(
+                start = if (embedded) 0.dp else 8.dp,
+                end = if (embedded) 0.dp else 28.dp,
+                top = if (embedded) 0.dp else 20.dp,
+            ),
         verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
         Row(
@@ -92,11 +98,13 @@ private fun LiveTabletFlat(
             horizontalArrangement = Arrangement.spacedBy(16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                stringResource(R.string.nav_live),
-                style = BvType.PageTitleLarge,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
+            if (!embedded) {
+                Text(
+                    stringResource(R.string.nav_live),
+                    style = BvType.PageTitleLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            }
             Row(
                 Modifier
                     .weight(1f)

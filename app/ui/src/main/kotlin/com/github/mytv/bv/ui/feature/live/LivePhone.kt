@@ -44,7 +44,7 @@ private val PhoneGridGap = 12.dp
  * 宽度 Medium（600–840dp）时网格用 3 列，否则 2 列。
  */
 @Composable
-internal fun LivePhone(nav: NavController, vm: LiveHomeViewModel, login: Boolean) {
+internal fun LivePhone(nav: NavController, vm: LiveHomeViewModel, login: Boolean, embedded: Boolean = false) {
     val columns = if (LocalDeviceProfile.current.width == WidthClass.Medium) 3 else 2
     val pager = rememberPagerState { LiveTabCount }
     val scope = rememberCoroutineScope()
@@ -56,14 +56,16 @@ internal fun LivePhone(nav: NavController, vm: LiveHomeViewModel, login: Boolean
         Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.surface)
-            .windowInsetsPadding(WindowInsets.statusBars)
+            .then(if (embedded) Modifier else Modifier.windowInsetsPadding(WindowInsets.statusBars))
     ) {
-        Text(
-            stringResource(R.string.nav_live),
-            style = BvType.PageTitle,
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp),
-        )
+        if (!embedded) {
+            Text(
+                stringResource(R.string.nav_live),
+                style = BvType.PageTitle,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp),
+            )
+        }
         BvTabRow(
             tabs = tabs,
             selected = pager.currentPage,

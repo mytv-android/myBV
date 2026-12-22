@@ -35,6 +35,8 @@ import com.github.mytv.bv.ui.designsystem.component.BvSearchField
 import com.github.mytv.bv.ui.designsystem.component.BvTabRow
 import com.github.mytv.bv.ui.designsystem.component.LoadMoreIndicator
 import com.github.mytv.bv.ui.designsystem.component.SectionHeader
+import com.github.mytv.bv.ui.feature.live.LiveScreen
+import com.github.mytv.bv.ui.feature.pgc.PgcScreen
 import com.github.mytv.bv.ui.navigation.HistoryRoute
 import com.github.mytv.bv.ui.navigation.LocalBottomBarPadding
 import com.github.mytv.bv.ui.navigation.SearchRoute
@@ -74,6 +76,7 @@ internal fun HomeFold(
     popularGrid.LoadMoreEffect { if (popularList.isNotEmpty()) state.loadMorePopular() }
 
     val tabs = homeTabs()
+    val embeddedPage = page == PagePgc || page == PageLive
 
     Row(
         Modifier
@@ -100,10 +103,18 @@ internal fun HomeFold(
             Modifier
                 .width(panes.second)
                 .fillMaxHeight()
-                .padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 12.dp + barPadding),
+                .padding(
+                    start = if (embeddedPage) 0.dp else 16.dp,
+                    end = if (embeddedPage) 0.dp else 16.dp,
+                    top = 14.dp,
+                    bottom = if (embeddedPage) 0.dp else 12.dp + barPadding,
+                ),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             when (page) {
+                PagePgc -> PgcScreen(nav, embedded = true, compact = true)
+                PageLive -> LiveScreen(nav, embedded = true, compact = true)
+
                 PagePopular -> FoldFeedPane(
                     title = stringResource(R.string.home_tab_popular),
                     list = popularList,

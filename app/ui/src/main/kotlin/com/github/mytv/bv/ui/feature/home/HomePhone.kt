@@ -65,6 +65,8 @@ import com.github.mytv.bv.ui.designsystem.component.SectionHeader
 import com.github.mytv.bv.ui.designsystem.component.VideoCard
 import com.github.mytv.bv.ui.designsystem.component.safeLazyKey
 import com.github.mytv.bv.ui.designsystem.theme.BvType
+import com.github.mytv.bv.ui.feature.live.LiveScreen
+import com.github.mytv.bv.ui.feature.pgc.PgcScreen
 import com.github.mytv.bv.ui.navigation.HistoryRoute
 import com.github.mytv.bv.ui.navigation.LocalBottomBarPadding
 import com.github.mytv.bv.ui.navigation.SearchRoute
@@ -77,7 +79,7 @@ import kotlinx.coroutines.launch
 private val PhoneGridGap = 12.dp
 
 /**
- * 手机首页（原型 homePhone）：头像 + 搜索框、推荐 / 热门 / 分区三个标签、HorizontalPager。
+ * 手机首页（原型 homePhone）：头像 + 搜索框、推荐 / 热门 / 分区 / 影视 / 直播五个标签、HorizontalPager。
  * 宽度 Medium（600–840dp）时网格用 3 列，否则 2 列。
  * 标签页与网格状态由 [HomeScreen] 持有，折叠形态切换时不会回到第一页。
  */
@@ -140,7 +142,9 @@ internal fun HomePhone(
             when (pageIndex) {
                 PageRecommend -> PhoneRecommendPage(nav, state, columns, recommendGrid)
                 PagePopular -> PhonePopularPage(nav, state, columns, popularGrid)
-                else -> PhoneRegionPage(nav, state, columns, region, onRegion)
+                PageRegion -> PhoneRegionPage(nav, state, columns, region, onRegion)
+                PagePgc -> PgcScreen(nav, embedded = true)
+                PageLive -> LiveScreen(nav, embedded = true)
             }
         }
     }

@@ -81,7 +81,13 @@ private val TvRowsTop = 318.dp
  * 行 at (96, 318)：「热门」+ 排行榜各一行 PosterCard(112)。
  */
 @Composable
-internal fun PgcTv(nav: NavController, state: PgcUiState) {
+internal fun PgcTv(
+    nav: NavController,
+    state: PgcUiState,
+    embedded: Boolean = false,
+    externalEntryPending: Boolean? = null,
+    onExternalEntryDone: () -> Unit = {},
+) {
     val names = pgcTabNames()
     val feed = state.feed
     val featured = feed.featured
@@ -112,7 +118,13 @@ internal fun PgcTv(nav: NavController, state: PgcUiState) {
 
     val playRequester = remember { FocusRequester() }
     val chipRequesters = remember { List(PgcTabs.size) { FocusRequester() } }
-    var entryPending by remember { mutableStateOf(true) }
+    var localEntryPending by remember { mutableStateOf(true) }
+    val entryPending = externalEntryPending ?: localEntryPending
+    fun finishEntry() {
+        if (externalEntryPending == null) localEntryPending = false else onExternalEntryDone()
+    }
+    // 首页主标签占顶部 74dp；嵌入时把影视自己的分类和内容整体下移，避免两排标签重叠。
+    val topOffset = if (embedded) 50.dp else 0.dp
     var focusInInfo by remember { mutableStateOf(false) }
     var focusInCarousel by remember { mutableStateOf(false) }
     var focusInRows by remember { mutableStateOf(false) }
@@ -159,7 +171,7 @@ internal fun PgcTv(nav: NavController, state: PgcUiState) {
     }
 
     // 初始焦点：「▶ 看第 N 话」；精选一直没有加载出来时聚焦当前标签
-    LaunchedEffect(current != null) {
+    LaunchedEffect(entryPending, current != null) {
         if (!entryPending) return@LaunchedEffect
         if (current == null) {
             delay(1_500L)
@@ -169,10 +181,10 @@ internal fun PgcTv(nav: NavController, state: PgcUiState) {
             withFrameNanos { }
             if (!playRequester.tryRequestFocus()) chipRequesters[state.tab].tryRequestFocus()
         }
-        entryPending = false
+        finishEntry()
     }
 
-    CoverTheme(current?.cover, forceDark = true) {
+    val content: @Composable () -> Unit = {
         Box(
             Modifier
                 .fillMaxSize()
@@ -183,13 +195,13 @@ internal fun PgcTv(nav: NavController, state: PgcUiState) {
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .padding(start = 96.dp, top = 24.dp, end = 48.dp),
+                    .padding(start = 96.dp, top = 24.dp + topOffset, end = 48.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Row(
                     Modifier
-                        .onFocusChanged { if (it.hasFocus) entryPending = false }
+                        .onFocusChanged { if (it.hasFocus) finishEntry() }
                         .focusRestorer()
                         .focusGroup(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -205,7 +217,7 @@ internal fun PgcTv(nav: NavController, state: PgcUiState) {
                         )
                     }
                 }
-                PgcTvClock()
+                if (!embedded) PgcTvClock()
             }
 
             // 索引是内容操作，不是分区标签：始终放在精选信息区的操作行里。
@@ -216,11 +228,11 @@ internal fun PgcTv(nav: NavController, state: PgcUiState) {
                 nav = nav,
                 playRequester = playRequester,
                 modifier = Modifier
-                    .padding(start = 96.dp, top = 78.dp)
+                    .padding(start = 96.dp, top = 78.dp + topOffset)
                     .width(420.dp)
                     .onFocusChanged {
                         focusInInfo = it.hasFocus
-                        if (it.hasFocus) entryPending = false
+                        if (it.hasFocus) finishEntry()
                     },
             )
             if (current != null) {
@@ -231,7 +243,7 @@ internal fun PgcTv(nav: NavController, state: PgcUiState) {
                     onOpen = { nav.openFeatured(it) },
                     onFocusChanged = { focusInCarousel = it },
                     modifier = Modifier
-                        .padding(start = 560.dp, top = 78.dp, end = 48.dp)
+                        .padding(start = 560.dp, top = 78.dp + topOffset, end = 48.dp)
                         .height(210.dp)
                         .fillMaxWidth(),
                 )
@@ -243,7 +255,7 @@ internal fun PgcTv(nav: NavController, state: PgcUiState) {
                     loading = feed.vm.updating,
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(start = 96.dp, top = 74.dp),
+                        .padding(start = 96.dp, top = 74.dp + topOffset),
                     message = stringResource(R.string.pgc_empty),
                     onRetry = { feed.vm.reloadAll() },
                 )
@@ -251,7 +263,7 @@ internal fun PgcTv(nav: NavController, state: PgcUiState) {
                 Box(
                     Modifier
                         .fillMaxSize()
-                        .padding(top = TvRowsTop)
+                        .padding(top = TvRowsTop + topOffset)
                         .onFocusChanged { focusInRows = it.hasFocus },
                 ) {
                     TvPgcRows(
@@ -265,6 +277,8 @@ internal fun PgcTv(nav: NavController, state: PgcUiState) {
             }
         }
     }
+    // 嵌入首页时沿用首页主题，保证外层的首页标签与影视内容使用同一套颜色。
+    if (embedded) content() else CoverTheme(current?.cover, forceDark = true, content = content)
 }
 
 /**

@@ -18,6 +18,7 @@ import com.github.mytv.bv.ui.designsystem.adaptive.rememberFoldPanes
 import com.github.mytv.bv.ui.feature.video.CommentPicturePreviewerHost
 import com.github.mytv.bv.ui.feature.video.rememberCommentPictures
 import com.github.mytv.bv.ui.feature.video.show
+import com.github.mytv.bv.ui.navigation.LiveRoute
 import com.github.mytv.bv.ui.navigation.LoginRoute
 import com.github.mytv.bv.ui.puremode.LocalPureMode
 import com.github.mytv.bv.viewmodel.CommentViewModel
@@ -35,6 +36,7 @@ internal class DynamicActions(
     /** 重新加载动态（电视端菜单键 / 触屏下拉刷新）。 */
     val refresh: () -> Unit,
     val onLogin: () -> Unit,
+    val onLive: () -> Unit,
 )
 
 /**
@@ -69,6 +71,7 @@ fun DynamicScreen(nav: NavController, videoOnly: Boolean = false) {
             onPictures = { list, index -> scope.launch { pictures.show(list, index) } },
             refresh = state::refresh,
             onLogin = { nav.navigate(LoginRoute) },
+            onLive = { nav.navigate(LiveRoute) },
         )
     }
 

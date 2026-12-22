@@ -84,7 +84,7 @@ import kotlinx.coroutines.withTimeoutOrNull
  * 「热门」行与排行榜行（PosterCard 112）。电影 / 电视剧 / 纪录片 / 综艺没有时间表区块。
  */
 @Composable
-internal fun PgcPhone(nav: NavController, state: PgcUiState) {
+internal fun PgcPhone(nav: NavController, state: PgcUiState, embedded: Boolean = false) {
     val names = pgcTabNames()
     val feed = state.feed
     val vm = feed.vm
@@ -128,39 +128,52 @@ internal fun PgcPhone(nav: NavController, state: PgcUiState) {
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.surface)
     ) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .windowInsetsPadding(WindowInsets.statusBars)
-                .padding(start = 20.dp, end = 16.dp, top = 6.dp, bottom = 6.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                stringResource(R.string.pgc_title),
-                style = BvType.PageTitle,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            // 索引（分类 / 地区 / 年份 / 风格 / 付费筛选）：电影等没有时间表的分类只能从这儿进
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (!embedded) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .windowInsetsPadding(WindowInsets.statusBars)
+                    .padding(start = 20.dp, end = 16.dp, top = 6.dp, bottom = 6.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    stringResource(R.string.pgc_title),
+                    style = BvType.PageTitle,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                // 索引（分类 / 地区 / 年份 / 风格 / 付费筛选）：电影等没有时间表的分类只能从这儿进
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    BvIconButton(
+                        icon = painterResource(R.drawable.ic_tune_24),
+                        contentDescription = stringResource(R.string.pgc_index),
+                        onClick = { nav.navigate(PgcIndexRoute(state.type.ordinal)) },
+                    )
+                    BvIconButton(
+                        icon = painterResource(R.drawable.ic_search_24),
+                        contentDescription = stringResource(R.string.ds_search),
+                        onClick = { nav.navigate(SearchRoute()) },
+                    )
+                }
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            LazyRow(
+                modifier = if (embedded) Modifier.weight(1f) else Modifier,
+                contentPadding = PaddingValues(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                itemsIndexed(names, key = { index, name -> safeLazyKey(name, index) }, contentType = { _, _ -> "tab" }) { index, name ->
+                    BvChip(text = name, selected = index == state.tab, onClick = { state.onTab(index) })
+                }
+            }
+            if (embedded) {
                 BvIconButton(
                     icon = painterResource(R.drawable.ic_tune_24),
                     contentDescription = stringResource(R.string.pgc_index),
                     onClick = { nav.navigate(PgcIndexRoute(state.type.ordinal)) },
+                    modifier = Modifier.padding(end = 8.dp),
                 )
-                BvIconButton(
-                    icon = painterResource(R.drawable.ic_search_24),
-                    contentDescription = stringResource(R.string.ds_search),
-                    onClick = { nav.navigate(SearchRoute()) },
-                )
-            }
-        }
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            itemsIndexed(names, key = { index, name -> safeLazyKey(name, index) }, contentType = { _, _ -> "tab" }) { index, name ->
-                BvChip(text = name, selected = index == state.tab, onClick = { state.onTab(index) })
             }
         }
         PullToRefreshBox(

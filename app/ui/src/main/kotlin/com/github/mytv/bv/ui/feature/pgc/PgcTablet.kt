@@ -87,12 +87,17 @@ import kotlinx.coroutines.delay
  * 横幅（weight 1，高 320）+「今天更新」侧卡（300）、「热门」6 列海报网格。
  */
 @Composable
-internal fun PgcTablet(nav: NavController, state: PgcUiState, foldPanes: FoldPanes? = null) {
-    if (foldPanes != null) PgcFold(nav, state, foldPanes) else PgcFlat(nav, state)
+internal fun PgcTablet(
+    nav: NavController,
+    state: PgcUiState,
+    foldPanes: FoldPanes? = null,
+    embedded: Boolean = false,
+) {
+    if (foldPanes != null) PgcFold(nav, state, foldPanes) else PgcFlat(nav, state, embedded)
 }
 
 @Composable
-private fun PgcFlat(nav: NavController, state: PgcUiState) {
+private fun PgcFlat(nav: NavController, state: PgcUiState, embedded: Boolean) {
     val names = pgcTabNames()
     val feed = state.feed
     val vm = feed.vm
@@ -132,8 +137,12 @@ private fun PgcFlat(nav: NavController, state: PgcUiState) {
         Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.surface)
-            .windowInsetsPadding(WindowInsets.statusBars)
-            .padding(start = 8.dp, end = 28.dp, top = 20.dp),
+            .then(if (embedded) Modifier else Modifier.windowInsetsPadding(WindowInsets.statusBars))
+            .padding(
+                start = if (embedded) 0.dp else 8.dp,
+                end = if (embedded) 0.dp else 28.dp,
+                top = if (embedded) 0.dp else 20.dp,
+            ),
         verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
         Row(
@@ -141,11 +150,13 @@ private fun PgcFlat(nav: NavController, state: PgcUiState) {
             horizontalArrangement = Arrangement.spacedBy(20.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                stringResource(R.string.pgc_title),
-                style = BvType.PageTitleLarge,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
+            if (!embedded) {
+                Text(
+                    stringResource(R.string.pgc_title),
+                    style = BvType.PageTitleLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            }
             Row(
                 Modifier
                     .weight(1f)

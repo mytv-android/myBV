@@ -67,6 +67,8 @@ import com.github.mytv.bv.ui.designsystem.component.CinemaScrim
 import com.github.mytv.bv.ui.designsystem.component.LoadMoreIndicator
 import com.github.mytv.bv.ui.designsystem.component.SectionHeader
 import com.github.mytv.bv.ui.designsystem.theme.BvType
+import com.github.mytv.bv.ui.feature.live.LiveScreen
+import com.github.mytv.bv.ui.feature.pgc.PgcScreen
 import com.github.mytv.bv.ui.navigation.HistoryRoute
 import com.github.mytv.bv.ui.navigation.SearchRoute
 import com.github.mytv.bv.ui.navigation.TopLevel
@@ -81,7 +83,7 @@ private val TabletSectionExtra = 18.dp - TabletGridGap
 
 /**
  * 平板首页（原型 homeTablet）：导航轨由外壳提供；右侧 Column(padding start 8 / end 28 / top 20, spacedBy 18)：
- * 搜索框(440) + 标签（推荐 热门 分区）+ 头像，下面是 Adaptive(180) 网格。
+ * 搜索框(440) + 标签（推荐 热门 分区 影视 直播）+ 头像，下面是 Adaptive(180) 网格。
  * 标签页、分区与网格状态由 [HomeScreen] 持有，折叠形态切换时保持。
  */
 @Composable
@@ -138,7 +140,9 @@ internal fun HomeTablet(
             when (page) {
                 PageRecommend -> TabletRecommendPage(nav, state, recommendGrid)
                 PagePopular -> TabletPopularPage(nav, state, popularGrid)
-                else -> TabletRegionPage(nav, state, names, region, onRegion = onRegion)
+                PageRegion -> TabletRegionPage(nav, state, names, region, onRegion = onRegion)
+                PagePgc -> PgcScreen(nav, embedded = true)
+                PageLive -> LiveScreen(nav, embedded = true)
             }
         }
     }

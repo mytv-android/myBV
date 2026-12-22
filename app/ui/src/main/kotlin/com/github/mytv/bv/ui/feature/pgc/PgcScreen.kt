@@ -34,7 +34,13 @@ internal class PgcUiState(
  * 数据：Pgc*ViewModel（旧电视 PgcContent / PgcScaffold：轮播 + 推荐 feed）、SeasonRepository.getTimeline（时间表）。
  */
 @Composable
-fun PgcScreen(nav: NavController) {
+fun PgcScreen(
+    nav: NavController,
+    embedded: Boolean = false,
+    compact: Boolean = false,
+    tvEntryPending: Boolean? = null,
+    onTvEntryDone: () -> Unit = {},
+) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     val type = PgcTabs[tab]
     val vm = pgcViewModel(type)
@@ -57,12 +63,13 @@ fun PgcScreen(nav: NavController) {
     )
     val layout = LocalDeviceProfile.current.layout
     // 竖向分隔（书本半开 / 双屏跨屏）：分类导航与内容各占一块逻辑屏
-    val foldPanes = rememberFoldPanes()?.takeIf { it.vertical && it.isUsable(300.dp) }
+    val foldPanes = rememberFoldPanes()?.takeIf { !embedded && it.vertical && it.isUsable(300.dp) }
 
     when {
+        compact -> PgcPhone(nav, state, embedded = embedded)
         foldPanes != null && layout != DeviceLayout.Tv -> PgcTablet(nav, state, foldPanes = foldPanes)
-        layout == DeviceLayout.Phone -> PgcPhone(nav, state)
-        layout == DeviceLayout.Tablet -> PgcTablet(nav, state)
-        else -> PgcTv(nav, state)
+        layout == DeviceLayout.Phone -> PgcPhone(nav, state, embedded = embedded)
+        layout == DeviceLayout.Tablet -> PgcTablet(nav, state, embedded = embedded)
+        else -> PgcTv(nav, state, embedded, tvEntryPending, onTvEntryDone)
     }
 }

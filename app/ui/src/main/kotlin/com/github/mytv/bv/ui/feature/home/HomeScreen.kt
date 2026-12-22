@@ -84,7 +84,9 @@ fun HomeScreen(nav: NavController) {
     }
 }
 
-/** 首页标签页（推荐 / 热门 / 分区）的共用索引，折叠前后保持。 */
+/** 首页标签页（推荐 / 热门 / 分区 / 影视 / 直播）的共用索引，折叠前后保持。 */
 internal const val PageRecommend = 0
 internal const val PagePopular = 1
 internal const val PageRegion = 2
+internal const val PagePgc = 3
+internal const val PageLive = 4

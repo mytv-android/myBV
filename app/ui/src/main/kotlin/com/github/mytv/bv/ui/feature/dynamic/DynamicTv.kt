@@ -126,7 +126,15 @@ internal fun DynamicTv(state: DynamicPageState, actions: DynamicActions) {
                     style = BvType.PageTitle,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
-                if (state.isLogin && !state.videoOnly) {
+                if (state.videoOnly) {
+                    PureHomeTabs(
+                        onLive = actions.onLive,
+                        modifier = Modifier
+                            .focusRequester(chipsRequester)
+                            .focusRestorer()
+                            .focusGroup(),
+                    )
+                } else if (state.isLogin) {
                     Row(
                         Modifier
                             .focusRequester(chipsRequester)

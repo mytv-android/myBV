@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -47,9 +48,11 @@ import dev.aaa1115910.biliapi.entity.user.DynamicItem
 import dev.aaa1115910.biliapi.entity.user.DynamicType
 import dev.aaa1115910.biliapi.entity.user.FollowedUser
 import com.github.mytv.bv.appui.R
+import com.github.mytv.bv.ui.designsystem.adaptive.LocalDeviceProfile
 import com.github.mytv.bv.ui.designsystem.component.AvatarShape
 import com.github.mytv.bv.ui.designsystem.component.BvAvatar
 import com.github.mytv.bv.ui.designsystem.component.BvButton
+import com.github.mytv.bv.ui.designsystem.component.BvChip
 import com.github.mytv.bv.ui.designsystem.component.toComposeShape
 import com.github.mytv.bv.ui.designsystem.component.safeLazyKey
 import com.github.mytv.bv.ui.designsystem.focus.bvFocus
@@ -79,6 +82,26 @@ internal enum class DynamicKind(@param:StringRes val label: Int) {
             Video -> type == DynamicType.Av || type == DynamicType.Pgc
             Image -> type == DynamicType.Draw || type == DynamicType.Article || type == DynamicType.Word
         }
+    }
+}
+
+/** 纯净模式首页只保留关注视频与关注主播；直播作为二级页打开。 */
+@Composable
+internal fun PureHomeTabs(onLive: () -> Unit, modifier: Modifier = Modifier) {
+    val selectOnFocus = LocalDeviceProfile.current.isTv
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        BvChip(
+            text = stringResource(R.string.home_tab_following),
+            selected = true,
+            onClick = {},
+            selectOnFocus = selectOnFocus,
+        )
+        BvChip(
+            text = stringResource(R.string.nav_live),
+            selected = false,
+            onClick = onLive,
+            selectOnFocus = selectOnFocus,
+        )
     }
 }
 

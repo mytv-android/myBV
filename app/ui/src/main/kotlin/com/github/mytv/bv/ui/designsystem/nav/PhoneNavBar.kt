@@ -22,7 +22,7 @@ import com.github.mytv.bv.ui.navigation.TopLevel
 import com.github.mytv.bv.ui.puremode.LocalPureMode
 
 /**
- * 原型 `.m-nbar`：ShortNavigationBar（surfaceContainer），5 项。图标 24dp 在 56×32 全圆角指示器里，
+ * 原型 `.m-nbar`：ShortNavigationBar（surfaceContainer），一级入口。图标 24dp 在 56×32 全圆角指示器里，
  * 选中指示器 secondaryContainer；标签 11sp，选中 onSurface Bold。
  * overVideo = true（刷刷页）：黑 α0.72，未选中白 α0.7，选中标签白色。
  */

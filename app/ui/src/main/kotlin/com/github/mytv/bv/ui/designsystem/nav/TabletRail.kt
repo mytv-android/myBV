@@ -54,7 +54,7 @@ import com.github.mytv.bv.ui.puremode.LocalPureMode
 import kotlinx.coroutines.launch
 
 /**
- * 原型 `.m-rail`：收起 96dp（菜单按钮 + 56dp 搜索 FAB + 5 个入口 + 底部设置）；
+ * 原型 `.m-rail`：收起 96dp（菜单按钮 + 56dp 搜索 FAB + 一级入口 + 底部设置）；
  * 展开 220dp（`.m-rail.wide`，扩展型 FAB + 横排 52dp 高的入口）。收起时点菜单按钮弹出模态展开导航轨。
  * current == null 时不选中任何项（例如搜索页）。
  */
