@@ -55,6 +55,9 @@ object CdnSpeedTester {
         val measuredAtMs: Long
     )
 
+    /** 给诊断工具的结果只含 host 和分数，不带签名 URL。0 表示探测失败。 */
+    data class Measurement(val host: String, val bytesPerSecond: Long)
+
     private val hostScores = ConcurrentHashMap<String, HostScore>()
 
     /** 复用播放器的进程级 client（共享连接池），只派生短超时 */
@@ -103,6 +106,17 @@ object CdnSpeedTester {
                 val scores = ranked.joinToString { url -> "${hostOf(url)}=${scoreOf(url) ?: -1}" }
                 logger.fInfo { "CDN speed rank: $scores" }
             }
+        }
+    }
+
+    suspend fun rankWithScores(
+        urls: List<String>,
+        userAgent: String? = null,
+        referer: String? = null,
+    ): List<Measurement> {
+        val ranked = rank(urls, userAgent, referer)
+        return ranked.map(::hostOf).distinct().map { host ->
+            Measurement(host, hostScores[host]?.bytesPerSecond ?: 0L)
         }
     }
 

@@ -34,6 +34,8 @@ import com.github.mytv.bv.entity.proxy.ProxyArea
 import com.github.mytv.bv.player.danmaku.DanmakuView
 import com.github.mytv.bv.ui.designsystem.adaptive.DeviceLayout
 import com.github.mytv.bv.ui.designsystem.adaptive.LocalDeviceProfile
+import com.github.mytv.bv.harness.PlaybackSessionRegistry
+import com.github.mytv.bv.ui.feature.harness.attachHarnessPlayer
 import com.github.mytv.bv.ui.feature.video.CommentPicturePreviewerHost
 import com.github.mytv.bv.ui.feature.video.EpisodeUrlPrefix
 import com.github.mytv.bv.ui.feature.video.SeasonUrlPrefix
@@ -106,7 +108,9 @@ fun PlayerScreen(nav: NavController, route: PlayerRoute) {
 
     DisposableEffect(videoPlayer) {
         playerVm.videoPlayer = videoPlayer
+        val harnessSession = playerVm.attachHarnessPlayer(videoPlayer)
         onDispose {
+            PlaybackSessionRegistry.detach(harnessSession, videoPlayer)
             if (playerVm.videoPlayer === videoPlayer) playerVm.videoPlayer = null
             videoPlayer.release()
         }

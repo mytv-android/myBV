@@ -21,6 +21,9 @@ import com.github.mytv.bv.dataStore
 import com.github.mytv.bv.entity.AuthData
 import com.github.mytv.bv.entity.db.SearchHistoryDB
 import com.github.mytv.bv.entity.db.UserDB
+import com.github.mytv.bv.harness.HarnessController
+import com.github.mytv.bv.harness.HarnessKeyStore
+import com.github.mytv.bv.harness.HarnessSessionStore
 import com.github.mytv.bv.migration.LegacyDataMigrator
 import com.github.mytv.bv.offline.OfflineDatabase
 import com.github.mytv.bv.offline.OfflineManager
@@ -83,6 +86,9 @@ class BackupManager(
     private val ruleStore: DanmakuRuleStore,
     private val pureMode: PureModeRepository,
     private val offlineManager: OfflineManager,
+    private val harnessController: HarnessController,
+    private val harnessSessions: HarnessSessionStore,
+    private val harnessKeys: HarnessKeyStore,
 ) {
     private val logger = KotlinLogging.logger { }
     private val context: Context get() = BVApp.context
@@ -400,6 +406,9 @@ class BackupManager(
         context.dataStore.edit { prefs ->
             prefs.asMap().keys.filterNot { BackupKeys.survivesClear(it.name) }.forEach { prefs.remove(it) }
         }
+        harnessController.resetLocalData()
+        harnessSessions.clear()
+        harnessKeys.clearMemory()
         reloadLogin()
     }
 

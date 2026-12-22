@@ -27,6 +27,8 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import dev.aaa1115910.biliapi.repositories.VideoDetailRepository
+import com.github.mytv.bv.harness.HarnessOverlayState
+import com.github.mytv.bv.harness.PlaybackSessionRegistry
 import com.github.mytv.bv.player.danmaku.DanmakuView
 import com.github.mytv.bv.player.entity.VideoListItemData
 import com.github.mytv.bv.player.entity.VideoListInteractiveNode
@@ -37,6 +39,7 @@ import com.github.mytv.bv.ui.feature.player.BvPlayerHost
 import com.github.mytv.bv.ui.feature.player.PlayRequest
 import com.github.mytv.bv.ui.feature.player.createVideoPlayer
 import com.github.mytv.bv.ui.feature.player.findActivity
+import com.github.mytv.bv.ui.feature.harness.attachHarnessPlayer
 import com.github.mytv.bv.ui.feature.player.startPlayback
 import com.github.mytv.bv.util.Prefs
 import com.github.mytv.bv.viewmodel.VideoPlayerV3ViewModel
@@ -196,12 +199,17 @@ internal fun TouchDetailHost(
     // 离开详情页：退出全屏并恢复屏幕方向
     DisposableEffect(activity) {
         onDispose {
+            HarnessOverlayState.detailFullscreen.value = false
             holder.fullscreen = false
             activity?.requestedOrientation = originalOrientation
         }
     }
 
     BackHandler(enabled = fullscreen) { exitFullscreen() }
+
+    LaunchedEffect(fullscreen) {
+        HarnessOverlayState.detailFullscreen.value = fullscreen
+    }
 
     val latestArgs by rememberUpdatedState(args)
     val latestEnter by rememberUpdatedState(enterFullscreen)
@@ -283,7 +291,9 @@ private fun DetailEmbeddedPlayer(
 
     DisposableEffect(videoPlayer) {
         playerVm.videoPlayer = videoPlayer
+        val harnessSession = playerVm.attachHarnessPlayer(videoPlayer)
         onDispose {
+            PlaybackSessionRegistry.detach(harnessSession, videoPlayer)
             if (playerVm.videoPlayer === videoPlayer) playerVm.videoPlayer = null
             videoPlayer.release()
         }

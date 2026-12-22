@@ -151,13 +151,20 @@ object LogCatcherUtil {
 
     private fun OutputStreamWriter.writeLogcat() {
         appendLine("======== Logs ========")
-        val process = ProcessBuilder("logcat", "-t", "10000", "-v", "threadtime")
-            .redirectErrorStream(true)
-            .start()
+        readLogcatLines { appendLine(it) }
+    }
+
+    /** 同步读取并结束 logcat；调用方负责 IO 线程、行数上限和脱敏。 */
+    fun readLogcatLines(tail: Int = 10000, pidOnly: Boolean = false, onLine: (String) -> Unit) {
+        val command = mutableListOf("logcat", "-d", "-t", tail.coerceIn(1, 10000).toString(), "-v", "threadtime")
+        if (pidOnly && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.N) {
+            command += "--pid=${android.os.Process.myPid()}"
+        }
+        val process = ProcessBuilder(command).redirectErrorStream(true).start()
         try {
             process.inputStream.bufferedReader().use { reader ->
                 reader.forEachLine { line ->
-                    if (!LIBC_ACCESS_DENIED.containsMatchIn(line)) appendLine(line)
+                    if (!LIBC_ACCESS_DENIED.containsMatchIn(line)) onLine(line)
                 }
             }
         } finally {

@@ -43,6 +43,7 @@ object BackupKeys {
 
     private const val WEB_DAV_PREFIX = "webdav_"
     private const val ROLE_PREFIX = "account_role_"
+    private const val HARNESS_PREFIX = "myharness_"
 
     /** 每行一条，合并时按行去重 */
     private const val LINE = '\n'
@@ -78,6 +79,7 @@ object BackupKeys {
         !isRule(name) &&
         !name.startsWith(WEB_DAV_PREFIX) &&
         !name.startsWith(ROLE_PREFIX) &&
+        !name.startsWith(HARNESS_PREFIX) &&
         secretWords.none { name.contains(it, ignoreCase = true) }
 
     /** 「重置设置」清掉的键：比能备份的多出只属于这台设备的那几项 */

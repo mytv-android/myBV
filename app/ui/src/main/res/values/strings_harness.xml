@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="me_harness">myHarness</string>
+    <string name="me_harness_sub">接入你的 LLM，诊断播放、改设置、找视频</string>
+</resources>

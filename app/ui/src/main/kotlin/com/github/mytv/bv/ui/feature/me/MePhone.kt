@@ -61,6 +61,15 @@ internal fun MePhone(nav: NavController, state: MeState, onLogout: () -> Unit) {
     ) {
         MeHeader(state, onLogin = { nav.navigate(LoginRoute) })
 
+        ColorTile(
+            title = stringResource(MeEntry.Harness.title),
+            subtitle = stringResource(R.string.me_harness_sub),
+            icon = MeEntry.Harness.icon(),
+            role = MeEntry.Harness.role,
+            onClick = { nav.navigate(MeEntry.Harness.route) },
+            modifier = Modifier.fillMaxWidth(),
+        )
+
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             MeEntry.tiles(LocalPureMode.current.enabled).chunked(2).forEach { pair ->
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {

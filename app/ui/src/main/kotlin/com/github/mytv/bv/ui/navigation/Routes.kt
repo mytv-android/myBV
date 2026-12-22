@@ -11,6 +11,8 @@ import kotlinx.serialization.Serializable
 @Serializable data class LivePlayerRoute(val roomId: Int)
 @Serializable data object DynamicRoute
 @Serializable data object MeRoute
+/** "" = 会话；"settings" = LLM 端点；"agents" = Agent 与 Skill。 */
+@Serializable data class HarnessRoute(val section: String = "")
 @Serializable data class SearchRoute(val query: String = "")
 @Serializable data class VideoRoute(val aid: Long)
 @Serializable data class SeasonRoute(val seasonId: Int? = null, val epId: Int? = null)

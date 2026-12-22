@@ -34,6 +34,7 @@ import com.github.mytv.bv.ui.navigation.AccountsRoute
 import com.github.mytv.bv.ui.navigation.FavoriteRoute
 import com.github.mytv.bv.ui.navigation.FollowingRoute
 import com.github.mytv.bv.ui.navigation.FollowingSeasonRoute
+import com.github.mytv.bv.ui.navigation.HarnessRoute
 import com.github.mytv.bv.ui.navigation.HistoryRoute
 import com.github.mytv.bv.ui.navigation.MessagesRoute
 import com.github.mytv.bv.ui.navigation.OfflineRoute
@@ -56,6 +57,7 @@ internal enum class MeEntry(
     val role: TileRole,
     val route: Any,
 ) {
+    Harness(R.string.me_harness, { painterResource(R.drawable.ic_myharness_24) }, TileRole.Primary, HarnessRoute()),
     History(R.string.me_history, { painterResource(R.drawable.ic_history_24) }, TileRole.Primary, HistoryRoute),
     Favorite(R.string.me_favorite, { painterResource(R.drawable.ic_star_24) }, TileRole.Tertiary, FavoriteRoute),
     ToView(R.string.me_toview, { painterResource(R.drawable.ic_watch_later_24) }, TileRole.Secondary, ToViewRoute),
@@ -66,7 +68,7 @@ internal enum class MeEntry(
     Accounts(R.string.me_accounts, { painterResource(R.drawable.ic_shield_24) }, TileRole.Primary, AccountsRoute);
 
     /** 平板 / 折叠屏右栏里没有对应内容，点了直接打开页面 */
-    val opensPage: Boolean get() = this == Offline || this == Messages
+    val opensPage: Boolean get() = this == Harness || this == Offline || this == Messages
 
     companion object {
         /** 四个彩色入口卡（手机 2×2、电视一行 4 个）。 */
@@ -157,6 +159,7 @@ internal class MeState(
 /** 入口的副标题（未登录或还没取到数据时为空）。[tablet] 时「关注」用「N 位 UP 主」。 */
 @Composable
 internal fun MeState.subtitle(entry: MeEntry, tablet: Boolean = false): String = when (entry) {
+    MeEntry.Harness -> stringResource(R.string.me_harness_sub)
     MeEntry.History -> if (isLogin && (historySnapshot.isNotEmpty() || data.noMore)) {
         stringResource(R.string.me_history_sub, todayCount())
     } else ""

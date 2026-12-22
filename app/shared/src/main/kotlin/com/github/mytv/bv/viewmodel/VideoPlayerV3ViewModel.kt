@@ -60,6 +60,7 @@ import com.github.mytv.bv.repository.loadEngineDanmakus
 import com.github.mytv.bv.repository.PlayUrlResolver
 import com.github.mytv.bv.repository.PlaybackCdnController
 import com.github.mytv.bv.repository.VideoInfoRepository
+import com.github.mytv.bv.util.CdnSpeedTester
 import com.github.mytv.bv.util.GeetestSession
 import com.github.mytv.bv.util.GeetestSubmitResult
 import com.github.mytv.bv.util.HistoryPrefs
@@ -982,6 +983,25 @@ class VideoPlayerV3ViewModel(
         withContext(Dispatchers.Main) {
             this@VideoPlayerV3ViewModel.currentVideoCodec = codecSelection.selected
         }
+    }
+
+    suspend fun measureCurrentCdns(): List<CdnSpeedTester.Measurement> {
+        val data = playData ?: throw IllegalStateException("当前还没有可测速的播放地址")
+        val streams = playUrlResolver.selectStreams(
+            playData = data,
+            qn = currentQuality.code,
+            codec = currentVideoCodec,
+            audio = currentAudio,
+            apiType = Prefs.apiType,
+            proxyArea = proxyArea,
+        )
+        val context = BVApp.context
+        val (ua, referer) = when (Prefs.apiType) {
+            ApiType.Web -> context.getString(com.github.mytv.bv.R.string.video_player_user_agent_http) to
+                context.getString(com.github.mytv.bv.R.string.video_player_referer)
+            ApiType.App -> context.getString(com.github.mytv.bv.R.string.video_player_user_agent_client) to null
+        }
+        return CdnSpeedTester.rankWithScores(streams.videoUrls, ua, referer)
     }
 
     suspend fun playQuality(

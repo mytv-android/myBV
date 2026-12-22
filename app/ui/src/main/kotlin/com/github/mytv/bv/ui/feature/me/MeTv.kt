@@ -86,6 +86,13 @@ internal fun MeTv(nav: NavController, state: MeState, onLogout: () -> Unit) {
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 BvButton(
+                    text = stringResource(R.string.me_harness),
+                    onClick = { nav.navigate(MeEntry.Harness.route) },
+                    modifier = remember(memory) { memory.item("harness") },
+                    style = BvButtonStyle.Tonal,
+                    icon = painterResource(R.drawable.ic_myharness_24),
+                )
+                BvButton(
                     text = if (state.unread > 0) {
                         stringResource(R.string.me_messages_count, state.unread.coerceAtMost(999))
                     } else stringResource(R.string.me_messages),

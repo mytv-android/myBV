@@ -38,6 +38,7 @@ import com.github.mytv.bv.ui.feature.following.FollowingScreen
 import com.github.mytv.bv.ui.feature.following.FollowingSeasonScreen
 import com.github.mytv.bv.ui.feature.history.HistoryScreen
 import com.github.mytv.bv.ui.feature.home.HomeScreen
+import com.github.mytv.bv.ui.feature.harness.HarnessScreen
 import com.github.mytv.bv.ui.feature.live.LivePlayerScreen
 import com.github.mytv.bv.ui.feature.live.LiveScreen
 import com.github.mytv.bv.ui.feature.login.LoginScreen
@@ -154,6 +155,7 @@ fun BvNavHost(nav: NavHostController, modifier: Modifier = Modifier) {
         composable<LivePlayerRoute> { Screen { LivePlayerScreen(nav, it.toRoute()) } }
         composable<DynamicRoute> { Screen { DynamicScreen(nav) } }
         composable<MeRoute> { Screen { MeScreen(nav) } }
+        composable<HarnessRoute> { Screen { HarnessScreen(nav, it.toRoute()) } }
         composable<SearchRoute> { Screen { SearchScreen(nav, it.toRoute()) } }
         composable<VideoRoute> { Screen { VideoDetailScreen(nav, it.toRoute()) } }
         composable<SeasonRoute> {

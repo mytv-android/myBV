@@ -56,6 +56,7 @@ import com.github.mytv.bv.ui.designsystem.nav.TabletRail
 import com.github.mytv.bv.ui.designsystem.nav.TvRail
 import com.github.mytv.bv.ui.designsystem.nav.TvRailTarget
 import com.github.mytv.bv.ui.feature.comment.LocalLinkNavigator
+import com.github.mytv.bv.ui.feature.harness.HarnessFloatingEntry
 import com.github.mytv.bv.ui.feature.settings.UpdatePillHost
 import com.github.mytv.bv.viewmodel.UserViewModel
 import com.github.mytv.bv.util.AppScope
@@ -266,6 +267,11 @@ fun AppShell(nav: NavHostController) {
                     },
                 )
             }
+            HarnessFloatingEntry(
+                nav = nav,
+                destination = destination,
+                bottomBarPadding = if (showBar) barPadding else 0.dp,
+            )
             // 更新下载中的非模态进度条：浮在所有页面之上，不拦截焦点和按键
             UpdatePillHost(bottomBarPadding = if (showBar) barPadding else 0.dp)
             if (showTvRail) {

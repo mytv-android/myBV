@@ -12,6 +12,7 @@ class BackupKeysTest {
             "il", "uid", "sid", "sd", "bj", "ucm", "ted", "access_token", "refresh_token",
             "web_extra_cookies", "sponsor_block_user_id", "pure_mode_guard_lock",
             "webdav_password", "webdav_url", "account_role_play", "some_new_token", "myPassword",
+            "myharness_config", "myharness_key_endpoint-id",
         ).forEach { assertFalse(BackupKeys.isSetting(it), it) }
     }
 
