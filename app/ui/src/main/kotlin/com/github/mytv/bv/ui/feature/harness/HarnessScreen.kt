@@ -9,12 +9,14 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -91,7 +93,7 @@ fun HarnessScreen(nav: NavController, route: HarnessRoute) {
         }
     }
     if (panes == null && profile.layout == DeviceLayout.Phone) {
-        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).windowInsetsPadding(WindowInsets.statusBars)) {
+        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical))) {
             content()
         }
     } else {
@@ -104,13 +106,13 @@ fun HarnessScreen(nav: NavController, route: HarnessRoute) {
         }
         if (panes != null) {
             if (panes.vertical) {
-                Row(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).windowInsetsPadding(WindowInsets.statusBars)) {
+                Row(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical))) {
                     Box(Modifier.width(panes.first).fillMaxHeight()) { sidebar() }
                     Spacer(Modifier.width(panes.hinge).fillMaxHeight())
                     Box(Modifier.width(panes.second).fillMaxHeight()) { content() }
                 }
             } else {
-                Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).windowInsetsPadding(WindowInsets.statusBars)) {
+                Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical))) {
                     Box(Modifier.height(panes.first).fillMaxWidth()) { sidebar() }
                     Spacer(Modifier.height(panes.hinge).fillMaxWidth())
                     Box(Modifier.height(panes.second).fillMaxWidth()) { content() }
@@ -118,7 +120,7 @@ fun HarnessScreen(nav: NavController, route: HarnessRoute) {
             }
         } else {
             Row(
-                Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).windowInsetsPadding(WindowInsets.statusBars)
+                Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical))
                     .padding(start = if (profile.isTv) 48.dp else 16.dp, top = if (profile.isTv) 27.dp else 12.dp, end = if (profile.isTv) 48.dp else 16.dp, bottom = if (profile.isTv) 27.dp else 0.dp),
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
             ) {

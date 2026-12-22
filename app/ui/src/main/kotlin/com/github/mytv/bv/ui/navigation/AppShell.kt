@@ -170,7 +170,8 @@ fun AppShell(nav: NavHostController) {
     val showTvRail = isTv && (current != null || onSearchPage)
     // 刷刷全屏播放时导航轨自动隐藏；← 或左缘手势通过 LocalTvRailReveal 把它唤回
     val hideTvRail = isTv && current == TopLevel.Shorts
-    val barPadding = 64.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val barPadding = 64.dp + navBarBottom
     // 折叠边在窗口坐标里定位，内容区从导航轨右侧开始，分区时要扣掉这段偏移
     val contentStartInset = if (showTabletRail) {
         if (profile.navKind == NavKind.RailExpanded) 220.dp else 96.dp
@@ -270,7 +271,7 @@ fun AppShell(nav: NavHostController) {
             HarnessFloatingEntry(
                 nav = nav,
                 destination = destination,
-                bottomBarPadding = if (showBar) barPadding else 0.dp,
+                bottomBarPadding = if (showBar) barPadding else navBarBottom,
             )
             // 更新下载中的非模态进度条：浮在所有页面之上，不拦截焦点和按键
             UpdatePillHost(bottomBarPadding = if (showBar) barPadding else 0.dp)
