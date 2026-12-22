@@ -139,58 +139,18 @@ internal fun VideoDetailTablet(
             if (ui.seasons.size > 1) {
                 DetailSeasonChips(ui, callbacks.onSeasonSelect, contentPadding = PaddingValues(0.dp))
             }
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+            if (leftWidth >= OneLineWidth) {
                 Row(
-                    Modifier.weight(1f),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    BvAvatar(
-                        url = ui.upFace,
-                        size = 44.dp,
-                        fallbackText = ui.upName,
-                        modifier = Modifier.clickable(onClick = callbacks.onUpClick),
-                    )
-                    Column(
-                        Modifier
-                            .weight(1f, fill = false)
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null,
-                                onClick = callbacks.onUpClick,
-                            ),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                    ) {
-                        Text(
-                            ui.upName,
-                            style = BvType.Body.copy(fontWeight = FontWeight.Bold),
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        if (ui.metaTablet.isNotEmpty()) {
-                            Text(
-                                ui.metaTablet,
-                                style = BvType.Meta,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-                    if (follow != null && follow.followed != null) {
-                        DetailFollowButton(
-                            follow = follow,
-                            onClick = callbacks.onFollowClick,
-                            modifier = Modifier.padding(start = 8.dp),
-                        )
-                    }
+                    DetailOwnerRow(ui, follow, callbacks, Modifier.weight(1f))
+                    ActionButtonGroup(actionItems, Modifier.width(330.dp))
                 }
-                ActionButtonGroup(actionItems, Modifier.width(330.dp))
+            } else {
+                // 折叠屏上左栏窄，挤在一行里名字和关注按钮就没地方了
+                DetailOwnerRow(ui, follow, callbacks)
+                ActionButtonGroup(actionItems, Modifier.fillMaxWidth())
             }
             ui.rows.forEach { row ->
                 if (ui.rows.size > 1 || row.action != null) {
@@ -268,6 +228,65 @@ internal fun VideoDetailTablet(
                     item(key = "end") { Box(Modifier.height(8.dp)) }
                 }
             }
+        }
+    }
+}
+
+/** 左栏有这么宽，UP 主和操作按钮才放在一行 */
+private val OneLineWidth = 600.dp
+
+/** 头像、名字、数据和关注按钮，点头像或名字打开空间。平板和桌面半开共用。 */
+@Composable
+internal fun DetailOwnerRow(
+    ui: DetailUi,
+    follow: DetailFollow?,
+    callbacks: DetailCallbacks,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        BvAvatar(
+            url = ui.upFace,
+            size = 44.dp,
+            fallbackText = ui.upName,
+            modifier = Modifier.clickable(onClick = callbacks.onUpClick),
+        )
+        Column(
+            Modifier
+                .weight(1f, fill = false)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = callbacks.onUpClick,
+                ),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                ui.upName,
+                style = BvType.Body.copy(fontWeight = FontWeight.Bold),
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (ui.metaTablet.isNotEmpty()) {
+                Text(
+                    ui.metaTablet,
+                    style = BvType.Meta,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        if (follow != null && follow.followed != null) {
+            DetailFollowButton(
+                follow = follow,
+                onClick = callbacks.onFollowClick,
+                modifier = Modifier.padding(start = 8.dp),
+            )
         }
     }
 }

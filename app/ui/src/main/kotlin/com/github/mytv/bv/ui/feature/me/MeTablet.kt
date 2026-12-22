@@ -1,6 +1,7 @@
 package com.github.mytv.bv.ui.feature.me
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -296,8 +297,15 @@ private fun ColumnScope.HistoryPane(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        PaneTitle(stringResource(R.string.me_history), Modifier.weight(1f, fill = false))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        PaneTitle(stringResource(R.string.me_history))
+        // 折叠屏半开时右栏只有半屏宽，标签放不下就左右滑，标题始终写全
+        Row(
+            Modifier
+                .weight(1f, fill = false)
+                .padding(start = 16.dp)
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             // 纯净模式下只剩已关注 UP 主的视频，「全部 / 视频 / 番剧」没有可筛的
             if (!pure) {
                 HistoryFilter.entries.forEach { item ->

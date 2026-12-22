@@ -13,12 +13,10 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
@@ -35,14 +33,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.github.mytv.bv.appui.R
 import com.github.mytv.bv.ui.designsystem.adaptive.FoldPanes
 import com.github.mytv.bv.ui.designsystem.component.ActionButtonGroup
 import com.github.mytv.bv.ui.designsystem.component.ActionItem
-import com.github.mytv.bv.ui.designsystem.component.BvAvatar
 import com.github.mytv.bv.ui.designsystem.component.BvIconButton
 import com.github.mytv.bv.ui.designsystem.component.SectionHeader
 import com.github.mytv.bv.ui.designsystem.component.WavyProgress
@@ -174,41 +169,7 @@ private fun TabletopInfoPane(
         if (ui.seasons.size > 1) {
             DetailSeasonChips(ui, callbacks.onSeasonSelect, contentPadding = PaddingValues(0.dp))
         }
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            BvAvatar(
-                url = ui.upFace,
-                size = 44.dp,
-                fallbackText = ui.upName,
-            )
-            Column(
-                Modifier.weight(1f, fill = false),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                Text(
-                    ui.upName,
-                    style = BvType.Body.copy(fontWeight = FontWeight.Bold),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (ui.metaTablet.isNotEmpty()) {
-                    Text(
-                        ui.metaTablet,
-                        style = BvType.Meta,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-            if (follow != null && follow.followed != null) {
-                DetailFollowButton(follow = follow, onClick = callbacks.onFollowClick)
-            }
-        }
+        DetailOwnerRow(ui, follow, callbacks)
         ActionButtonGroup(actionItems, Modifier.fillMaxWidth())
         ui.rows.forEach { row ->
             if (ui.rows.size > 1 || row.action != null) {
