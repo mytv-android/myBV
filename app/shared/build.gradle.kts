@@ -128,7 +128,6 @@ dependencies {
     api(libs.coil.compose)
     api(libs.coil.gif)
     api(libs.coil.svg)
-    api(libs.firebase.analytics)
     api(libs.firebase.crashlytics)
     api(libs.geetest.sensebot)
     api(libs.koin.android)

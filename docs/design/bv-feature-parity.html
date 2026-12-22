@@ -376,7 +376,7 @@ main[data-dev="phone"] .shot:not([data-dev="phone"]), main[data-dev="fold"] .sho
 
 <section id="license">
   <div class="sh"><h2>许可证核对</h2><p>myBV 已从 MIT 改为 AGPL-3.0，此前公开的版本仍按 MIT 提供。下面逐个核对参考项目和组件能不能放进来。</p></div>
-  <div class="verdict"><h3>改成 AGPL-3.0 以后，谁的代码能用</h3><ul class="c"><li><b>三个 MIT 上游可以。</b>条件是保留它们的版权和许可声明，已写进 THIRD_PARTY_NOTICES.md。</li><li><b>PiliPlus 可以。</b>它是 GPL-3.0，能和 AGPL-3.0 合并。LiLite 的很多功能移植自它，需要参考实现时看这一份。</li><li><b>LiLite 不行。</b>PolyForm Noncommercial 1.0.0 只许非商业使用，AGPL-3.0 不接受这种附加限制。功能可以照着做，代码要自己写。</li><li><b>两个闭源 SDK 有冲突。</b>极验和 Firebase Analytics 不能随 AGPL-3.0 一起开源，要加一条链接例外，或者换掉。</li></ul></div>
+  <div class="verdict"><h3>改成 AGPL-3.0 以后，谁的代码能用</h3><ul class="c"><li><b>三个 MIT 上游可以。</b>条件是保留它们的版权和许可声明，已写进 THIRD_PARTY_NOTICES.md。</li><li><b>PiliPlus 可以。</b>它是 GPL-3.0，能和 AGPL-3.0 合并。LiLite 的很多功能移植自它，需要参考实现时看这一份。</li><li><b>LiLite 不行。</b>PolyForm Noncommercial 1.0.0 只许非商业使用，AGPL-3.0 不接受这种附加限制。功能可以照着做，代码要自己写。</li><li><b>还有两处闭源依赖。</b>极验保留。Crashlytics 本身是 Apache-2.0，但会带上谷歌的闭源基础库。这两处要加一条链接例外。Firebase Analytics 已移除。</li></ul></div>
   <div class="tw wide"><table><thead><tr><th>项目</th><th>许可证</th><th>版权行</th><th>和 myBV 的关系</th><th>状态</th></tr></thead><tbody>
     <tr><td>myBV</td><td>AGPL-3.0</td><td>各贡献者</td><td>本项目</td><td>LICENSE 和 README 已改，App 内要放源代码入口</td></tr>
     <tr><td>aaa1115910/bv</td><td>MIT</td><td>© 2022 aaa1115910</td><td>改写过代码</td><td>声明已保留，声明页要列出</td></tr>
@@ -385,7 +385,8 @@ main[data-dev="phone"] .shot:not([data-dev="phone"]), main[data-dev="fold"] .sho
     <tr><td>liuliuya2333/LiLite</td><td>PolyForm Noncommercial 1.0.0</td><td>© 2026 liuliuya</td><td>参考项目</td><td>README 和声明页列入参考项目</td></tr>
     <tr><td>PiliPlus</td><td>GPL-3.0</td><td>以仓库为准</td><td>LiLite 的上游，目前没用到</td><td>用到代码时再列入，并保留版权</td></tr>
     <tr><td>jvziyaoyao/scale</td><td>Apache-2.0</td><td>以仓库为准</td><td>图片查看器的代码和它同源</td><td>现在没有署名，要补</td></tr>
-    <tr><td>极验、Firebase Analytics</td><td>专有</td><td>各自厂商</td><td>登录验证，使用统计</td><td>要加链接例外，或换掉</td></tr>
+    <tr><td>极验</td><td>专有</td><td>厂商</td><td>登录和风控的验证码</td><td>保留，要加链接例外</td></tr>
+    <tr><td>Firebase Crashlytics</td><td>Apache-2.0</td><td>Google</td><td>崩溃上报，可在“关于”里关掉</td><td>依赖的 play-services 基础库是闭源的，要加链接例外</td></tr>
   </tbody></table></div>
 </section>
 
@@ -498,7 +499,7 @@ myBV 以 AGPL-3.0 发布，参考了以下项目：
 <section id="open">
   <div class="sh"><h2>待确认</h2><p>这些不影响看设计，但动手前要查清。</p></div>
   <ul class="c" style="font-size:14.5px;max-width:80ch">
-    <li><b>闭源 SDK 和 AGPL-3.0。</b>极验用在短信登录和风控验证，Firebase 用在崩溃上报和统计。建议在 README 加一条例外，写明允许和这两个 SDK 一起分发，这要由版权所有者决定。</li>
+    <li><b>闭源 SDK 和 AGPL-3.0。</b>极验用在短信登录和风控验证，保留。Crashlytics 用在崩溃上报，会带上闭源的 play-services 基础库。建议在 README 加一条例外，写明允许和它们一起分发，这要由版权所有者决定。使用统计（Firebase Analytics）已移除。</li>
     <li><b>弹幕引擎的来源。</b>提交记录写着移植自 fantasytyx/bv，但再往上游，和 cat3399/blbl 的弹幕代码有部分相似，而那个仓库没有标明许可证。相似程度不足以下结论，需要核对历史。</li>
     <li><b>FFmpeg 解码库。</b>随 App 分发的 <code>ffmpegDecoder</code> 是 LGPL 还是 GPL，取决于编译选项，要查编译记录后再写进声明页。</li>
     <li><b>gRPC 协议文件。</b>出处还没查到。</li>

@@ -66,7 +66,7 @@ GitHub Actions 使用以下 secrets（与 myMusic 相同）：
 
 - `SIGNING_PROPERTIES`：base64 后的 `signing.properties`，包含 `storeFile`、`storePassword`、`keyAlias`、`keyPassword`
 - `SIGN_KEY`：base64 后的 keystore，解码为 `keystore.jks`
-- `GOOGLE_SERVICES_JSON`（可选）：Firebase 配置
+- `GOOGLE_SERVICES_JSON`（可选）：Firebase Crashlytics（崩溃上报）配置
 
 签名证书 SHA-256 可用 `apksigner verify --print-certs <apk>` 查看。桥接版与 myBV 使用同一签名时可直接迁移；使用不同签名时，把 myBV 的证书 SHA-256 设为 bv 仓库变量 `MYBV_CERT_SHA256` 后重新构建桥接版。
 

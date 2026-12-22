@@ -3,7 +3,6 @@ package com.github.mytv.bv.util
 import android.content.Context
 import com.google.firebase.Firebase
 import com.google.firebase.FirebaseApp
-import com.google.firebase.analytics.analytics
 import com.google.firebase.crashlytics.crashlytics
 
 object FirebaseUtil {
@@ -26,7 +25,6 @@ object FirebaseUtil {
     fun setCrashlyticsCollectionEnabled(enable: Boolean) {
         if (!initialized) return
         Firebase.crashlytics.setCrashlyticsCollectionEnabled(enable)
-        Firebase.analytics.setAnalyticsCollectionEnabled(enable)
     }
 
 }

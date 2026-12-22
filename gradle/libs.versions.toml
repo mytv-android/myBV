@@ -45,7 +45,6 @@ coil-svg = { module = "io.coil-kt:coil-svg", version.ref = "coil" }
 
 # https://firebase.google.com/docs/android/setup
 firebase-bom = { module = "com.google.firebase:firebase-bom", version.ref = "firebase-bom" }
-firebase-analytics = { module = "com.google.firebase:firebase-analytics" }
 firebase-crashlytics = { module = "com.google.firebase:firebase-crashlytics" }
 
 # https://docs.geetest.com/sensebot/deploy/client/android
