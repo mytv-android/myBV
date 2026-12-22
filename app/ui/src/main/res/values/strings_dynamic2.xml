@@ -1,0 +1,112 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 动态列表和卡片 -->
+    <string name="dynamic2_kind_pgc">番剧</string>
+    <string name="dynamic2_write">发动态</string>
+    <string name="dynamic2_new_count">有 %1$d 条新动态</string>
+    <string name="dynamic2_hint_open">确认键 打开</string>
+    <string name="dynamic2_hint_menu">长按确认键 更多操作</string>
+    <string name="dynamic2_pinned_badge">置顶</string>
+    <string name="dynamic2_only_self">仅自己可见</string>
+    <string name="dynamic2_goods">商品</string>
+    <string name="dynamic2_live_ended">直播已结束</string>
+    <string name="dynamic2_quote">\@%1$s：%2$s</string>
+    <string name="dynamic2_comments">评论</string>
+    <string name="dynamic2_like">点赞</string>
+    <string name="dynamic2_unlike">取消点赞</string>
+    <string name="dynamic2_like_unknown">读不到点赞状态，请稍后再试</string>
+
+    <!-- 菜单 -->
+    <string name="dynamic2_to_view">稍后再看</string>
+    <string name="dynamic2_open_space">看 TA 的空间</string>
+    <string name="dynamic2_open_live">进入直播间</string>
+    <string name="dynamic2_open_source">看原动态</string>
+    <string name="dynamic2_view_pictures">看图（%1$d 张）</string>
+    <string name="dynamic2_follow">关注</string>
+    <string name="dynamic2_relation">管理关注</string>
+    <string name="dynamic2_relation_desc">特别关注、分组、取消关注</string>
+    <string name="dynamic2_copy_link">复制链接</string>
+    <string name="dynamic2_show_qr">显示二维码</string>
+    <string name="dynamic2_qr_title">用手机扫码打开</string>
+    <string name="dynamic2_forward_forbidden">这条动态不能转发</string>
+    <string name="dynamic2_hide_up">这次不看 TA</string>
+    <string name="dynamic2_hide_up_desc">重新打开 App 后恢复</string>
+    <string name="dynamic2_hidden_up">这次不再显示 %1$s 的动态</string>
+    <string name="dynamic2_mute_up">屏蔽 TA 的动态</string>
+    <string name="dynamic2_mute_up_desc">只在这台设备上，可以在“不想看的”里恢复</string>
+    <string name="dynamic2_muted_up">已屏蔽 %1$s 的动态</string>
+
+    <!-- 自己的动态 -->
+    <string name="dynamic2_edit">修改</string>
+    <string name="dynamic2_edit_elsewhere">到创作中心修改</string>
+    <string name="dynamic2_edit_elsewhere_desc">视频和专栏不能在这里改</string>
+    <string name="dynamic2_pin">在空间置顶</string>
+    <string name="dynamic2_unpin">取消置顶</string>
+    <string name="dynamic2_pinned">已置顶</string>
+    <string name="dynamic2_unpinned">已取消置顶</string>
+    <string name="dynamic2_make_only_self">改为仅自己可见</string>
+    <string name="dynamic2_make_public">改为公开</string>
+    <string name="dynamic2_now_only_self">已改为仅自己可见</string>
+    <string name="dynamic2_now_public">已改为公开</string>
+    <string name="dynamic2_public_title">把这条动态改为公开？</string>
+    <string name="dynamic2_public_text">公开后所有人都能看到。</string>
+    <string name="dynamic2_delete_title">删除这条动态？</string>
+    <string name="dynamic2_delete_text">删除后不能恢复。</string>
+    <string name="dynamic2_deleted">已删除</string>
+
+    <!-- 详情 -->
+    <string name="dynamic2_forward_tab">转发 %1$s</string>
+    <string name="dynamic2_like_tab">赞 %1$s</string>
+    <string name="dynamic2_no_repost">还没有人转发</string>
+    <string name="dynamic2_no_reaction">还没有人点赞</string>
+    <string name="dynamic2_comment_closed">评论已关闭</string>
+    <string name="dynamic2_say_something">说点什么</string>
+    <string name="dynamic2_content_failed">没有读到完整内容：%1$s</string>
+
+    <!-- 投票、预约 -->
+    <string name="dynamic2_vote">投票</string>
+    <string name="dynamic2_vote_open">去投票</string>
+    <string name="dynamic2_vote_result">看结果</string>
+    <string name="dynamic2_vote_joined">%1$s 人参与</string>
+    <string name="dynamic2_vote_until">%1$s 截止</string>
+    <string name="dynamic2_vote_ended">已截止</string>
+    <string name="dynamic2_vote_max">最多选 %1$d 项</string>
+    <string name="dynamic2_vote_count">%1$s 票 · %2$d%%</string>
+    <string name="dynamic2_vote_anonymous">匿名投票</string>
+    <string name="dynamic2_vote_submit">投票</string>
+    <string name="dynamic2_vote_done">已投票</string>
+    <string name="dynamic2_reserve">预约</string>
+    <string name="dynamic2_reserved">已预约</string>
+    <string name="dynamic2_reserve_done">预约成功</string>
+    <string name="dynamic2_reserve_cancelled">已取消预约</string>
+
+    <!-- 举报 -->
+    <string name="dynamic2_report">举报</string>
+    <string name="dynamic2_report_title">举报动态</string>
+    <string name="dynamic2_report_hint">作者：%1$s</string>
+    <string name="dynamic2_report_advert">垃圾广告</string>
+    <string name="dynamic2_report_provoke">引战</string>
+    <string name="dynamic2_report_vulgar">色情低俗</string>
+    <string name="dynamic2_report_attack">人身攻击</string>
+    <string name="dynamic2_report_illegal">违法违规</string>
+    <string name="dynamic2_report_political">涉政谣言</string>
+    <string name="dynamic2_report_social">社会事件谣言</string>
+    <string name="dynamic2_report_false">虚假信息</string>
+    <string name="dynamic2_report_link">违法链接</string>
+    <string name="dynamic2_report_other">其他</string>
+    <string name="dynamic2_report_detail">写明原因</string>
+    <string name="dynamic2_report_block">同时拉黑作者</string>
+    <string name="dynamic2_reported_and_blocked">已举报并拉黑</string>
+    <string name="dynamic2_reported_block_failed">已举报，但没能拉黑：%1$s</string>
+
+    <!-- 不想看的 -->
+    <string name="dynamic2_mute">不想看的</string>
+    <string name="dynamic2_mute_title">不想看的动态</string>
+    <string name="dynamic2_mute_hint">只在这台设备上生效</string>
+    <string name="dynamic2_mute_goods">不看带货动态</string>
+    <string name="dynamic2_mute_words">屏蔽词</string>
+    <string name="dynamic2_mute_words_hint">也可以写正则：/抽奖|福利/</string>
+    <string name="dynamic2_mute_words_invalid">正则写错了</string>
+    <string name="dynamic2_mute_add">添加</string>
+    <string name="dynamic2_mute_users">屏蔽的 UP 主，点一下恢复</string>
+</resources>

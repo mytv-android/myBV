@@ -13,6 +13,7 @@ import com.github.mytv.bv.ui.designsystem.adaptive.BvPaneLayout
 import com.github.mytv.bv.ui.designsystem.adaptive.BvTwoPane
 import com.github.mytv.bv.ui.designsystem.adaptive.LocalDeviceProfile
 import com.github.mytv.bv.ui.designsystem.adaptive.rememberBvPaneLayout
+import com.github.mytv.bv.ui.feature.dynamic.DynamicActionScope
 import com.github.mytv.bv.ui.feature.video.CommentPicturePreviewerHost
 import com.github.mytv.bv.ui.feature.video.rememberCommentPictures
 import com.github.mytv.bv.ui.feature.video.show
@@ -49,26 +50,28 @@ fun SpaceScreen(nav: NavController, route: SpaceRoute) {
         BackHandler(state.searching || vm.keyword.isNotEmpty()) { state.closeSearch() }
     }
     CommentPicturePreviewerHost(pictures) {
-        when {
-            isTv -> {
-                SpaceTv(state)
-                SpaceOverlays(state)
-            }
-
-            layout is BvPaneLayout.Split -> BvTwoPane(
-                layout = layout,
-                modifier = Modifier.background(MaterialTheme.colorScheme.surface),
-                first = {
-                    SpaceMain(state, showPictures)
-                    // 弹层出现在点开它的这一栏
+        DynamicActionScope(nav, showPictures) { _ ->
+            when {
+                isTv -> {
+                    SpaceTv(state)
                     SpaceOverlays(state)
-                },
-                second = { SpaceDetailPane(state, showPictures, touchesTop = layout.vertical) },
-            )
+                }
 
-            else -> {
-                SpaceMain(state, showPictures)
-                SpaceOverlays(state)
+                layout is BvPaneLayout.Split -> BvTwoPane(
+                    layout = layout,
+                    modifier = Modifier.background(MaterialTheme.colorScheme.surface),
+                    first = {
+                        SpaceMain(state, showPictures)
+                        // 弹层出现在点开它的这一栏
+                        SpaceOverlays(state)
+                    },
+                    second = { SpaceDetailPane(state, showPictures, touchesTop = layout.vertical) },
+                )
+
+                else -> {
+                    SpaceMain(state, showPictures)
+                    SpaceOverlays(state)
+                }
             }
         }
     }

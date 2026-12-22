@@ -11,6 +11,7 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.decodeFromJsonElement
 import okhttp3.internal.toLongOrDefault
 
@@ -45,41 +46,12 @@ data class DynamicData(
             DynamicType.Article,
             DynamicType.None
         )
-        private val availableWebDynamicTypes = availableDynamicTypes.map { it.webValue }
         private val availableAppDynamicTypes = availableDynamicTypes.map { it.appValue }
 
         fun fromDynamicData(data: dev.aaa1115910.biliapi.http.entity.dynamic.DynamicData) =
             DynamicData(
-                dynamics = data.items
-                    .mapNotNull { element ->
-                        // 先逐条反序列化：单条字段缺失 / 类型变化只跳过该条，
-                        // 不能让整页动态都加载不出来
-                        val item = element.decodeDynamicItemOrNull()
-                        if (item == null) {
-                            logger.warn { "decode dynamic item failed: ${element.toString().take(200)}" }
-                            return@mapNotNull null
-                        }
-                        if (!availableWebDynamicTypes.contains(item.type)) {
-                            logger.warn { "unknown dynamic type ${item.type}, up: ${item.modules.moduleAuthor.name}, date: ${item.modules.moduleAuthor.pubTime}" }
-                            return@mapNotNull null
-                        }
-
-                        if (item.type == DynamicType.Forward.webValue) {
-                            if (!availableWebDynamicTypes.contains(item.orig?.type)) {
-                                logger.warn { "unknown dynamic forward type ${item.orig?.type}, up: ${item.modules.moduleAuthor.name}, date: ${item.modules.moduleAuthor.pubTime}" }
-                                return@mapNotNull null
-                            }
-                        }
-
-                        // 映射阶段失败（缺 major 等）同样只跳过该条
-                        runCatching { DynamicItem.fromDynamicItem(item) }
-                            .onFailure { e ->
-                                logger.warn(e) {
-                                    "parse dynamic item failed, type: ${item.type}, up: ${item.modules.moduleAuthor.name}"
-                                }
-                            }
-                            .getOrNull()
-                    },
+                // 逐条读：一条读不出来只跳过它，不能让整页都加载不出来
+                dynamics = data.items.mapNotNull { DynamicItem.fromWebJson(it) },
                 hasMore = data.hasMore,
                 historyOffset = data.offset,
                 updateBaseline = data.updateBaseline,
@@ -161,9 +133,35 @@ data class DynamicItem(
     var article: DynamicArticleModule? = null,
     var none: DynamicNoneModule? = null,
     val footer: DynamicFooterModule? = null,
-    var orig: DynamicItem? = null
+    var orig: DynamicItem? = null,
+    /** 音频、课程、收藏夹等通用卡 */
+    var card: DynamicCardModule? = null,
+    /** 对应内容的编号：视频是 av 号，图文是图集编号 */
+    val rid: String = "",
+    /** 发布时间，秒；0 = 不知道 */
+    val pubTs: Long = 0L,
+    /** 在作者空间置顶 */
+    val pinned: Boolean = false,
+    /** 名字旁边的角标：充电专属、仅自己可见等 */
+    val badge: String = "",
+    /** 正文拆开的一段一段，空的就直接显示文字 */
+    val nodes: List<DynamicTextNode> = emptyList(),
+    /** 列表里的正文没给全，进详情才看得到 */
+    val folded: Boolean = false,
+    val topic: DynamicTopic? = null,
+    val additional: DynamicAdditional? = null,
+    /** 是自己的，而且还能编辑 */
+    val editable: Boolean = false,
 ) {
     companion object {
+        private val logger = KotlinLogging.logger { }
+
+        /** 网页接口的一条动态；读不出可显示的内容时返回 null。 */
+        fun fromWebJson(element: JsonElement): DynamicItem? =
+            runCatching { (element as? JsonObject)?.let { DynamicParser.parse(it) } }
+                .onFailure { logger.warn(it) { "parse dynamic failed: ${element.toString().take(200)}" } }
+                .getOrNull()
+
         fun fromDynamicItem(item: dev.aaa1115910.biliapi.http.entity.dynamic.DynamicItem): DynamicItem {
             val dynamicType = DynamicType.fromWebValue(item.type)
             val dynamicItem = DynamicItem(
@@ -220,6 +218,8 @@ data class DynamicItem(
                 DynamicType.None -> dynamicItem.none = DynamicNoneModule.fromModuleDynamic(
                     item.modules.moduleDynamic.major?.none ?: error("missing none module")
                 )
+
+                DynamicType.Common -> error("common card is only read by DynamicParser")
             }
             return dynamicItem
         }
@@ -340,6 +340,9 @@ data class DynamicItem(
 
                 DynamicType.None -> dynamicItem.none =
                     DynamicNoneModule.fromModuleDynamic(item.getItemNullModule()!!)
+
+                // 不在 availableAppDynamicTypes 里，走不到
+                DynamicType.Common -> Unit
             }
 
             return dynamicItem
@@ -351,7 +354,9 @@ data class DynamicItem(
         val avatar: String,
         val mid: Long,
         val pubTime: String,
-        val pubAction: String
+        val pubAction: String,
+        /** false = 番剧或合集，[mid] 不是用户编号 */
+        val isUser: Boolean = true,
     ) {
         companion object {
             fun fromModuleAuthor(moduleAuthor: dev.aaa1115910.biliapi.http.entity.dynamic.DynamicItem.Modules.Author) =
@@ -433,7 +438,11 @@ data class DynamicItem(
     data class DynamicFooterModule(
         val like: Int,
         val comment: Int,
-        val share: Int
+        val share: Int,
+        /** 我有没有点赞，null = 没读到 */
+        val liked: Boolean? = null,
+        val canForward: Boolean = true,
+        val canComment: Boolean = true,
     ) {
         companion object {
             fun fromModuleStat(moduleStat: dev.aaa1115910.biliapi.http.entity.dynamic.DynamicItem.Modules.Stat?) =
@@ -449,7 +458,10 @@ data class DynamicItem(
                 DynamicFooterModule(
                     like = moduleStat.like.toInt(),
                     comment = moduleStat.reply.toInt(),
-                    share = moduleStat.repost.toInt()
+                    share = moduleStat.repost.toInt(),
+                    liked = if (moduleStat.hasLikeInfo()) moduleStat.likeInfo.isLike else null,
+                    canForward = !moduleStat.noForward,
+                    canComment = !moduleStat.noComment,
                 )
 
             fun fromModuleBottom(moduleButtom: bilibili.app.dynamic.v2.ModuleButtom) =
@@ -581,7 +593,12 @@ data class DynamicItem(
         val title: String,
         val cover: String,
         // 直播间号已逼近/超过 Int 范围，用 Long 接
-        val roomId: Long
+        val roomId: Long,
+        /** false = 已经下播 */
+        val living: Boolean = true,
+        val area: String = "",
+        /** 「1.2万人看过」 */
+        val watched: String = "",
     ) {
         companion object {
             private val json = Json {
@@ -984,7 +1001,10 @@ enum class DynamicType(val webValue: String, val appValue: bilibili.app.dynamic.
     LiveRcmd("DYNAMIC_TYPE_LIVE_RCMD", bilibili.app.dynamic.v2.DynamicType.live_rcmd),
     Pgc("DYNAMIC_TYPE_PGC_UNION", bilibili.app.dynamic.v2.DynamicType.pgc),
     Article("DYNAMIC_TYPE_ARTICLE", bilibili.app.dynamic.v2.DynamicType.article),
-    None("DYNAMIC_TYPE_NONE", bilibili.app.dynamic.v2.DynamicType.dyn_none);
+    None("DYNAMIC_TYPE_NONE", bilibili.app.dynamic.v2.DynamicType.dyn_none),
+
+    /** 音频、课程、收藏夹、活动等，只有标题、封面和链接。只有网页接口会给 */
+    Common("DYNAMIC_TYPE_COMMON_SQUARE", bilibili.app.dynamic.v2.DynamicType.common_square);
 
     companion object {
         fun fromWebValue(webValue: String) = entries.firstOrNull { it.webValue == webValue }

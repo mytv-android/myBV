@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 关注的人 -->
+    <string name="following2_title">关注的人</string>
+    <string name="following2_all">全部</string>
+    <string name="following2_ungrouped">未分组</string>
+    <string name="following2_chip">%1$s %2$d</string>
+    <string name="following2_order_recent">最近关注</string>
+    <string name="following2_order_frequent">最常访问</string>
+    <string name="following2_search_hint">搜索关注的人</string>
+    <string name="following2_search_title">搜索“%1$s”</string>
+    <string name="following2_group_empty">这个分组里还没有人</string>
+    <string name="following2_hint_open">确认键 看空间</string>
+    <string name="following2_hint_menu">长按确认键 更多操作</string>
+    <string name="following2_open_space">看 TA 的空间</string>
+    <string name="following2_relation">管理关注</string>
+    <string name="following2_relation_desc">特别关注、分组、取消关注</string>
+
+    <!-- 分组 -->
+    <string name="following2_manage_group">管理这个分组</string>
+    <string name="following2_created">已新建“%1$s”</string>
+    <string name="following2_rename">改名</string>
+    <string name="following2_renamed">已改名</string>
+    <string name="following2_delete">删除分组</string>
+    <string name="following2_delete_title">删除分组“%1$s”？</string>
+    <string name="following2_delete_text">里面有 %1$d 人，删除后仍然关注，只在这个分组的会回到“未分组”。</string>
+    <string name="following2_deleted">已删除“%1$s”</string>
+    <string name="following2_sort_groups">调整分组顺序</string>
+    <string name="following2_sorted">顺序已保存</string>
+
+    <!-- 批量 -->
+    <string name="following2_move">移到分组</string>
+    <string name="following2_move_title">把 %1$d 人移到</string>
+    <string name="following2_move_hint">可以选多个，会替换原来的分组</string>
+    <string name="following2_move_confirm">移过去</string>
+    <string name="following2_move_out">移到“未分组”</string>
+    <string name="following2_moved">已移动 %1$d 人</string>
+    <string name="following2_move_failed">没有移动：%1$s</string>
+    <string name="following2_move_partial">已移动 %1$d 人，%2$d 人失败：%3$s</string>
+    <string name="following2_unfollow_title">取消关注 %1$d 人？</string>
+    <string name="following2_unfollow_text">取消后不再收到他们的动态，也会移出所在的分组。</string>
+    <string name="following2_unfollowed">已取消关注 %1$d 人</string>
+    <string name="following2_unfollow_failed">没有取消关注：%1$s</string>
+    <string name="following2_unfollow_partial">已取消关注 %1$d 人，%2$d 人失败：%3$s</string>
+
+    <!-- 黑名单和粉丝 -->
+    <string name="following2_blacklist">黑名单和粉丝</string>
+    <string name="following2_blocked">黑名单</string>
+    <string name="following2_fans">粉丝</string>
+    <string name="following2_blocked_empty">黑名单是空的</string>
+    <string name="following2_fans_empty">还没有粉丝</string>
+    <string name="following2_remove">移出</string>
+    <string name="following2_unblock_title">把“%1$s”移出黑名单？</string>
+    <string name="following2_unblock_text">移出后不会自动恢复关注，TA 可以重新关注你、和你互动。</string>
+</resources>

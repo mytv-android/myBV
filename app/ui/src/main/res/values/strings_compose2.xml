@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 发动态、转发、修改 -->
+    <string name="compose2_title_repost">转发动态</string>
+    <string name="compose2_title_edit">修改动态</string>
+    <string name="compose2_publish">发布</string>
+    <string name="compose2_sending">正在发布</string>
+    <string name="compose2_uploading">上传图片 %1$d/%2$d</string>
+    <string name="compose2_published">已发布</string>
+    <string name="compose2_scheduled">已设为定时发布</string>
+    <string name="compose2_reposted">已转发</string>
+    <string name="compose2_reposted_comment_failed">已转发，但评论没发出去：%1$s</string>
+    <string name="compose2_edited">已修改</string>
+    <string name="compose2_failed_unsure">%1$s。没有等到服务器答复，可能已经发出去了，先看看动态里有没有再重发。</string>
+    <string name="compose2_failed_keep_draft">动态没发出去，草稿还在：%1$s</string>
+
+    <!-- 正文和图片 -->
+    <string name="compose2_title_hint">标题（选填）</string>
+    <string name="compose2_body_hint">分享点什么</string>
+    <string name="compose2_repost_hint">说点什么，不写就直接转发</string>
+    <string name="compose2_repost_default">转发动态</string>
+    <string name="compose2_length">%1$d 字</string>
+    <string name="compose2_copying">正在读取图片</string>
+    <string name="compose2_picture_count">图片 %1$d/%2$d</string>
+    <string name="compose2_picture_index">第 %1$d 张图片</string>
+    <string name="compose2_picture_forward">往前移</string>
+    <string name="compose2_picture_backward">往后移</string>
+    <string name="compose2_remove">去掉</string>
+    <string name="compose2_tv_note">电视上只能写文字和表情，图片、话题、投票请用手机发。</string>
+
+    <!-- 草稿 -->
+    <string name="compose2_saved">草稿已存</string>
+    <string name="compose2_restored">这是上次没发出去的内容</string>
+    <string name="compose2_got_it">知道了</string>
+    <string name="compose2_discard">丢弃</string>
+    <string name="compose2_discard_title">丢弃草稿？</string>
+    <string name="compose2_discard_text">写的内容和选的图片都会清掉，不能恢复。</string>
+
+    <!-- 修改 -->
+    <string name="compose2_edit_note">谁能看、要不要置顶，在动态的菜单里改。</string>
+    <string name="compose2_edit_conflict">这条动态在别处改过了，请重新载入再改</string>
+    <string name="compose2_reload">重新载入</string>
+    <string name="compose2_not_editable">这条动态有些内容在这里改不了，请到创作中心修改。</string>
+    <string name="compose2_open_center">打开创作中心</string>
+
+    <!-- 设置 -->
+    <string name="compose2_audience">谁能看</string>
+    <string name="compose2_audience_all">所有人</string>
+    <string name="compose2_audience_self">仅自己可见</string>
+    <string name="compose2_audience_self_hint">不能定时发布</string>
+    <string name="compose2_reply">谁能评论</string>
+    <string name="compose2_reply_open">所有人</string>
+    <string name="compose2_reply_closed">关闭评论</string>
+    <string name="compose2_reply_selected">精选后才显示</string>
+    <string name="compose2_also_comment">同时评论</string>
+    <string name="compose2_also_comment_hint">把这段话也发到原动态的评论区</string>
+    <string name="compose2_schedule">定时发布</string>
+    <string name="compose2_schedule_now">现在就发</string>
+    <string name="compose2_schedule_note">可以定在 6 分钟后到 7 天内，只有公开动态能定时。</string>
+    <string name="compose2_schedule_expired">定的时间不在 6 分钟后到 7 天内，请重新选</string>
+    <string name="compose2_schedule_day">哪一天</string>
+    <string name="compose2_schedule_hour">几点</string>
+    <string name="compose2_schedule_minute">几分</string>
+    <string name="compose2_tomorrow">明天</string>
+
+    <!-- 话题、投票 -->
+    <string name="compose2_topic">话题</string>
+    <string name="compose2_topic_hint">搜索话题</string>
+    <string name="compose2_topic_empty">没有找到话题</string>
+    <string name="compose2_vote">投票</string>
+    <string name="compose2_vote_title">投票标题</string>
+    <string name="compose2_vote_desc">说明（选填）</string>
+    <string name="compose2_vote_option">选项 %1$d</string>
+    <string name="compose2_vote_add_option">添加选项</string>
+    <string name="compose2_vote_repeated">有两个选项是一样的</string>
+    <string name="compose2_vote_choices">每人能选几项</string>
+    <string name="compose2_vote_single">单选</string>
+    <string name="compose2_vote_duration">多久后截止</string>
+    <string name="compose2_days">%1$d 天</string>
+</resources>
