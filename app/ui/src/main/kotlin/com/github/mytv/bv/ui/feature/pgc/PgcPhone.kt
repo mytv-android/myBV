@@ -1,7 +1,5 @@
 package com.github.mytv.bv.ui.feature.pgc
 
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -9,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,9 +20,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.carousel.HorizontalMultiBrowseCarousel
 import androidx.compose.material3.carousel.rememberCarouselState
@@ -46,7 +43,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -58,6 +54,8 @@ import coil.compose.AsyncImage
 import dev.aaa1115910.biliapi.entity.CarouselData
 import dev.aaa1115910.biliapi.entity.pgc.PgcItem
 import com.github.mytv.bv.appui.R
+import com.github.mytv.bv.ui.designsystem.component.BvButton
+import com.github.mytv.bv.ui.designsystem.component.BvButtonStyle
 import com.github.mytv.bv.ui.designsystem.component.BvChip
 import com.github.mytv.bv.ui.designsystem.component.BvIconButton
 import com.github.mytv.bv.ui.designsystem.component.CinemaScrim
@@ -68,8 +66,7 @@ import com.github.mytv.bv.ui.designsystem.component.safeLazyKey
 import com.github.mytv.bv.ui.designsystem.theme.BvType
 import com.github.mytv.bv.ui.feature.home.EmptyOrLoading
 import com.github.mytv.bv.ui.feature.home.LoadMoreEffect
-import com.github.mytv.bv.ui.feature.timeline.TimelineEpisodeRow
-import com.github.mytv.bv.ui.feature.timeline.todayDayOfWeek
+import com.github.mytv.bv.ui.navigation.FollowingSeasonRoute
 import com.github.mytv.bv.ui.navigation.LocalBottomBarPadding
 import com.github.mytv.bv.ui.navigation.PgcIndexRoute
 import com.github.mytv.bv.ui.navigation.PgcTimelineRoute
@@ -79,17 +76,26 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
+/** 时间表先列这么多，其余的点一下展开 */
+private const val TimelinePreview = 5
+
 /**
- * 手机影视（原型 pgcPhone）：「影视」+ 搜索、分类标签、竖海报轮播、新番时间表（一周按钮 + 当日更新）、
- * 「热门」行与排行榜行（PosterCard 112）。电影 / 电视剧 / 纪录片 / 综艺没有时间表区块。
+ * 手机影视：分类标签、「有更新」、时间表、精选轮播、板块、热门、榜单。
+ * 折叠屏、双面屏左边一屏也是它，时间表在另一屏，[withTimeline] 传 false。
  */
 @Composable
-internal fun PgcPhone(nav: NavController, state: PgcUiState, embedded: Boolean = false) {
+internal fun PgcPhone(
+    nav: NavController,
+    state: PgcUiState,
+    embedded: Boolean = false,
+    withTimeline: Boolean = true,
+) {
     val names = pgcTabNames()
     val feed = state.feed
     val vm = feed.vm
-    val model = state.model
-    val filter = state.type.timelineFilter
+    val schedule = state.schedule
+    val showTimeline = withTimeline && state.type.isBangumi
+    var expanded by rememberSaveable(schedule.selected, schedule.scope) { mutableStateOf(false) }
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     var pulling by remember { mutableStateOf(false) }
@@ -114,8 +120,7 @@ internal fun PgcPhone(nav: NavController, state: PgcUiState, embedded: Boolean =
         feed.ranks.isNotEmpty(),
         listState.isScrollInProgress,
     ) {
-        if (!pendingScrollToTop || !feed.pageLoadFinished) return@LaunchedEffect
-        if (feed.featured.isEmpty() && feed.modules.isEmpty() && feed.hot.isEmpty() && feed.ranks.isEmpty()) return@LaunchedEffect
+        if (!pendingScrollToTop || !feed.pageLoadFinished || feed.isEmpty) return@LaunchedEffect
         withFrameNanos { }
         if (listState.isScrollInProgress) return@LaunchedEffect
         listState.scrollToItem(0)
@@ -142,13 +147,8 @@ internal fun PgcPhone(nav: NavController, state: PgcUiState, embedded: Boolean =
                     style = BvType.PageTitle,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
-                // 索引（分类 / 地区 / 年份 / 风格 / 付费筛选）：电影等没有时间表的分类只能从这儿进
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    BvIconButton(
-                        icon = painterResource(R.drawable.ic_tune_24),
-                        contentDescription = stringResource(R.string.pgc_index),
-                        onClick = { nav.navigate(PgcIndexRoute(state.type.ordinal)) },
-                    )
+                    PhoneEntries(nav, state)
                     BvIconButton(
                         icon = painterResource(R.drawable.ic_search_24),
                         contentDescription = stringResource(R.string.ds_search),
@@ -159,7 +159,7 @@ internal fun PgcPhone(nav: NavController, state: PgcUiState, embedded: Boolean =
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             LazyRow(
-                modifier = if (embedded) Modifier.weight(1f) else Modifier,
+                modifier = Modifier.weight(1f),
                 contentPadding = PaddingValues(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -167,21 +167,14 @@ internal fun PgcPhone(nav: NavController, state: PgcUiState, embedded: Boolean =
                     BvChip(text = name, selected = index == state.tab, onClick = { state.onTab(index) })
                 }
             }
-            if (embedded) {
-                BvIconButton(
-                    icon = painterResource(R.drawable.ic_tune_24),
-                    contentDescription = stringResource(R.string.pgc_index),
-                    onClick = { nav.navigate(PgcIndexRoute(state.type.ordinal)) },
-                    modifier = Modifier.padding(end = 8.dp),
-                )
-            }
+            if (embedded) Row(Modifier.padding(end = 8.dp)) { PhoneEntries(nav, state) }
         }
         PullToRefreshBox(
             isRefreshing = pulling,
             onRefresh = {
                 pulling = true
                 vm.reloadAll()
-                filter?.let(model::reloadTimeline)
+                schedule.reload()
                 scope.launch {
                     delay(600)
                     withTimeoutOrNull(15_000L) { snapshotFlow { vm.updating }.first { !it } }
@@ -192,9 +185,7 @@ internal fun PgcPhone(nav: NavController, state: PgcUiState, embedded: Boolean =
                 .fillMaxWidth()
                 .weight(1f),
         ) {
-            // 板块也要算进去：ssr 成功但推荐流失败时，新板块是页面上唯一的内容，
-            // 走空态会把它们连「重试」一起藏掉
-            if (feed.featured.isEmpty() && feed.modules.isEmpty() && feed.hot.isEmpty() && feed.ranks.isEmpty()) {
+            if (feed.isEmpty && schedule.updates.isEmpty() && !showTimeline) {
                 EmptyOrLoading(
                     loading = vm.updating || pulling,
                     modifier = Modifier.fillMaxSize(),
@@ -207,6 +198,64 @@ internal fun PgcPhone(nav: NavController, state: PgcUiState, embedded: Boolean =
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(bottom = bottom),
                 ) {
+                    // 「有更新」和时间表比下面的内容来得晚，有这一条垫在最前，插进来时列表还停在顶部
+                    item(key = "top", contentType = "top") { Spacer(Modifier.height(1.dp)) }
+                    if (schedule.updates.isNotEmpty()) {
+                        item(key = "updates", contentType = "updates") {
+                            UpdatesRow(
+                                schedule,
+                                state.follow,
+                                onOpen = { nav.openSeason(it.seasonId) },
+                                onAll = { nav.navigate(FollowingSeasonRoute) },
+                                inset = 16.dp,
+                            )
+                        }
+                    }
+                    if (showTimeline) {
+                        item(key = "timelineHeader", contentType = "header") {
+                            SectionHeader(
+                                title = stringResource(R.string.timeline_title),
+                                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp),
+                                action = stringResource(R.string.pgc2_timeline_full),
+                                onAction = { nav.navigate(PgcTimelineRoute()) },
+                            )
+                        }
+                        item(key = "days", contentType = "days") { DayBar(schedule, Modifier.padding(bottom = 6.dp)) }
+                        val episodes = schedule.days.getOrNull(schedule.selected)?.let(schedule::episodesOf).orEmpty()
+                        if (episodes.isEmpty()) {
+                            item(key = "dayEmpty", contentType = "dayEmpty") {
+                                Box(Modifier.fillMaxWidth().height(120.dp)) { TimelineNotice(schedule, empty = true) }
+                            }
+                        }
+                        val shown = if (expanded) episodes else episodes.take(TimelinePreview)
+                        itemsIndexed(shown, key = { index, episode -> "${episode.seasonId}-$index" }, contentType = { _, _ -> "episode" }) { _, episode ->
+                            TimelineRow(
+                                episode,
+                                schedule,
+                                state.follow,
+                                onOpen = { nav.openSeason(episode.seasonId) },
+                                modifier = Modifier.padding(horizontal = 12.dp),
+                            )
+                        }
+                        if (shown.size < episodes.size) {
+                            item(key = "dayMore", contentType = "dayMore") {
+                                Box(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .padding(top = 6.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    BvButton(
+                                        text = stringResource(R.string.pgc2_day_more, episodes.size - shown.size),
+                                        onClick = { expanded = true },
+                                        style = BvButtonStyle.Tonal,
+                                        height = 34.dp,
+                                        horizontalPadding = 16.dp,
+                                    )
+                                }
+                            }
+                        }
+                    }
                     if (feed.featured.isNotEmpty()) {
                         item(key = "carousel", contentType = "carousel") {
                             PhoneCarousel(
@@ -216,59 +265,11 @@ internal fun PgcPhone(nav: NavController, state: PgcUiState, embedded: Boolean =
                             )
                         }
                     }
-                    if (filter != null) {
-                        item(key = "timelineHeader", contentType = "header") {
-                            SectionHeader(
-                                title = stringResource(R.string.pgc_timeline),
-                                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp),
-                                action = stringResource(R.string.pgc_timeline_full),
-                                onAction = { nav.navigate(PgcTimelineRoute()) },
-                            )
-                        }
-                        item(key = "days", contentType = "days") {
-                            PhoneDayButtons(selected = model.selectedDay, onSelect = { model.selectedDay = it })
-                        }
-                        val episodes = model.timelinesOf(filter).episodesOf(model.selectedDay)
-                        if (episodes.isEmpty()) {
-                            item(key = "dayEmpty", contentType = "dayEmpty") {
-                                Box(
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    if (model.isTimelineLoading(filter)) {
-                                        LoadingIndicator()
-                                    } else {
-                                        Text(
-                                            stringResource(R.string.pgc_day_empty),
-                                            style = BvType.Small,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                    }
-                                }
-                            }
-                        } else {
-                            itemsIndexed(episodes, key = { index, episode -> "${episode.seasonId}-$index" }, contentType = { _, _ -> "episode" }) { index, episode ->
-                                TimelineEpisodeRow(
-                                    episode = episode,
-                                    followed = state.follow.isFollowed(episode.seasonId),
-                                    onClick = { nav.openSeason(episode.seasonId) },
-                                    onFollow = { state.follow.toggle(episode.seasonId) },
-                                    modifier = Modifier.padding(
-                                        start = 16.dp,
-                                        end = 16.dp,
-                                        top = if (index == 0) 12.dp else 10.dp,
-                                        bottom = if (index == episodes.lastIndex) 12.dp else 0.dp,
-                                    ),
-                                )
-                            }
-                        }
-                    }
                     // 网页版的板块（热播榜 / 推荐 / 运营位），按页面顺序渲染在「热门」上面
                     feed.modules.forEachIndexed { index, module ->
                         item(key = "module-$index-${module.style}", contentType = "row") {
                             PhoneFeedRow(
+                                feed = feed,
                                 title = module.title,
                                 posters = module.items,
                                 onOpen = { nav.openSeason(it.seasonId) },
@@ -278,6 +279,7 @@ internal fun PgcPhone(nav: NavController, state: PgcUiState, embedded: Boolean =
                     if (feed.hot.isNotEmpty()) {
                         item(key = "hot", contentType = "row") {
                             PhoneFeedRow(
+                                feed = feed,
                                 title = stringResource(R.string.pgc_hot, names[state.tab]),
                                 posters = feed.hot,
                                 onOpen = { nav.openSeason(it.seasonId) },
@@ -290,18 +292,43 @@ internal fun PgcPhone(nav: NavController, state: PgcUiState, embedded: Boolean =
                     // key 带上下标：榜单标题只是展示用，接口翻页会重复下发同名榜单，不能单独作为 key
                     itemsIndexed(feed.ranks, key = { index, rank -> "rank-$index-${rank.title}" }, contentType = { _, _ -> "row" }) { _, rank ->
                         PhoneFeedRow(
+                            feed = feed,
                             title = rank.title,
                             posters = rank.items,
                             onOpen = { nav.openSeason(it.seasonId) },
                         )
                     }
                     if (vm.updating) {
-                        item(key = "loading", contentType = "loading") { LoadMoreIndicator() }
+                        item(contentType = "loading") { LoadMoreIndicator() }
+                    } else if (feed.isEmpty) {
+                        item(contentType = "empty") {
+                            EmptyOrLoading(
+                                loading = false,
+                                modifier = Modifier.fillMaxWidth().height(180.dp),
+                                message = stringResource(R.string.pgc_empty),
+                                onRetry = { vm.reloadAll() },
+                            )
+                        }
                     }
                 }
             }
         }
     }
+}
+
+/** 我的追番、索引 */
+@Composable
+private fun PhoneEntries(nav: NavController, state: PgcUiState) {
+    BvIconButton(
+        icon = painterResource(R.drawable.ic_subscriptions_24),
+        contentDescription = stringResource(R.string.pgc_my_following),
+        onClick = { nav.navigate(FollowingSeasonRoute) },
+    )
+    BvIconButton(
+        icon = painterResource(R.drawable.ic_tune_24),
+        contentDescription = stringResource(R.string.pgc_index),
+        onClick = { nav.navigate(PgcIndexRoute(state.type.ordinal)) },
+    )
 }
 
 /**
@@ -380,60 +407,10 @@ private fun PhoneCarousel(
     }
 }
 
-/**
- * 一周 7 个等宽按钮「一 … 日」高 44 13sp SemiBold：选中 = primary / onPrimary 圆角 16，
- * 其他 = surfaceContainerHigh 全圆角（fastSpatialSpec）；未选中的「今天」文字用 primary。
- */
-@Composable
-private fun PhoneDayButtons(selected: Int, onSelect: (Int) -> Unit) {
-    val names = stringArrayResource(R.array.timeline_weekday_short)
-    val today = remember { todayDayOfWeek() }
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        for (day in 1..7) {
-            val isSelected = day == selected
-            val corner by animateDpAsState(
-                if (isSelected) 16.dp else 22.dp,
-                MaterialTheme.motionScheme.fastSpatialSpec(),
-                label = "pgcDayCorner",
-            )
-            val container by animateColorAsState(
-                if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh,
-                MaterialTheme.motionScheme.fastEffectsSpec(),
-                label = "pgcDayContainer",
-            )
-            val content = when {
-                isSelected -> MaterialTheme.colorScheme.onPrimary
-                day == today -> MaterialTheme.colorScheme.primary
-                else -> MaterialTheme.colorScheme.onSurface
-            }
-            Surface(
-                onClick = { onSelect(day) },
-                modifier = Modifier
-                    .weight(1f)
-                    .height(44.dp),
-                shape = RoundedCornerShape(corner),
-                color = container,
-                contentColor = content,
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Text(
-                        names.getOrElse(day - 1) { "" },
-                        style = TextStyle(fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold),
-                    )
-                }
-            }
-        }
-    }
-}
-
 /** 分区 feed 行：SectionHeader + LazyRow PosterCard(width 112)。 */
 @Composable
 private fun PhoneFeedRow(
+    feed: PgcFeed,
     title: String,
     posters: List<PgcItem>,
     onOpen: (PgcItem) -> Unit,
@@ -458,7 +435,7 @@ private fun PhoneFeedRow(
             // 带上 index：同一剧目可能重复出现，只用 seasonId 会撞 key
             items(posters.size, key = { "${posters[it].seasonId}-$it" }, contentType = { "poster" }) { index ->
                 val item = posters[index]
-                PosterCard(data = item.toCard(), onClick = { onOpen(item) }, width = 112.dp)
+                PosterCard(data = feed.cardOf(item), onClick = { onOpen(item) }, width = 112.dp)
             }
         }
     }

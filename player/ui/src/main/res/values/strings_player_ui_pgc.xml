@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 片头片尾 -->
+    <string name="player_ui_clip_skip_intro">跳过片头</string>
+    <string name="player_ui_clip_skip_outro">跳过片尾</string>
+    <string name="player_ui_clip_skip_intro_tv">按确认键跳过片头</string>
+    <string name="player_ui_clip_skip_outro_tv">按确认键跳过片尾</string>
+    <string name="player_ui_clip_in_intro">正在播片头</string>
+    <string name="player_ui_clip_in_outro">正在播片尾</string>
+</resources>

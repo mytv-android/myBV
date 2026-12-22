@@ -96,6 +96,9 @@ abstract class PgcViewModel(
         }
     }
 
+    /** 作品更新到哪了，海报角标用。推荐和板块下发时已经记下 */
+    fun latestOf(seasonId: Int): String? = pgcRepository.latestOf(seasonId)
+
     /** 只重试轮播（TV 精选区无数据时用），不影响已加载的推荐流。 */
     fun retryCarousel() {
         if (updatingCarousel) return

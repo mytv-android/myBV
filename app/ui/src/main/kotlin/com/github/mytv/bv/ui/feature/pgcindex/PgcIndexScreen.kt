@@ -45,7 +45,6 @@ import androidx.navigation.NavController
 import dev.aaa1115910.biliapi.entity.pgc.PgcItem
 import dev.aaa1115910.biliapi.entity.pgc.PgcType
 import com.github.mytv.bv.appui.R
-import com.github.mytv.bv.entity.carddata.SeasonCardData
 import com.github.mytv.bv.ui.designsystem.adaptive.DeviceLayout
 import com.github.mytv.bv.ui.designsystem.adaptive.LocalDeviceProfile
 import com.github.mytv.bv.ui.designsystem.component.BvButton
@@ -57,6 +56,8 @@ import com.github.mytv.bv.ui.designsystem.component.PosterCard
 import com.github.mytv.bv.ui.designsystem.focus.TvColumnPivot
 import com.github.mytv.bv.ui.designsystem.theme.BvType
 import com.github.mytv.bv.ui.feature.home.LoadMoreEffect
+import com.github.mytv.bv.ui.feature.pgc.latestBadge
+import com.github.mytv.bv.ui.feature.pgc.toCard
 import com.github.mytv.bv.ui.feature.timeline.SubPagePhone
 import com.github.mytv.bv.ui.feature.timeline.SubPageTabletHeader
 import com.github.mytv.bv.ui.feature.timeline.SubPageTvTitle
@@ -142,6 +143,7 @@ fun PgcIndexScreen(nav: NavController, route: PgcIndexRoute) {
     val title = stringResource(R.string.pgcindex_title, type.getDisplayName(context))
     val content = PgcIndexContent(
         items = vm.indexResultItems,
+        badgeOf = { context.latestBadge(vm.latestOf(it.seasonId)) },
         loading = holder.loading,
         noMore = holder.noMore,
         onOpen = { nav.navigate(SeasonRoute(seasonId = it.seasonId)) },
@@ -211,6 +213,8 @@ fun PgcIndexScreen(nav: NavController, route: PgcIndexRoute) {
 /** 三端共享的网格数据与动作。 */
 internal class PgcIndexContent(
     val items: List<PgcItem>,
+    /** 海报左上角更新到哪 */
+    val badgeOf: (PgcItem) -> String?,
     val loading: Boolean,
     val noMore: Boolean,
     val onOpen: (PgcItem) -> Unit,
@@ -245,7 +249,7 @@ private fun PgcIndexGrid(
             items(content.items.size, key = { "${content.items[it].seasonId}-$it" }, contentType = { "poster" }) { index ->
                 val item = content.items[index]
                 PosterCard(
-                    data = SeasonCardData.fromPgcItem(item),
+                    data = item.toCard(content.badgeOf(item)),
                     onClick = { content.onOpen(item) },
                     modifier = if (index == 0 && firstRequester != null) Modifier.focusRequester(firstRequester) else Modifier,
                     // 同旧电视版：长按打开筛选
@@ -253,7 +257,7 @@ private fun PgcIndexGrid(
                 )
             }
             if (!content.noMore) {
-                item(key = "loading", span = { GridItemSpan(maxLineSpan) }, contentType = "loading") {
+                item(span = { GridItemSpan(maxLineSpan) }, contentType = "loading") {
                     LoadMoreIndicator()
                 }
             }

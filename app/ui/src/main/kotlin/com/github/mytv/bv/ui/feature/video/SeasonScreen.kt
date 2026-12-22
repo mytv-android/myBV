@@ -10,39 +10,49 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
-import dev.aaa1115910.biliapi.entity.video.season.Episode
-import dev.aaa1115910.biliapi.entity.video.season.SeasonDetail
-import dev.aaa1115910.biliapi.repositories.VideoDetailRepository
 import com.github.mytv.bv.appui.R
 import com.github.mytv.bv.offline.OfflineTarget
 import com.github.mytv.bv.player.entity.VideoListPgcEpisode
 import com.github.mytv.bv.repository.VideoInfoRepository
 import com.github.mytv.bv.ui.designsystem.adaptive.LocalDeviceProfile
+import com.github.mytv.bv.ui.designsystem.component.LocalBvMessages
+import com.github.mytv.bv.ui.feature.pgc.rememberSeasonFollowController
 import com.github.mytv.bv.ui.feature.player.PlayRequest
 import com.github.mytv.bv.ui.feature.player.PlayerLaunchExtras
 import com.github.mytv.bv.ui.feature.player.resumeStartMs
+import com.github.mytv.bv.ui.navigation.PgcReviewRoute
 import com.github.mytv.bv.ui.navigation.PlayerRoute
 import com.github.mytv.bv.ui.navigation.SeasonRoute
 import com.github.mytv.bv.ui.navigation.TagRoute
 import com.github.mytv.bv.ui.navigation.openVideo
+import com.github.mytv.bv.ui.navigation.userMessage
+import com.github.mytv.bv.util.Prefs
+import com.github.mytv.bv.util.getDisplayName
 import com.github.mytv.bv.viewmodel.CommentViewModel
 import com.github.mytv.bv.viewmodel.SeasonViewModel
 import com.github.mytv.bv.viewmodel.VideoPlayerV3ViewModel
 import com.github.mytv.bv.viewmodel.video.VideoActionsViewModel
+import dev.aaa1115910.biliapi.entity.season.FollowingSeasonStatus
+import dev.aaa1115910.biliapi.entity.season.SeasonFollowState
+import dev.aaa1115910.biliapi.entity.video.season.Episode
+import dev.aaa1115910.biliapi.entity.video.season.SeasonDetail
+import dev.aaa1115910.biliapi.repositories.SeasonExtra
+import dev.aaa1115910.biliapi.repositories.SeasonUserStatus
+import dev.aaa1115910.biliapi.repositories.VideoDetailRepository
+import java.util.Locale
 import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
 
 /**
- * 番剧详情（第 9.11 节）：SeasonViewModel（旧电视 SeasonInfoScreen），布局完全套用视频详情：
- * 分 P 行换成剧集行（「第 N 话 {标题}」），多季时标题下加季度选择行；关注按钮为追番。
- * 点赞 / 投币 / 收藏 / 稍后再看 / 评论针对当前剧集（aid）。
+ * 作品页：版式套用视频详情，分 P 行换成剧集行（「第 N 话 {标题}」），多季时标题下加季度选择行。
+ * 信息行写评分、播放数、追番数；不能看或者只能试看时写明原因。
+ * 点赞、投币、收藏、稍后再看、评论针对当前剧集（aid）。
  */
 @Composable
 fun SeasonScreen(nav: NavController, route: SeasonRoute) {
@@ -57,15 +67,16 @@ fun SeasonScreen(nav: NavController, route: SeasonRoute) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val lifecycleOwner = LocalLifecycleOwner.current
+    val messages = LocalBvMessages.current
+    val followController = rememberSeasonFollowController()
     var reloadTick by remember { mutableIntStateOf(0) }
 
     val season = seasonVm.seasonData
     val routeKey = "season:${route.seasonId}:${route.epId}"
 
-    // ---------------------------------------------------------------- 加载（旧电视 SeasonInfoScreen）
     LaunchedEffect(routeKey, reloadTick) {
         if (holder.loadedKey == routeKey && seasonVm.seasonData != null) {
-            // 从播放页返回：更新追番进度（旧版 ON_RESUME 逻辑）
+            // 从播放页返回：看到哪里变了
             seasonVm.updateLastPlayProgress()
             return@LaunchedEffect
         }
@@ -74,14 +85,13 @@ fun SeasonScreen(nav: NavController, route: SeasonRoute) {
             return@LaunchedEffect
         }
         holder.loadError = null
-        seasonVm.tip = "Loading"
         seasonVm.epId = route.epId
         seasonVm.seasonId = route.seasonId
         seasonVm.updateSeasonData()
         if (seasonVm.seasonData != null) {
             holder.loadedKey = routeKey
         } else {
-            holder.loadError = seasonVm.tip
+            holder.loadError = seasonVm.error?.userMessage()
         }
     }
 
@@ -112,14 +122,14 @@ fun SeasonScreen(nav: NavController, route: SeasonRoute) {
         }
     }
 
-    // 默认播放：有播放记录时从上次的剧集与进度继续，否则第一集正片（旧电视 SeasonInfoPart.onPlay）
-    val playDefault: (SeasonDetail) -> Unit = { data ->
+    // 从哪一集开始：[epId]，没指定时接着上次的，都没有就从第一集正片开始
+    val playFrom: (SeasonDetail, Int?) -> Unit = { data, epId ->
         val progress = seasonVm.lastPlayProgress
-        val target = findEpisode(data, progress?.lastEpId)
+        val target = findEpisode(data, epId) ?: findEpisode(data, progress?.lastEpId)
         when {
             target != null -> playEpisode(
                 data, target.first, target.second,
-                resumeStartMs(progress?.lastTime ?: 0, target.second.duration),
+                if (target.second.id == progress?.lastEpId) resumeMs(progress, target.second) else 0L,
             )
 
             data.episodes.isNotEmpty() -> playEpisode(data, data.episodes, data.episodes.first(), 0L)
@@ -139,7 +149,7 @@ fun SeasonScreen(nav: NavController, route: SeasonRoute) {
         if (!profile.isTv) {
             val playing = holder.request
             val playingInSeason = playing != null && allEpisodes(data).any { it.cid == playing.cid }
-            if (!playingInSeason) playDefault(data)
+            if (!playingInSeason) playFrom(data, route.epId)
         }
     }
 
@@ -154,28 +164,26 @@ fun SeasonScreen(nav: NavController, route: SeasonRoute) {
     }
 
     val progress = seasonVm.lastPlayProgress
-    val ui = remember(season, progress, context) {
+    val extra = seasonVm.extra
+    val ui = remember(season, progress, extra, context) {
         season?.let { data ->
             buildSeasonUi(
                 context = context,
                 data = data,
+                extra = extra,
                 lastEpId = progress?.lastEpId,
                 lastTimeSec = progress?.lastTime ?: 0,
             )
         }
     }
 
-    val handlers = remember(season, progress, seasonVm, scope, lifecycleOwner, nav, playEpisode) {
+    val handlers = remember(season, progress, seasonVm, followController, scope, lifecycleOwner, nav, playEpisode) {
         DetailHandlers(
             onBack = {
                 if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) nav.popBackStack()
             },
             onUpClick = {},
-            onFollowClick = {
-                scope.launch {
-                    if (seasonVm.isFollowing) seasonVm.unFollowSeason() else seasonVm.followSeason()
-                }
-            },
+            onFollowClick = { season?.let { followController.click(it.seasonId, it.title, it.isDrama) } },
             onPlay = { row, episode ->
                 val data = season
                 if (data != null) {
@@ -183,10 +191,10 @@ fun SeasonScreen(nav: NavController, route: SeasonRoute) {
                     val target = list.firstOrNull { it.cid == episode.cid && it.id == episode.epid }
                         ?: list.firstOrNull { it.cid == episode.cid }
                     if (target != null) {
-                        val startMs = if (target.id == progress?.lastEpId) {
-                            resumeStartMs(progress?.lastTime ?: 0, target.duration)
-                        } else 0L
-                        playEpisode(data, list, target, startMs)
+                        playEpisode(
+                            data, list, target,
+                            if (target.id == progress?.lastEpId) resumeMs(progress, target) else 0L,
+                        )
                     }
                 }
             },
@@ -195,7 +203,10 @@ fun SeasonScreen(nav: NavController, route: SeasonRoute) {
                     // 不清空当前数据：手机 / 平板的内嵌播放器继续播放，新季度加载完成后切换
                     seasonVm.seasonId = seasonId
                     seasonVm.epId = null
-                    scope.launch { seasonVm.updateSeasonData() }
+                    scope.launch {
+                        seasonVm.updateSeasonData()
+                        seasonVm.error?.let { messages.show(it.userMessage()) }
+                    }
                 }
             },
             onRelatedClick = { video -> nav.openVideo(video) },
@@ -203,37 +214,41 @@ fun SeasonScreen(nav: NavController, route: SeasonRoute) {
         )
     }
 
-    // 电视「▶ 继续 第 N 话 · {mm:ss}」/「▶ 播放」
+    // 电视「▶ 继续第 N 话 {mm:ss}」/「▶ 播放」
     val lastEpisode = findEpisode(season, progress?.lastEpId)?.second
-    val resumeMs = if (lastEpisode != null) {
-        resumeStartMs(progress?.lastTime ?: 0, lastEpisode.duration)
-    } else 0L
-    val tvPlayLabel = if (lastEpisode != null && resumeMs > 0L) {
-        stringResource(
-            R.string.video_detail_continue,
-            episodeNumber(context, lastEpisode),
-            formatDuration(resumeMs),
-        )
+    val resumeAt = if (lastEpisode != null) resumeMs(progress, lastEpisode) else 0L
+    val tvPlayLabel = if (lastEpisode != null && resumeAt > 0L) {
+        stringResource(R.string.pgc2_continue, episodeNumber(context, lastEpisode), formatDuration(resumeAt))
     } else {
         stringResource(R.string.video_detail_play)
     }
 
     val currentEpid = holder.request?.epid ?: lastEpisode?.id
-    DetailPage(
+    val drama = season?.isDrama == true
+    val badges = seasonVm.badges
+    val limit = season?.let { data ->
+        limitText(context, extra, seasonVm.userStatus, badges, currentEpid ?: data.episodes.firstOrNull()?.id)
+    }
+    val info = remember(season, badges, extra, limit) {
+        SeasonPageInfo(
+            limit = limit,
+            score = extra?.let { context.scoreText(it.score) },
+            numbers = season?.let(::episodeNumbers).orEmpty(),
+            badges = badges,
+            onReviews = extra?.mediaId?.takeIf { it > 0L }?.let { mediaId ->
+                { nav.navigate(PgcReviewRoute(mediaId, season?.title.orEmpty())) }
+            },
+        )
+    }
+    SeasonPage(
         ui = ui,
+        info = info,
         loadError = holder.loadError,
         onRetry = { reloadTick++ },
-        follow = DetailFollow(
-            label = stringResource(R.string.video_detail_follow_season),
-            followedLabel = stringResource(R.string.video_detail_followed_season),
-            followed = if (actionsVm.isLoggedIn) seasonVm.isFollowing else null,
-        ),
+        follow = followLabels(context, seasonVm.follow, drama),
+        followController = followController,
         actionsVm = actionsVm,
-        likes = null,
-        coins = null,
-        favorites = null,
-        shareTitle = season?.title.orEmpty(),
-        shareUrl = EpisodeUrlPrefix + (currentEpid ?: 0),
+        shareUrl = currentEpid?.let { EpisodeUrlPrefix + it } ?: (SeasonUrlPrefix + (season?.seasonId ?: 0)),
         commentVm = commentVm,
         playerVm = playerVm,
         holder = holder,
@@ -242,14 +257,7 @@ fun SeasonScreen(nav: NavController, route: SeasonRoute) {
         touchCurrentCid = playerVm.currentCid,
         tvCurrentCid = lastEpisode?.cid ?: 0L,
         tvPlayLabel = tvPlayLabel,
-        onTvPlay = { season?.let(playDefault) },
-        tvLastAction = TvDetailAction(
-            icon = if (seasonVm.isFollowing) painterResource(R.drawable.ic_favorite_24) else painterResource(R.drawable.ic_favorite_outlined_24),
-            contentDescription = stringResource(R.string.video_detail_follow_season),
-            checked = seasonVm.isFollowing,
-            onClick = { handlers.onFollowClick() },
-        ),
-        ownerName = "",
+        onTvPlay = { season?.let { playFrom(it, null) } },
         onBeforePlay = { request ->
             val data = season
             if (data != null) {
@@ -293,6 +301,64 @@ fun SeasonScreen(nav: NavController, route: SeasonRoute) {
         },
     )
 }
+
+/** 番剧和国创叫「追番」，其余叫「追剧」 */
+private val SeasonDetail.isDrama: Boolean get() = subType != 1 && subType != 4
+
+/** 接着看的位置。剧集时长是毫秒 */
+private fun resumeMs(progress: SeasonDetail.UserStatus.Progress?, episode: Episode): Long =
+    resumeStartMs(progress?.lastTime ?: 0, episode.duration / 1000)
+
+/** 追番按钮上写的字：追了的写在哪一档 */
+private fun followLabels(context: Context, state: SeasonFollowState?, drama: Boolean): DetailFollow {
+    val status = state?.status ?: FollowingSeasonStatus.All
+    return DetailFollow(
+        label = context.getString(if (drama) R.string.pgc2_label_follow_drama else R.string.pgc_follow),
+        followedLabel = when {
+            status != FollowingSeasonStatus.All -> status.getDisplayName(context)
+            drama -> context.getString(R.string.pgc2_label_followed_drama)
+            else -> context.getString(R.string.pgc_followed)
+        },
+        followed = state?.followed ?: false,
+    )
+}
+
+/** 为什么不能看，或者为什么只能试看。[epId] 是正在看或者将要看的那一集；能看、还没读到时为空 */
+private fun limitText(
+    context: Context,
+    extra: SeasonExtra?,
+    status: SeasonUserStatus?,
+    badges: Map<Int, String>,
+    epId: Int?,
+): String? {
+    if (status?.areaLimited == true && !Prefs.enableProxy) return context.getString(R.string.pgc2_limit_area)
+    if (extra == null) return null
+    if (!extra.started) {
+        return if (extra.startText.isBlank()) context.getString(R.string.pgc2_limit_not_started)
+        else context.getString(R.string.pgc2_limit_start_at, extra.startText)
+    }
+    if (!extra.canWatch) return context.getString(R.string.pgc2_limit_offline)
+    if (status == null) return null
+    if (extra.price > 0f && !status.paid) {
+        return context.getString(R.string.pgc2_limit_pay, extra.price.toString().removeSuffix(".0"))
+    }
+    // App 接口不给角标，只能看整部要不要大会员
+    val vipOnly = if (badges.isEmpty()) extra.vipHint.isNotBlank() else badges[epId]?.contains("会员") == true
+    return if (vipOnly && !status.vip) context.getString(R.string.pgc2_limit_vip) else null
+}
+
+/** 「9.8 分」，没有评分时为空 */
+private fun Context.scoreText(score: Float): String? =
+    if (score > 0f) getString(R.string.pgc2_score, String.format(Locale.US, "%.1f", score)) else null
+
+/** 「3.2亿」。播放数可能超过 Int */
+private fun Context.bigCount(value: Long): String =
+    if (value < Int.MAX_VALUE) formatCount(value.toInt())
+    else getString(R.string.video_detail_count_yi, (value / 100_000_000L).toString())
+
+/** 各集的集数，标题不是数字的（SP、正片）不算 */
+private fun episodeNumbers(data: SeasonDetail): Map<Int, String> =
+    allEpisodes(data).filter { it.title.toFloatOrNull() != null }.associate { it.id to it.title }
 
 /** 「第 N 话」（标题不是数字时原样使用，如 SP）。 */
 private fun episodeNumber(context: Context, episode: Episode): String =
@@ -341,7 +407,7 @@ private fun episodeRequest(context: Context, data: SeasonDetail, episode: Episod
     playerIconMoving = data.playerIcon?.moving ?: "",
 )
 
-/** 播放器的选集列表（旧电视 SeasonInfoScreen：VideoListPgcEpisode「第 N 集 {标题}」）。 */
+/** 播放器的选集列表 */
 private fun applySeasonVideoList(
     data: SeasonDetail,
     episodes: List<Episode>,
@@ -364,6 +430,7 @@ private fun applySeasonVideoList(
 private fun buildSeasonUi(
     context: Context,
     data: SeasonDetail,
+    extra: SeasonExtra?,
     lastEpId: Int?,
     lastTimeSec: Int,
 ): DetailUi {
@@ -403,20 +470,30 @@ private fun buildSeasonUi(
         }
     }
     val styles = data.styles.joinToString(" · ")
+    val latest = data.newEpDesc.takeIf { it.isNotBlank() }
     val publish = data.publish.publishDate.takeIf { it.isNotBlank() }
+    val score = extra?.let { context.scoreText(it.score) }
+    val counts = listOfNotNull(
+        extra?.views?.takeIf { it > 0L }?.let { context.getString(R.string.pgc2_count_views, context.bigCount(it)) },
+        extra?.followers?.takeIf { it > 0L }?.let {
+            val text = if (data.isDrama) R.string.pgc2_count_follow_drama else R.string.pgc2_count_follow
+            context.getString(text, context.bigCount(it))
+        },
+    )
     return DetailUi(
         cover = data.cover,
         title = data.title,
-        eyebrow = listOf(styles, data.newEpDesc).filter { it.isNotBlank() }.joinToString(" · "),
+        eyebrow = listOfNotNull(styles.takeIf { it.isNotBlank() }, latest).joinToString(" · "),
         description = data.description,
         tags = emptyList(),
         upName = styles.ifEmpty { data.title },
         upFace = data.cover,
         upMid = 0L,
         upMeta = data.newEpDesc,
-        metaPhone = listOfNotNull(publish, data.originTitle?.takeIf { it.isNotBlank() }).joinToString(" · "),
-        metaTablet = listOfNotNull(data.newEpDesc.takeIf { it.isNotBlank() }, publish).joinToString(" · "),
-        metaTv = listOfNotNull(publish).joinToString(" · "),
+        metaPhone = (listOfNotNull(score) + counts + listOfNotNull(publish, data.originTitle?.takeIf { it.isNotBlank() }))
+            .joinToString(" · "),
+        metaTablet = (listOfNotNull(score) + counts + listOfNotNull(latest)).joinToString(" · "),
+        metaTv = (listOfNotNull(score) + counts + listOfNotNull(publish)).joinToString(" · "),
         rows = rows,
         // 季度行同样用 seasonId 做 key，重复下发同名季度也会抛重复 key
         seasons = data.seasons.distinctBy { it.seasonId }

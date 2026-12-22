@@ -88,8 +88,8 @@
     <string name="settings_play_surface_recreate_compat">换面重建解码器</string>
     <string name="settings_play_surface_recreate_compat_on">已开启，切换画面时重建视频解码器；部分机型不重建会黑屏或播放失败，代价是起播略慢</string>
     <string name="settings_play_surface_recreate_compat_off">关闭，保持原始换面方式；翻页或进详情后黑屏、播放失败可尝试开启（检测到相关解码器时默认开启）</string>
-    <string name="settings_play_skip_pgc_intro_outro">跳过片头片尾</string>
-    <string name="settings_play_skip_pgc_intro_outro_desc">自动跳过番剧、影视的片头片尾（需片源提供数据）</string>
+    <string name="settings_play_skip_pgc_intro_outro">片头片尾</string>
+    <string name="settings_play_skip_pgc_intro_outro_desc">番剧、影视的片头片尾怎么处理，需片源提供数据。「跳一次」在你拖回去时不再跳，「手动跳」给一个跳过按钮，电视上按确认键</string>
     <string name="settings_play_skip_sponsor_segments">跳过推广片段</string>
     <string name="settings_play_skip_sponsor_segments_desc">使用空降助手网友标注，自动跳过 UP 主推广与赞助片段（仅普通视频）</string>
     <string name="settings_play_show_player_logs">显示播放器加载日志</string>

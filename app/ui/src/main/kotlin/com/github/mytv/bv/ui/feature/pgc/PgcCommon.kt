@@ -11,12 +11,12 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -30,17 +30,12 @@ import dev.aaa1115910.biliapi.entity.pgc.PgcFeedData
 import dev.aaa1115910.biliapi.entity.pgc.PgcItem
 import dev.aaa1115910.biliapi.entity.pgc.PgcPageModule
 import dev.aaa1115910.biliapi.entity.pgc.PgcType
-import dev.aaa1115910.biliapi.entity.season.Timeline
-import dev.aaa1115910.biliapi.entity.season.TimelineFilter
+import dev.aaa1115910.biliapi.entity.season.SeasonFollowState
 import dev.aaa1115910.biliapi.entity.video.season.SeasonDetail
-import dev.aaa1115910.biliapi.repositories.SeasonRepository
 import dev.aaa1115910.biliapi.repositories.VideoDetailRepository
 import com.github.mytv.bv.appui.R
 import com.github.mytv.bv.entity.carddata.SeasonCardData
-import com.github.mytv.bv.ui.feature.timeline.SeasonFollowActions
-import com.github.mytv.bv.ui.feature.timeline.fetchTimelines
-import com.github.mytv.bv.ui.feature.timeline.forWeekday
-import com.github.mytv.bv.ui.feature.timeline.todayDayOfWeek
+import com.github.mytv.bv.repository.SeasonFollowStore
 import com.github.mytv.bv.ui.navigation.SeasonRoute
 import com.github.mytv.bv.util.Prefs
 import com.github.mytv.bv.viewmodel.pgc.FeedListType
@@ -75,13 +70,8 @@ internal fun pgcTabNames(): List<String> = listOf(
     stringResource(R.string.pgc_tab_variety),
 )
 
-/** 新番时间表只有番剧和国创有；电影 / 电视剧 / 纪录片 / 综艺隐藏时间表区块。 */
-internal val PgcType.timelineFilter: TimelineFilter?
-    get() = when (this) {
-        PgcType.Anime -> TimelineFilter.Anime
-        PgcType.GuoChuang -> TimelineFilter.GuoChuang
-        else -> null
-    }
+/** 番剧和国创：有时间表，关注叫「追番」；其余的没有时间表，叫「追剧」 */
+internal val PgcType.isBangumi: Boolean get() = this == PgcType.Anime || this == PgcType.GuoChuang
 
 /**
  * 每个分类的 ViewModel 按需创建（创建时就会请求轮播与推荐，旧电视版 PgcContent 一次创建全部 6 个）。
@@ -106,7 +96,6 @@ internal data class PgcSeasonExtra(
     /** 已完结等描述（latestEpisode 为 null 或已完结时显示）。 */
     val statusText: String?,
     val styles: List<String>,
-    val follow: Boolean,
     val seasonId: Int,
 )
 
@@ -120,7 +109,6 @@ private fun SeasonDetail.toExtra(): PgcSeasonExtra {
         schedule = ScheduleRegex.find(newEpDesc)?.value,
         statusText = newEpDesc.takeIf { it.isNotBlank() && (finished || latest == null) },
         styles = styles,
-        follow = userStatus.follow,
         seasonId = seasonId,
     )
 }
@@ -133,21 +121,15 @@ private fun CarouselData.CarouselItem.extraKey(): Int? {
 }
 
 /**
- * 影视页自己的状态（不放进现有 ViewModel）：各分类的时间表、精选补充信息、当前选中的星期。
+ * 影视页自己的状态（不放进现有 ViewModel）：精选的补充信息。
  * 网络请求在 IO 线程，状态只在主线程写。
  */
 internal class PgcPageModel(
-    private val seasonRepository: SeasonRepository,
     private val videoDetailRepository: VideoDetailRepository,
+    private val followStore: SeasonFollowStore,
 ) : ViewModel() {
-    private val timelines = mutableStateMapOf<TimelineFilter, List<Timeline>>()
-    private val timelineLoading = mutableStateMapOf<TimelineFilter, Boolean>()
-    private val timelineRequested = mutableSetOf<TimelineFilter>()
     private val extras = mutableStateMapOf<Int, PgcSeasonExtra>()
     private val extraRequested = mutableSetOf<Int>()
-
-    /** 手机时间表选中的星期（1 = 周一 … 7 = 周日），默认今天。 */
-    var selectedDay by mutableIntStateOf(todayDayOfWeek())
 
     /** 各分类当前精选的下标。 */
     private val featuredIndexes = mutableStateMapOf<PgcType, Int>()
@@ -155,25 +137,6 @@ internal class PgcPageModel(
     fun featuredIndex(type: PgcType): Int = featuredIndexes[type] ?: 0
     fun setFeaturedIndex(type: PgcType, index: Int) {
         featuredIndexes[type] = index
-    }
-
-    fun timelinesOf(filter: TimelineFilter): List<Timeline> = timelines[filter].orEmpty()
-    fun isTimelineLoading(filter: TimelineFilter): Boolean = timelineLoading[filter] == true
-
-    fun ensureTimeline(filter: TimelineFilter) {
-        if (!timelineRequested.add(filter)) return
-        timelineLoading[filter] = true
-        viewModelScope.launch {
-            runCatching { fetchTimelines(seasonRepository, filter) }
-                .onSuccess { timelines[filter] = it }
-                .onFailure { timelineRequested.remove(filter) }
-            timelineLoading[filter] = false
-        }
-    }
-
-    fun reloadTimeline(filter: TimelineFilter) {
-        timelineRequested.remove(filter)
-        ensureTimeline(filter)
     }
 
     fun extraOf(item: CarouselData.CarouselItem): PgcSeasonExtra? = item.extraKey()?.let { extras[it] }
@@ -191,7 +154,10 @@ internal class PgcPageModel(
                     )
                 }
             }.getOrNull()
-            if (detail != null) extras[key] = detail.toExtra()
+            if (detail != null) {
+                extras[key] = detail.toExtra()
+                followStore.put(detail.seasonId, SeasonFollowState(followed = detail.userStatus.follow))
+            }
         }
     }
 }
@@ -215,14 +181,8 @@ internal class PgcFeed(val vm: PgcViewModel) {
         vm.feedItems.filter { it.type == FeedListType.Rank }.mapNotNull { it.rank }
     }
 
-    /** 推荐数据里的评分（轮播数据没有评分）。 */
-    fun ratingOf(seasonId: Int?): String? {
-        if (seasonId == null || seasonId <= 0) return null
-        return (hot.asSequence() + ranks.asSequence().flatMap { it.items.asSequence() })
-            .firstOrNull { it.seasonId == seasonId }
-            ?.rating
-            ?.takeIf { it.isNotBlank() }
-    }
+    /** 一项内容都没有：板块也要算进去，推荐流失败时它可能是页面上唯一的内容 */
+    val isEmpty: Boolean get() = featured.isEmpty() && modules.isEmpty() && hot.isEmpty() && ranks.isEmpty()
 
     fun loadMore() {
         if (!vm.updating && vm.hasNext) vm.loadMore()
@@ -232,7 +192,12 @@ internal class PgcFeed(val vm: PgcViewModel) {
 @Composable
 internal fun rememberPgcFeed(vm: PgcViewModel): PgcFeed = remember(vm) { PgcFeed(vm) }
 
-internal fun PgcItem.toCard(): SeasonCardData = SeasonCardData.fromPgcItem(this)
+/** 海报左上角写更新到哪，[badge] 为空时不画；评分只在作品页写 */
+internal fun PgcItem.toCard(badge: String?): SeasonCardData = SeasonCardData.fromPgcItem(this).copy(rating = badge)
+
+@Composable
+internal fun PgcFeed.cardOf(item: PgcItem): SeasonCardData =
+    item.toCard(LocalContext.current.latestBadge(vm.latestOf(item.seasonId)))
 
 /** 打开番剧详情：seasonId / epId 至少一个有效。 */
 internal fun NavController.openSeason(seasonId: Int?, epId: Int? = null) {
@@ -261,19 +226,9 @@ internal fun watchLabel(extra: PgcSeasonExtra?): String =
     extra?.latestEpisode?.let { stringResource(R.string.pgc_watch_episode, it) }
         ?: stringResource(R.string.pgc_watch)
 
-/** 精选条目当前是否已追番（本次运行中的操作优先，其次是详情接口的 userStatus）。 */
-internal fun SeasonFollowActions.isFollowed(item: CarouselData.CarouselItem, extra: PgcSeasonExtra?): Boolean {
-    val sid = extra?.seasonId ?: item.seasonId ?: return false
-    return isFollowed(sid, extra?.follow ?: false)
-}
-
-internal fun SeasonFollowActions.toggle(item: CarouselData.CarouselItem, extra: PgcSeasonExtra?) {
-    val sid = extra?.seasonId ?: item.seasonId?.takeIf { it > 0 } ?: return
-    toggle(sid, extra?.follow ?: false)
-}
-
-/** 当周第 [day] 天的更新列表。 */
-internal fun List<Timeline>.episodesOf(day: Int) = forWeekday(day)?.episodes.orEmpty()
+/** 精选条目的作品 id。只有 epId 时要等详情回来才知道 */
+internal fun PgcPageModel.seasonIdOf(item: CarouselData.CarouselItem): Int? =
+    extraOf(item)?.seasonId ?: item.seasonId?.takeIf { it > 0 }
 
 /** 小项（被压缩的轮播项）不显示文字层：按当前宽度在大项尺寸的 60%→100% 之间淡入（同首页手机轮播）。 */
 internal fun CarouselItemDrawInfo.textAlpha(): Float {

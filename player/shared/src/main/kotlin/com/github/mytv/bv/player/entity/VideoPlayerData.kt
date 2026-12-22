@@ -89,6 +89,8 @@ data class VideoPlayerStateData(
     val exception: Exception? = null,
     /** 已续播：显示「确认从头播放」的临时提示 */
     val showBackToHistory: Boolean = false,
+    /** 正在播片头片尾，需要提示或给跳过按钮时不为空 */
+    val pgcClipTip: PgcClipTip? = null,
 )
 
 /** 空降助手片段分类；[apiValue] 与上游接口保持一致。 */
@@ -138,8 +140,8 @@ data class VideoPlayerConfigData(
     val longPressSpeed: Float = 2f,
     /** PGC 片头/片尾配置；null 表示当前视频没有（UGC 恒为 null） */
     val clipInfoList: List<ClipInfo>? = null,
-    /** 自动跳过 PGC 片头片尾，默认关闭 */
-    val skipPgcIntroOutro: Boolean = false,
+    /** 播到 PGC 片头片尾时怎么办 */
+    val pgcClipSkip: PgcClipSkipMode = PgcClipSkipMode.Off,
     /** 自动跳过空降助手标注的 UP 推广/赞助片段，默认关闭 */
     val skipSponsorSegments: Boolean = false,
     val sponsorSegments: List<SponsorSegment> = emptyList(),

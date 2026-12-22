@@ -9,6 +9,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.github.mytv.bv.player.entity.VideoListUgcEpisode
 import com.github.mytv.bv.puremode.PureModeRepository
+import com.github.mytv.bv.repository.SeasonFollowStore
 import com.github.mytv.bv.repository.VideoInfoRepository
 import com.github.mytv.bv.util.Prefs
 import dev.aaa1115910.biliapi.entity.favorite.FavArticle
@@ -22,6 +23,7 @@ import dev.aaa1115910.biliapi.entity.favorite.FavSubscription
 import dev.aaa1115910.biliapi.entity.favorite.FavTopic
 import dev.aaa1115910.biliapi.entity.season.FollowingSeason
 import dev.aaa1115910.biliapi.entity.season.FollowingSeasonType
+import dev.aaa1115910.biliapi.entity.season.SeasonFollowState
 import dev.aaa1115910.biliapi.http.BiliSessionApi
 import dev.aaa1115910.biliapi.http.WriteAccount
 import dev.aaa1115910.biliapi.repositories.FavoriteLibraryRepository
@@ -47,6 +49,7 @@ class FavoriteLibraryViewModel(
     private val seasonRepository: SeasonRepository,
     private val userRepository: UserRepository,
     private val watchLater: WatchLaterAdder,
+    private val followStore: SeasonFollowStore,
     private val session: BiliSessionApi,
     private val pureModeRepository: PureModeRepository,
     private val videoInfoRepository: VideoInfoRepository,
@@ -350,6 +353,8 @@ class FavoriteLibraryViewModel(
         withContext(Dispatchers.Main) {
             (if (tab == FavTab.Cinema) cinema else bangumi).remove(listOf(seasonId))
             reduce(tab, 1)
+            // 影视页和作品页共用这份追番状态
+            followStore.put(seasonId, SeasonFollowState(followed = false))
         }
     }
 

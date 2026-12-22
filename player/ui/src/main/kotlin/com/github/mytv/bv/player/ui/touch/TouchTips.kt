@@ -51,6 +51,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.github.mytv.bv.util.rememberBvHapticAction
+import com.github.mytv.bv.player.entity.PgcClipTip
 import com.github.mytv.bv.player.ui.R
 import com.github.mytv.bv.player.ui.SeekPreviewImage
 import com.github.mytv.bv.player.ui.design.PlayerType
@@ -310,16 +311,35 @@ internal fun ResumeTip(
     time: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-) {
+) = SideTip(stringResource(R.string.player_ui_resume_tip_touch, time), onClick, modifier)
+
+/** 片头片尾的提示，能跳时点一下就跳过去 */
+@Composable
+internal fun ClipTip(tip: PgcClipTip, onSkip: () -> Unit, modifier: Modifier = Modifier) = SideTip(
+    text = stringResource(
+        when {
+            !tip.canSkip && tip.isIntro -> R.string.player_ui_clip_in_intro
+            !tip.canSkip -> R.string.player_ui_clip_in_outro
+            tip.isIntro -> R.string.player_ui_clip_skip_intro
+            else -> R.string.player_ui_clip_skip_outro
+        }
+    ),
+    onClick = if (tip.canSkip) onSkip else null,
+    modifier = modifier,
+)
+
+@Composable
+private fun SideTip(text: String, onClick: (() -> Unit)?, modifier: Modifier) {
+    val click = rememberBvHapticAction { onClick?.invoke() }
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(topEnd = 16.dp, bottomEnd = 16.dp))
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-            .clickable(onClick = rememberBvHapticAction { onClick() })
+            .then(if (onClick != null) Modifier.clickable(onClick = click) else Modifier)
             .padding(horizontal = 16.dp, vertical = 10.dp)
     ) {
         Text(
-            text = stringResource(R.string.player_ui_resume_tip_touch, time),
+            text = text,
             style = PlayerType.BodyBold,
             color = MaterialTheme.colorScheme.onSurface,
         )

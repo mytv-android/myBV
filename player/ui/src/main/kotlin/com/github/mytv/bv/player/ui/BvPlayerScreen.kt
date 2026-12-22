@@ -66,6 +66,8 @@ import com.github.mytv.bv.player.entity.LocalVideoPlayerLoadStateData
 import com.github.mytv.bv.player.entity.LocalVideoPlayerSeekData
 import com.github.mytv.bv.player.entity.LocalVideoPlayerStateData
 import com.github.mytv.bv.player.entity.LocalVideoPlayerVideoInfoData
+import com.github.mytv.bv.player.entity.PgcClipSkipMode
+import com.github.mytv.bv.player.entity.PgcClipTip
 import com.github.mytv.bv.player.entity.PlayMode
 import com.github.mytv.bv.player.entity.PlayerAudioEffects
 import com.github.mytv.bv.player.entity.PlayerDanmakuStyle
@@ -281,6 +283,7 @@ fun BvPlayerScreen(
     KeyedSideEffect(configData.currentVideoCid, configData.clipInfoList) {
         processedClipIndices = emptySet()
     }
+    var pgcClipTip by remember { mutableStateOf<PgcClipTip?>(null) }
 
     // 自动跳过后的卡死重试状态：跳到推广片段末尾却仍在缓冲时重跳一次；
     // 用户自己 seek 过之后作废，不能再把人拉回广告末尾
@@ -540,6 +543,8 @@ fun BvPlayerScreen(
     // 进度轮询 + 跳过 PGC 片头/片尾。
     // 轮询结果写进普通对象（不写 Compose State），界面进度由 PlayerSeekDataProvider 单独提供。
     LaunchedEffect(videoPlayer) {
+        var tipIndex = -1
+        var tipSince = 0L
         while (true) {
             val now = SystemClock.elapsedRealtime()
             val position = videoPlayer.currentPosition.coerceAtLeast(0L)
@@ -547,28 +552,47 @@ fun BvPlayerScreen(
             progressSnapshot.duration = videoPlayer.duration.coerceAtLeast(0L)
 
             val config = latestConfig
-            val clips = config.clipInfoList
+            val clips = config.clipInfoList.orEmpty()
+            val clipSkip = config.pgcClipSkip
 
             // 缓冲中也要判定：片段恰好落在卡顿位置上时 isPlaying 一直是 false，
             // 只等「恢复播放」就永远等不到，只能停在那里转圈。
             val canAutoSkip = videoPlayer.isPlaying || isBuffering
 
-            if (config.skipPgcIntroOutro && canAutoSkip && !clips.isNullOrEmpty()) {
-                val positionSeconds = (position / 1000).toInt()
-                val matched = clips.withIndex().firstOrNull { (index, clip) ->
-                    index !in processedClipIndices &&
-                            clip.isSkippable() &&
-                            positionSeconds >= clip.start && positionSeconds < clip.end
+            val positionSeconds = (position / 1000).toInt()
+            val clipIndex = if (clipSkip == PgcClipSkipMode.Off) -1 else clips.indexOfFirst { it.covers(positionSeconds) }
+            val clip = clips.getOrNull(clipIndex)
+            if (clipSkip == PgcClipSkipMode.Always && processedClipIndices.isNotEmpty()) {
+                // 播过去或拖走以后重新算数；刚跳到末尾时先不算，免得落点偏前又跳一次
+                processedClipIndices = processedClipIndices.filterTo(mutableSetOf()) { index ->
+                    clips.getOrNull(index)?.let { positionSeconds in it.start until it.end + CLIP_LEAVE_SECONDS } == true
                 }
-                if (matched != null) {
-                    val clip = matched.value
-                    processedClipIndices = processedClipIndices + matched.index
-                    val target = clip.end * 1000L
-                    logger.info { "Skip PGC clip: ${clip.clipType}, $positionSeconds -> ${clip.end}" }
-                    videoPlayer.seekTo(target)
-                    mDanmakuView?.notifySeek(target)
-                    autoSkipState.onAutoSkip(target, now)
+            }
+            if ((clipSkip == PgcClipSkipMode.Once || clipSkip == PgcClipSkipMode.Always) &&
+                canAutoSkip && clip != null && clipIndex !in processedClipIndices
+            ) {
+                processedClipIndices = processedClipIndices + clipIndex
+                val target = clip.end * 1000L
+                logger.info { "Skip PGC clip: ${clip.clipType}, $positionSeconds -> ${clip.end}" }
+                videoPlayer.seekTo(target)
+                mDanmakuView?.notifySeek(target)
+                autoSkipState.onAutoSkip(target, now)
+            }
+            val asks = clipSkip == PgcClipSkipMode.Manual
+            pgcClipTip = if (clip != null && (asks || clipSkip == PgcClipSkipMode.Notice)) {
+                if (tipIndex != clipIndex) {
+                    tipIndex = clipIndex
+                    tipSince = now
                 }
+                // 触屏的跳过按钮留到片段结束；电视上占着确认键，过几秒就收起
+                if ((asks && !latestIsTv) || now - tipSince < CLIP_TIP_MILLIS) {
+                    PgcClipTip(isIntro = clip.clipType == ClipType.Op, canSkip = asks)
+                } else {
+                    null
+                }
+            } else {
+                tipIndex = -1
+                null
             }
 
             sponsorAutoSkip.onProgressTick(
@@ -739,9 +763,7 @@ fun BvPlayerScreen(
     val markManualSeekClip: (position: Long) -> Unit = { position ->
         val positionSeconds = (position.coerceAtLeast(0L) / 1000).toInt()
         val handled = configData.clipInfoList.orEmpty().mapIndexedNotNull { index, clip ->
-            if (clip.isSkippable() &&
-                positionSeconds >= clip.start && positionSeconds < clip.end
-            ) index else null
+            if (clip.covers(positionSeconds)) index else null
         }
         if (handled.isNotEmpty()) {
             processedClipIndices = processedClipIndices + handled
@@ -772,6 +794,16 @@ fun BvPlayerScreen(
             lastPlayed = 0L
             showBackToHistory = false
             onClearBackToHistoryData()
+        },
+        skipPgcClip = {
+            val seconds = (videoPlayer.currentPosition.coerceAtLeast(0L) / 1000).toInt()
+            configData.clipInfoList.orEmpty().firstOrNull { it.covers(seconds) }?.let { clip ->
+                val target = clip.end * 1000L
+                autoSkipState.clear()
+                pgcClipTip = null
+                videoPlayer.seekTo(target)
+                mDanmakuView?.notifySeek(target)
+            }
         },
         playNewVideo = { item ->
             sendHeartbeat(true)
@@ -880,7 +912,8 @@ fun BvPlayerScreen(
             isBuffering = isBuffering,
             isError = isError,
             exception = exception,
-            showBackToHistory = showBackToHistory
+            showBackToHistory = showBackToHistory,
+            pgcClipTip = pgcClipTip,
         ),
         LocalVideoPlayerDebugInfoData provides VideoPlayerDebugInfoData(
             debugInfo = { videoPlayer.debugInfo }
@@ -949,6 +982,12 @@ private const val MAX_AUTO_SKIP_RETRIES = 3
  * 起播时已经接着历史进度在播了，这段时间里不给任何操作就当继续看，不打断播放。
  */
 private const val RESUME_TIP_MILLIS = 5_000L
+
+/** 片头片尾提示的停留时间 */
+private const val CLIP_TIP_MILLIS = 8_000L
+
+/** 「总是跳」：过了片段末尾这么多秒才算离开 */
+private const val CLIP_LEAVE_SECONDS = 10
 
 /**
  * 自动跳过之后的重试。
@@ -1033,6 +1072,8 @@ private fun PlayerSeekDataProvider(
 private fun ClipInfo.isSkippable(): Boolean =
     (clipType == ClipType.Op || clipType == ClipType.Ed) && end > start
 
+private fun ClipInfo.covers(second: Int): Boolean = isSkippable() && second in start until end
+
 /** 控制层共用的播放器操作（由 [BvPlayerScreen] 组装，触摸端和电视端共用）。 */
 internal class PlayerController(
     val videoPlayer: AbstractVideoPlayer,
@@ -1044,6 +1085,8 @@ internal class PlayerController(
     val seekTo: (Long) -> Unit,
     /** 放弃续播，从头播放（提示期间用户确认）。 */
     val playFromStart: () -> Unit,
+    /** 跳过正在播的片头或片尾。 */
+    val skipPgcClip: () -> Unit,
     /** 上报心跳后切换到选集里的另一项。 */
     val playNewVideo: (VideoListItem) -> Unit,
     /** 上报心跳后退出播放器。 */

@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -52,13 +54,13 @@ import dev.aaa1115910.biliapi.entity.CarouselData
 import dev.aaa1115910.biliapi.entity.pgc.PgcItem
 import com.github.mytv.bv.appui.R
 import com.github.mytv.bv.ui.designsystem.component.BvButton
-import com.github.mytv.bv.ui.designsystem.component.BvButtonStyle
 import com.github.mytv.bv.ui.designsystem.component.BvChip
 import com.github.mytv.bv.ui.designsystem.component.CinemaScrim
 import com.github.mytv.bv.ui.designsystem.component.LoadMoreIndicator
 import com.github.mytv.bv.ui.designsystem.component.PosterCard
 import com.github.mytv.bv.ui.designsystem.component.SectionHeader
 import com.github.mytv.bv.ui.designsystem.component.TvBackdrop
+import com.github.mytv.bv.ui.designsystem.component.safeLazyKey
 import com.github.mytv.bv.ui.designsystem.focus.TvColumnPivot
 import com.github.mytv.bv.ui.designsystem.focus.TvRowPivot
 import com.github.mytv.bv.ui.designsystem.focus.bvFocus
@@ -70,6 +72,8 @@ import com.github.mytv.bv.ui.feature.timeline.tryRequestFocus
 import com.github.mytv.bv.ui.navigation.FollowingSeasonRoute
 import com.github.mytv.bv.ui.navigation.PgcIndexRoute
 import com.github.mytv.bv.ui.navigation.PgcTimelineRoute
+import com.github.mytv.bv.util.ImageSize
+import com.github.mytv.bv.util.resizedImageUrl
 import kotlinx.coroutines.delay
 
 /** 内容行区域的顶边（原型 pgcTv：行 at top 318）。 */
@@ -150,7 +154,7 @@ internal fun PgcTv(
         listState.isScrollInProgress,
     ) {
         if (!pendingScrollToTop || !feed.pageLoadFinished) return@LaunchedEffect
-        if (feed.featured.isEmpty() && feed.modules.isEmpty() && feed.hot.isEmpty() && feed.ranks.isEmpty()) return@LaunchedEffect
+        if (feed.isEmpty) return@LaunchedEffect
         withFrameNanos { }
         if (focusInRows) {
             pendingScrollToTop = false
@@ -249,8 +253,7 @@ internal fun PgcTv(
                 )
             }
 
-            // 板块也要算进去：ssr 成功但推荐流失败时，新板块是页面上唯一的内容
-            if (featured.isEmpty() && feed.modules.isEmpty() && feed.hot.isEmpty() && feed.ranks.isEmpty()) {
+            if (feed.isEmpty && state.schedule.updates.isEmpty()) {
                 EmptyOrLoading(
                     loading = feed.vm.updating,
                     modifier = Modifier
@@ -359,7 +362,7 @@ private fun TvPosterCarousel(
 }
 
 /**
- * 信息区 Column(spacedBy 10)：Eyebrow「本季热播 · 评分 x」、标题 Display 2 行、Meta 12sp「更新至第 N 话 · 每周五 23:00 · 风格」、
+ * 信息区 Column(spacedBy 10)：Eyebrow「本季热播」、标题 Display 2 行、Meta 12sp「更新至第 N 话 · 每周五 23:00 · 风格」、
  * 按钮行（高 52）、标签行「时间表」「索引」「我的追番」。[item] 为空时只保留标签行，保证索引入口始终可用。
  */
 @Composable
@@ -371,15 +374,13 @@ private fun TvInfoBlock(
     modifier: Modifier,
 ) {
     val extra = item?.let { state.model.extraOf(it) }
-    val rating = item?.let { state.feed.ratingOf(extra?.seasonId ?: it.seasonId) }
-    val followed = item?.let { state.follow.isFollowed(it, extra) } ?: false
+    val seasonId = item?.let { state.model.seasonIdOf(it) }
     val meta = extra?.progressLine(withStyles = true).orEmpty()
     Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (item != null) {
             LaunchedEffect(item) { state.model.ensureExtra(item) }
             Text(
-                if (rating != null) stringResource(R.string.pgc_featured_rating_tv, rating)
-                else stringResource(R.string.pgc_featured),
+                stringResource(R.string.pgc_featured),
                 style = BvType.Eyebrow,
                 color = MaterialTheme.colorScheme.primary,
                 maxLines = 1,
@@ -414,13 +415,7 @@ private fun TvInfoBlock(
                     icon = painterResource(R.drawable.ic_play_arrow_24),
                     large = true,
                 )
-                BvButton(
-                    text = stringResource(if (followed) R.string.pgc_followed else R.string.pgc_follow),
-                    onClick = { state.follow.toggle(item, extra) },
-                    style = BvButtonStyle.Tonal,
-                    icon = if (followed) painterResource(R.drawable.ic_check_24) else painterResource(R.drawable.ic_add_24),
-                    large = true,
-                )
+                if (seasonId != null) FeaturedFollowButton(state, item, seasonId, large = true)
             }
         }
         Row(
@@ -430,13 +425,11 @@ private fun TvInfoBlock(
                 .focusGroup(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            if (state.type.timelineFilter != null) {
-                BvChip(
-                    text = stringResource(R.string.pgc_timeline_chip),
-                    selected = false,
-                    onClick = { nav.navigate(PgcTimelineRoute()) },
-                )
-            }
+            BvChip(
+                text = stringResource(R.string.pgc_timeline_chip),
+                selected = false,
+                onClick = { nav.navigate(PgcTimelineRoute()) },
+            )
             BvChip(
                 text = stringResource(R.string.pgc_index),
                 selected = false,
@@ -461,17 +454,61 @@ private fun TvPgcRows(
     loadMoreEnabled: Boolean,
 ) {
     val feed = state.feed
+    val schedule = state.schedule
+    val today = schedule.days.firstOrNull { it.isToday }?.let(schedule::episodesOf).orEmpty()
     TvColumnPivot {
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(bottom = 27.dp),
         ) {
+            // 「有更新」和今天的时间表来得晚，有这一条垫在最前，插进来时列表还停在顶部
+            item(key = "top", contentType = "top") { Spacer(Modifier.height(1.dp)) }
+            if (schedule.updates.isNotEmpty()) {
+                item(key = "updates", contentType = "season-row") {
+                    TvRow(
+                        title = stringResource(R.string.pgc2_updates),
+                        action = stringResource(R.string.pgc2_all_count, schedule.watchingTotal),
+                        onAction = { nav.navigate(FollowingSeasonRoute) },
+                    ) {
+                        itemsIndexed(schedule.updates, key = { index, it -> safeLazyKey(it.seasonId, index) }) { _, season ->
+                            FollowedPoster(
+                                season,
+                                onClick = { nav.openSeason(season.seasonId) },
+                                onLongClick = { state.follow.click(season.seasonId, season.title) },
+                                width = 112.dp,
+                            )
+                        }
+                    }
+                }
+            }
+            if (state.type.isBangumi && today.isNotEmpty()) {
+                item(key = "today", contentType = "season-row") {
+                    TvRow(
+                        title = stringResource(R.string.pgc_today_update),
+                        action = stringResource(R.string.pgc2_timeline_full),
+                        onAction = { nav.navigate(PgcTimelineRoute()) },
+                    ) {
+                        itemsIndexed(today, key = { index, it -> safeLazyKey(it.seasonId, index) }) { _, episode ->
+                            PosterCard(
+                                title = episode.title,
+                                cover = episode.cover.resizedImageUrl(ImageSize.SeasonCoverThumbnail),
+                                onClick = { nav.openSeason(episode.seasonId) },
+                                onLongClick = { state.follow.click(episode.seasonId, episode.title) },
+                                width = 112.dp,
+                                rating = if (schedule.isFollowed(episode)) stringResource(R.string.timeline_followed) else null,
+                                subtitle = "${episode.time} ${episodeNote(episode)}",
+                            )
+                        }
+                    }
+                }
+            }
             // 网页版的板块（热播榜 / 推荐 / 运营位），按页面顺序渲染在「热门」上面：
             // 电影 / 电视剧 / 纪录片 / 综艺的推荐流没有排行榜模块，这些板块是那部分内容唯一的来源
             feed.modules.forEachIndexed { index, module ->
                 item(key = "module-$index-${module.style}", contentType = "row") {
                     TvPosterRow(
+                        feed = feed,
                         title = module.title,
                         posters = module.items,
                         onOpen = { nav.openSeason(it.seasonId) },
@@ -481,6 +518,7 @@ private fun TvPgcRows(
             if (feed.hot.isNotEmpty()) {
                 item(key = "hot", contentType = "row") {
                     TvPosterRow(
+                        feed = feed,
                         title = stringResource(R.string.pgc_hot, tabName),
                         posters = feed.hot,
                         onOpen = { nav.openSeason(it.seasonId) },
@@ -493,13 +531,14 @@ private fun TvPgcRows(
             // key 带上下标：榜单标题只是展示用，接口翻页会重复下发同名榜单，不能单独作为 key
             itemsIndexed(feed.ranks, key = { index, rank -> "rank-$index-${rank.title}" }, contentType = { _, _ -> "row" }) { _, rank ->
                 TvPosterRow(
+                    feed = feed,
                     title = rank.title,
                     posters = rank.items,
                     onOpen = { nav.openSeason(it.seasonId) },
                 )
             }
             if (feed.vm.updating) {
-                item(key = "loading", contentType = "loading") { LoadMoreIndicator() }
+                item(contentType = "loading") { LoadMoreIndicator() }
             }
         }
     }
@@ -507,6 +546,7 @@ private fun TvPgcRows(
 
 @Composable
 private fun TvPosterRow(
+    feed: PgcFeed,
     title: String,
     posters: List<PgcItem>,
     onOpen: (PgcItem) -> Unit,
@@ -516,6 +556,24 @@ private fun TvPosterRow(
 ) {
     val rowState = rememberLazyListState()
     if (onLoadMore != null) rowState.LoadMoreEffect { if (posters.isNotEmpty()) onLoadMore() }
+    TvRow(title, action, onAction, rowState) {
+        // 带上 index：同一剧目在推荐/排行榜里可能重复出现，只用 seasonId 会撞 key
+        items(posters.size, key = { "${posters[it].seasonId}-$it" }, contentType = { "poster" }) { index ->
+            val item = posters[index]
+            PosterCard(data = feed.cardOf(item), onClick = { onOpen(item) }, width = 112.dp)
+        }
+    }
+}
+
+/** 一行：标题 + 横滑的卡片 */
+@Composable
+private fun TvRow(
+    title: String,
+    action: String?,
+    onAction: (() -> Unit)?,
+    rowState: LazyListState = rememberLazyListState(),
+    content: LazyListScope.() -> Unit,
+) {
     Column {
         SectionHeader(
             title = title,
@@ -534,13 +592,8 @@ private fun TvPosterRow(
                     .focusGroup(),
                 contentPadding = PaddingValues(start = 24.dp, end = 48.dp, top = 12.dp, bottom = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                // 带上 index：同一剧目在推荐/排行榜里可能重复出现，只用 seasonId 会撞 key
-                items(posters.size, key = { "${posters[it].seasonId}-$it" }, contentType = { "poster" }) { index ->
-                    val item = posters[index]
-                    PosterCard(data = item.toCard(), onClick = { onOpen(item) }, width = 112.dp)
-                }
-            }
+                content = content,
+            )
         }
     }
 }

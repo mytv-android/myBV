@@ -41,6 +41,9 @@ class PgcIndexViewModel(
 
     val indexResultItems = mutableStateListOf<PgcItem>()
 
+    /** 作品更新到哪了，海报角标用 */
+    fun latestOf(seasonId: Int): String? = pgcRepository.latestOf(seasonId)
+
     private var updating = false
     private var nextPage = PgcIndexData.PgcIndexPage()
     val noMore get() = nextPage.hasNext.not()

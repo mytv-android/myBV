@@ -75,6 +75,7 @@ import com.github.mytv.bv.ui.feature.timeline.tryRequestFocus
 import com.github.mytv.bv.ui.navigation.OfflinePlayerRoute
 import com.github.mytv.bv.util.Incognito
 import com.github.mytv.bv.util.PlayerPanelPrefs
+import com.github.mytv.bv.util.PgcPrefs
 import com.github.mytv.bv.util.Prefs
 import com.github.mytv.bv.viewmodel.offline.OfflinePlayError
 import com.github.mytv.bv.viewmodel.offline.OfflinePlayerViewModel
@@ -405,7 +406,7 @@ private fun basePlayerConfig() = VideoPlayerConfigData(
     incognitoMode = Incognito.enabled,
     longPressAction = Prefs.playerLongPressAction,
     longPressSpeed = Prefs.playerLongPressSpeed,
-    skipPgcIntroOutro = Prefs.skipPgcIntroOutro,
+    pgcClipSkip = PgcPrefs.clipSkip,
     skipSponsorSegments = Prefs.skipSponsorSegments,
     showPlayerLogs = false,
     showDebugInfo = Prefs.showDebugInfo,

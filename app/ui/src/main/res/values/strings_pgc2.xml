@@ -1,0 +1,125 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 片头片尾 -->
+    <string name="pgc2_clip_once">跳一次</string>
+    <string name="pgc2_clip_always">总是跳</string>
+    <string name="pgc2_clip_manual">手动跳</string>
+    <string name="pgc2_clip_notice">只提示</string>
+    <string name="pgc2_clip_off">关闭</string>
+
+    <!-- 追番 -->
+    <string name="pgc2_followed_into">已追，放在“%1$s”</string>
+    <string name="pgc2_followed_drama">已追剧</string>
+    <string name="pgc2_followed">已追番</string>
+    <string name="pgc2_change_status">改状态</string>
+    <string name="pgc2_moved_to">已移到“%1$s”</string>
+    <string name="pgc2_moved_count">%1$d 部已移到“%2$s”</string>
+    <string name="pgc2_unfollowed_drama">已取消追剧</string>
+    <string name="pgc2_unfollowed">已取消追番</string>
+    <string name="pgc2_unfollowed_count">已取消 %1$d 部</string>
+    <string name="pgc2_unfollow_failed">没取消成：%1$s</string>
+    <string name="pgc2_unfollow_partial">取消了 %1$d 部，%2$d 部没取消成：%3$s</string>
+    <string name="pgc2_unfollow_drama">取消追剧</string>
+    <string name="pgc2_unfollow">取消追番</string>
+    <string name="pgc2_status_title_drama">追剧状态</string>
+    <string name="pgc2_status_title">追番状态</string>
+    <string name="pgc2_picked">已选 %1$d 部</string>
+    <string name="pgc2_unfollow_title_drama">取消追剧？</string>
+    <string name="pgc2_unfollow_title">取消追番？</string>
+    <string name="pgc2_unfollow_text">“%1$s”会从追番列表里移走，有更新也不再提醒。</string>
+    <string name="pgc2_unfollow_text_count">选中的 %1$d 部会从追番列表里移走，有更新也不再提醒。</string>
+    <string name="pgc2_unfollow_confirm">取消 %1$d 部</string>
+    <string name="pgc2_hint_want">先收着，之后再看</string>
+    <string name="pgc2_hint_watching">有新的一集就出现在首页“有更新”里</string>
+    <string name="pgc2_hint_watched">不再出现在“有更新”里</string>
+    <string name="pgc2_label_followed_drama">已追剧</string>
+    <string name="pgc2_label_follow_drama">追剧</string>
+    <string name="pgc2_tier_count">%1$s %2$d</string>
+    <string name="pgc2_tier_empty">“%1$s”里还没有作品</string>
+    <string name="pgc2_change_tier">改状态</string>
+    <string name="pgc2_open_season">打开</string>
+
+    <!-- 影视首页与时间表 -->
+    <string name="pgc2_updated_to">更新到 %1$s</string>
+    <string name="pgc2_not_started">还没开始</string>
+    <string name="pgc2_watched_to">看到第 %1$s 话</string>
+    <string name="pgc2_updates">有更新</string>
+    <string name="pgc2_all_count">全部 %1$d</string>
+    <string name="pgc2_scope_all">全部</string>
+    <string name="pgc2_scope_mine">只看追的</string>
+    <string name="pgc2_delayed">延期</string>
+    <string name="pgc2_delayed_reason">延期：%1$s</string>
+    <string name="pgc2_day_empty_mine">这天没有追的更新</string>
+    <string name="pgc2_timeline_full">完整时间表</string>
+    <string name="pgc2_day_more">还有 %1$d 部</string>
+    <string name="pgc2_day_count">%1$d 部</string>
+    <string name="pgc2_day_count_followed">%1$d 部，追了 %2$d 部</string>
+    <string name="pgc2_day_none">没有更新</string>
+    <string name="pgc2_mark_followed">追</string>
+    <string name="pgc2_hint_open">确认键 打开</string>
+    <string name="pgc2_hint_follow">长按确认键 追番</string>
+    <string name="pgc2_hint_menu">长按确认键 改状态</string>
+
+    <!-- 作品页 -->
+    <string name="pgc2_review">点评</string>
+    <string name="pgc2_episodes">选集</string>
+    <string name="pgc2_more">更多</string>
+    <string name="pgc2_tv_segment">%1$s %2$s，共 %3$d 话，点“选集”看全部</string>
+    <string name="pgc2_episode_total">共 %1$d 话</string>
+    <string name="pgc2_locate">正在看</string>
+    <string name="pgc2_order_normal">正序</string>
+    <string name="pgc2_order_reversed">倒序</string>
+    <string name="pgc2_continue">继续%1$s %2$s</string>
+    <string name="pgc2_score">%1$s 分</string>
+    <string name="pgc2_count_views">%1$s播放</string>
+    <string name="pgc2_count_follow">%1$s追番</string>
+    <string name="pgc2_count_follow_drama">%1$s追剧</string>
+    <string name="pgc2_limit_area">所在地区不能看这部作品</string>
+    <string name="pgc2_limit_not_started">还没开播</string>
+    <string name="pgc2_limit_start_at">%1$s 开播</string>
+    <string name="pgc2_limit_offline">这部作品暂时不能看</string>
+    <string name="pgc2_limit_pay">付费作品，在官方客户端花 %1$s 元买了才能看全片，现在只能试看</string>
+    <string name="pgc2_limit_vip">这一集要大会员，现在只能试看</string>
+
+    <!-- 点评 -->
+    <string name="pgc2_stars">%1$d 星</string>
+    <string name="pgc2_score_count">%1$s 人评分</string>
+    <string name="pgc2_no_score">暂无评分</string>
+    <string name="pgc2_sort_default">默认</string>
+    <string name="pgc2_sort_newest">最新</string>
+    <string name="pgc2_likes">%1$s 赞</string>
+    <string name="pgc2_replies">%1$s 回复</string>
+    <string name="pgc2_review_short">短评</string>
+    <string name="pgc2_review_long">长评</string>
+    <string name="pgc2_review_short_empty">还没有短评</string>
+    <string name="pgc2_review_long_empty">还没有长评</string>
+    <string name="pgc2_review_mine">我的短评</string>
+    <string name="pgc2_review_write">写短评</string>
+    <string name="pgc2_review_edit">改短评</string>
+    <string name="pgc2_review_delete">删短评</string>
+    <string name="pgc2_review_placeholder">写几句，也可以不写</string>
+    <string name="pgc2_review_share">同时分享到动态</string>
+    <string name="pgc2_review_publish">发布</string>
+    <string name="pgc2_review_save">保存</string>
+    <string name="pgc2_review_not_allowed">这部作品还不能写点评</string>
+    <string name="pgc2_review_conflict">线上那条已经改过，现在是 %1$d 星：%2$s。点保存会用下面写的盖掉它。</string>
+    <string name="pgc2_review_posted">已发布</string>
+    <string name="pgc2_review_saved">已改好</string>
+    <string name="pgc2_review_deleted">已删除</string>
+    <string name="pgc2_review_delete_title">删除这条短评？</string>
+    <string name="pgc2_review_delete_text">评分和文字会一起删掉，找不回来。</string>
+    <string name="pgc2_review_delete_confirm">删除 1 条</string>
+    <string name="pgc2_review_spoiler">这条有剧透</string>
+    <string name="pgc2_review_spoiler_tap">有剧透，点开再看</string>
+    <string name="pgc2_review_reveal">显示剧透</string>
+    <string name="pgc2_review_read">看全文</string>
+    <string name="pgc2_review_edit_official">去官方网页改</string>
+    <string name="pgc2_review_like">赞</string>
+    <string name="pgc2_review_unlike">取消赞</string>
+    <string name="pgc2_review_dislike">踩</string>
+    <string name="pgc2_review_undislike">取消踩</string>
+    <string name="pgc2_review_author">看 TA 的主页</string>
+    <string name="pgc2_review_report">举报</string>
+    <string name="pgc2_review_official_hint">在官方网页里处理</string>
+    <string name="pgc2_hint_review_menu">长按确认键 更多操作</string>
+</resources>

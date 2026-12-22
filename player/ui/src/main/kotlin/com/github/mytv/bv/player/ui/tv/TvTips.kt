@@ -24,6 +24,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -33,6 +37,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import com.github.mytv.bv.player.entity.PgcClipTip
 import com.github.mytv.bv.player.ui.R
 import com.github.mytv.bv.player.ui.design.PlayerType
 import com.github.mytv.bv.player.ui.formatSpeed
@@ -83,7 +88,31 @@ internal fun TvResumeTip(
     show: Boolean,
     time: String,
     modifier: Modifier = Modifier,
-) {
+) = TvSideTip(show, stringResource(R.string.player_ui_resume_tip_tv, time), modifier)
+
+/** 片头片尾的提示。[tip] 为空时收起 */
+@Composable
+internal fun TvClipTip(tip: PgcClipTip?, modifier: Modifier = Modifier) {
+    // 收起时文字还要留着，等动画走完
+    var last by remember { mutableStateOf(tip) }
+    if (tip != null) last = tip
+    val shown = last ?: return
+    TvSideTip(
+        show = tip != null,
+        text = stringResource(
+            when {
+                !shown.canSkip && shown.isIntro -> R.string.player_ui_clip_in_intro
+                !shown.canSkip -> R.string.player_ui_clip_in_outro
+                shown.isIntro -> R.string.player_ui_clip_skip_intro_tv
+                else -> R.string.player_ui_clip_skip_outro_tv
+            }
+        ),
+        modifier = modifier,
+    )
+}
+
+@Composable
+private fun TvSideTip(show: Boolean, text: String, modifier: Modifier) {
     AnimatedVisibility(
         modifier = modifier,
         visible = show,
@@ -99,7 +128,7 @@ internal fun TvResumeTip(
                 .padding(horizontal = 20.dp, vertical = 12.dp)
         ) {
             Text(
-                text = stringResource(R.string.player_ui_resume_tip_tv, time),
+                text = text,
                 style = PlayerType.BodyBold,
                 color = MaterialTheme.colorScheme.onSurface,
             )

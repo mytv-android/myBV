@@ -1,121 +1,128 @@
 package com.github.mytv.bv.viewmodel
 
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
-import dev.aaa1115910.biliapi.entity.ApiType
-import dev.aaa1115910.biliapi.entity.video.season.PgcSeason
-import dev.aaa1115910.biliapi.entity.video.season.SeasonDetail
-import dev.aaa1115910.biliapi.repositories.UserRepository
-import dev.aaa1115910.biliapi.repositories.VideoDetailRepository
-import com.github.mytv.bv.BVApp
-import com.github.mytv.bv.R
+import androidx.lifecycle.viewModelScope
 import com.github.mytv.bv.entity.proxy.ProxyArea
+import com.github.mytv.bv.repository.SeasonFollowStore
 import com.github.mytv.bv.util.Prefs
 import com.github.mytv.bv.util.fInfo
-import com.github.mytv.bv.util.swapList
-import com.github.mytv.bv.util.toast
+import dev.aaa1115910.biliapi.entity.ApiType
+import dev.aaa1115910.biliapi.entity.season.SeasonFollowState
+import dev.aaa1115910.biliapi.entity.video.season.SeasonDetail
+import dev.aaa1115910.biliapi.repositories.PgcSeasonRepository
+import dev.aaa1115910.biliapi.repositories.SeasonExtra
+import dev.aaa1115910.biliapi.repositories.SeasonUserStatus
 import io.github.oshai.kotlinlogging.KotlinLogging
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.koin.android.annotation.KoinViewModel
-import java.util.UUID
 
+/** 作品页：剧集、评分和播放数、追番状态、能不能看。 */
 @KoinViewModel
 class SeasonViewModel(
-    private val videoDetailRepository: VideoDetailRepository,
-    private val userRepository: UserRepository
+    private val repository: PgcSeasonRepository,
+    private val followStore: SeasonFollowStore,
 ) : ViewModel() {
-    companion object {
-        private val logger = KotlinLogging.logger {}
+    private companion object {
+        val logger = KotlinLogging.logger {}
     }
 
     var seasonId by mutableStateOf<Int?>(null)
     var epId by mutableStateOf<Int?>(null)
     var proxyArea by mutableStateOf(ProxyArea.MainLand)
 
-    val seasons = mutableStateListOf<PgcSeason>()
     var seasonData by mutableStateOf<SeasonDetail?>(null)
+        private set
 
-    var isFollowing by mutableStateOf(false)
+    /** 各集的角标（会员、预告、限免），按 epId 查 */
+    var badges by mutableStateOf<Map<Int, String>>(emptyMap())
+        private set
+
+    /** 评分、播放数、点评入口，读不到时为 null */
+    var extra by mutableStateOf<SeasonExtra?>(null)
+        private set
+    var userStatus by mutableStateOf<SeasonUserStatus?>(null)
+        private set
     var lastPlayProgress by mutableStateOf<SeasonDetail.UserStatus.Progress?>(null)
+        private set
+    var error by mutableStateOf<Throwable?>(null)
+        private set
 
-    var tip by mutableStateOf("Loading")
+    private var extraJob: Job? = null
 
-    val uuid: String = UUID.randomUUID().toString()
+    /** 还不知道追没追时为 null */
+    val follow: SeasonFollowState? get() = seasonData?.let { followStore.stateOf(it.seasonId) }
 
     suspend fun updateSeasonData() {
-        runCatching {
-            val data = videoDetailRepository.getPgcVideoDetail(
-                seasonId = seasonId,
-                epid = epId,
-                preferApiType = if (proxyArea != ProxyArea.MainLand) ApiType.App else Prefs.apiType
-            )
-            withContext(Dispatchers.Main) {
-                seasonData = data.copy()
-                seasons.swapList(data.seasons)
-                isFollowing = data.userStatus.follow
-                lastPlayProgress = data.userStatus.progress
+        error = null
+        try {
+            val page = withContext(Dispatchers.IO) {
+                repository.getPage(
+                    epId = epId,
+                    seasonId = seasonId,
+                    preferApiType = if (proxyArea != ProxyArea.MainLand) ApiType.App else Prefs.apiType,
+                )
             }
-            logger.fInfo { "Get season info success, seasonData: ${seasonData}" }
-        }.onFailure {
-            tip = it.localizedMessage ?: "未知错误"
-            logger.fInfo { "Get season info failed: ${it.stackTraceToString()}" }
+            val data = page.detail
+            if (seasonData?.seasonId != data.seasonId) {
+                extra = null
+                userStatus = null
+            }
+            badges = page.badges
+            seasonData = data
+            lastPlayProgress = data.userStatus.progress
+            // 换过账号的话，先清掉上一个账号的
+            followStore.sync()
+            followStore.put(data.seasonId, SeasonFollowState(followed = data.userStatus.follow))
+            loadExtras(data.seasonId)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            error = e
+            logger.fInfo { "Get season info failed: ${e.stackTraceToString()}" }
         }
     }
 
+    private fun loadExtras(seasonId: Int) {
+        extraJob?.cancel()
+        extraJob = viewModelScope.launch {
+            launch {
+                extra = readOrNull("extra") { repository.getExtra(seasonId) }
+            }
+            launch {
+                val status = readOrNull("user status") { repository.getUserStatus(seasonId) } ?: return@launch
+                userStatus = status
+                followStore.put(seasonId, status.follow)
+            }
+        }
+    }
+
+    /** 从播放页回来，看到哪里变了 */
     suspend fun updateLastPlayProgress() {
-        //延迟 200ms，避免获取到的依旧是旧数据
+        val seasonId = seasonData?.seasonId ?: return
+        if (followStore.sync() == 0L) return
+        // 播放记录刚交上去，马上读还是旧的
         delay(200)
-        runCatching {
-            val data = videoDetailRepository.getPgcVideoDetail(
-                seasonId = seasonId,
-                epid = epId,
-                preferApiType = if (proxyArea != ProxyArea.MainLand) ApiType.App else Prefs.apiType
-            ).userStatus.progress
-            withContext(Dispatchers.Main) { lastPlayProgress = data }
-            logger.info { "update user status progress: $lastPlayProgress" }
-        }.onFailure {
-            logger.fInfo { "update user status progress failed: ${it.stackTraceToString()}" }
-        }
+        val status = readOrNull("progress") { repository.getUserStatus(seasonId) } ?: return
+        userStatus = status
+        status.progress?.let { lastPlayProgress = it }
+        followStore.put(seasonId, status.follow)
     }
 
-    suspend fun followSeason() {
-        runCatching {
-            val resultToast = userRepository.addSeasonFollow(
-                seasonId = seasonData?.seasonId ?: return@runCatching,
-                preferApiType = Prefs.apiType
-            )
-            isFollowing = true
-            withContext(Dispatchers.Main) {
-                resultToast.toast(BVApp.context)
-            }
-        }.onFailure {
-            logger.fInfo { "Add season follow failed: ${it.stackTraceToString()}" }
-            withContext(Dispatchers.Main) {
-                R.string.follow_bangumi_enable_fail.toast(BVApp.context)
-            }
-        }
-    }
-
-    suspend fun unFollowSeason() {
-        runCatching {
-            val resultToast = userRepository.delSeasonFollow(
-                seasonId = seasonData?.seasonId ?: return@runCatching,
-                preferApiType = Prefs.apiType
-            )
-            isFollowing = false
-            withContext(Dispatchers.Main) {
-                resultToast.toast(BVApp.context)
-            }
-        }.onFailure {
-            logger.fInfo { "Del season follow failed: ${it.stackTraceToString()}" }
-            withContext(Dispatchers.Main) {
-                R.string.follow_bangumi_disable_fail.toast(BVApp.context)
-            }
-        }
+    /** 这几项缺了页面照样能用，读不到就算了 */
+    private suspend fun <T> readOrNull(what: String, block: suspend () -> T?): T? = try {
+        withContext(Dispatchers.IO) { block() }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        logger.fInfo { "Get season $what failed: ${e.message}" }
+        null
     }
 }

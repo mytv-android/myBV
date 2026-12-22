@@ -548,6 +548,10 @@ internal fun TvController(
                     controller.playFromStart()
                     return@handler true
                 }
+                if (stateData.pgcClipTip?.canSkip == true) {
+                    controller.skipPgcClip()
+                    return@handler true
+                }
                 logger.fInfo { "[$key] short press" }
                 togglePlay()
                 true
@@ -662,7 +666,7 @@ internal fun TvController(
             )
 
             // 常驻「N人正在看」：控制层淡出后也留着，续播提示出现时先让位；控制层在时放到进度条时间的上方
-            if (watchingCountText.isNotBlank() && !stateData.showBackToHistory) {
+            if (watchingCountText.isNotBlank() && !stateData.showBackToHistory && stateData.pgcClipTip == null) {
                 WatchingCountBadge(
                     text = watchingCountText,
                     modifier = Modifier
@@ -872,6 +876,12 @@ internal fun TvController(
                     .padding(bottom = if (controlsVisible) 150.dp else 32.dp),
                 show = stateData.showBackToHistory,
                 time = historyData.lastPlayed.toLong().formatHourMinSec(),
+            )
+            TvClipTip(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(bottom = if (controlsVisible) 150.dp else 32.dp),
+                tip = stateData.pgcClipTip.takeUnless { stateData.showBackToHistory },
             )
 
             if (configData.showPlayerLogs && showLogs && logsData.logs.isNotBlank()) {

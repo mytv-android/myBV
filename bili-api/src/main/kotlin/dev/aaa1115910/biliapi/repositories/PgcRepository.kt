@@ -20,10 +20,39 @@ import dev.aaa1115910.biliapi.entity.pgc.index.SpokenLanguage
 import dev.aaa1115910.biliapi.entity.pgc.index.Style
 import dev.aaa1115910.biliapi.entity.pgc.index.Year
 import dev.aaa1115910.biliapi.http.BiliHttpApi
+import dev.aaa1115910.biliapi.util.asArray
+import dev.aaa1115910.biliapi.util.asObject
+import dev.aaa1115910.biliapi.util.asText
+import dev.aaa1115910.biliapi.util.child
+import dev.aaa1115910.biliapi.util.int
+import dev.aaa1115910.biliapi.util.items
+import kotlinx.serialization.json.JsonObject
 import org.koin.core.annotation.Single
+import java.util.concurrent.ConcurrentHashMap
 
 @Single
 class PgcRepository {
+    private companion object {
+        val LatestRegex = Regex("""^(更新[至到]|全)\s*第?\s*\S+\s*[话集期]$""")
+    }
+
+    /** 各部作品更新到哪了，推荐、榜单和索引下发时顺手记下 */
+    private val latest = ConcurrentHashMap<Int, String>()
+
+    /** 服务器的说法，例如「更新至第8话」「全12话」；没见过时为 null */
+    fun latestOf(seasonId: Int): String? = latest[seasonId]
+
+    private fun note(seasonId: Int?, texts: List<String>) {
+        if (seasonId == null || seasonId <= 0) return
+        texts.lastOrNull { LatestRegex.matches(it.trim()) }?.let { latest[seasonId] = it.trim() }
+    }
+
+    /** 网页里的条目：更新到哪写在悬浮层的标签里，榜单的作品在下一层 */
+    private fun note(item: JsonObject) {
+        note(item.int("season_id"), item.child("hover")?.get("text").asArray().orEmpty().map { it.asText() })
+        item.items("sub_items").forEach { note(it) }
+    }
+
     suspend fun getCarousel(pgcType: PgcType): CarouselData {
         val initialStateData = BiliHttpApi.getPgcWebInitialStateData(pgcType)
         val carouselData = CarouselData.fromPgcWebInitialStateData(initialStateData)
@@ -38,6 +67,9 @@ class PgcRepository {
      */
     suspend fun getPgcPage(pgcType: PgcType): PgcPage {
         val initialStateData = BiliHttpApi.getPgcWebInitialStateData(pgcType)
+        initialStateData.modules.ext.mapNotNull { it.asObject() }.forEach { module ->
+            module.items("items").forEach { note(it) }
+        }
         return PgcPage(
             carousel = CarouselData.fromPgcWebInitialStateData(initialStateData),
             modules = PgcPageModule.fromExtModules(initialStateData.modules.ext, pgcType),
@@ -50,14 +82,19 @@ class PgcRepository {
                 BiliHttpApi.getPgcFeedV3(
                     name = pgcType.name.lowercase(),
                     cursor = cursor
-                ).getResponseData()
+                ).getResponseData().also { page ->
+                    page.items.flatMap { it.subItems }.flatMap { listOf(it) + it.subItems.orEmpty() }
+                        .forEach { note(it.seasonId, it.hover?.text.orEmpty()) }
+                }
             )
 
             PgcType.Movie, PgcType.Tv, PgcType.Documentary, PgcType.Variety -> PgcFeedData.fromPgcFeedData(
                 BiliHttpApi.getPgcFeed(
                     name = pgcType.name.lowercase(),
                     cursor = cursor
-                ).getResponseData()
+                ).getResponseData().also { page ->
+                    page.items.forEach { note(it.seasonId, it.hover?.text.orEmpty()) }
+                }
             )
         }
         return data
@@ -153,7 +190,9 @@ class PgcRepository {
                     page = page.nextPage,
                     pagesize = page.pageSize
                 )
-            }.getResponseData()
+            }.getResponseData().also { page ->
+                page.list.forEach { note(it.seasonId, listOf(it.indexShow)) }
+            }
         )
         return data
     }

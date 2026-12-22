@@ -59,6 +59,7 @@ import com.github.mytv.bv.ui.feature.verify.GeetestTvVerifyDialog
 import com.github.mytv.bv.ui.feature.verify.GeetestVerifyDialogHost
 import com.github.mytv.bv.util.Incognito
 import com.github.mytv.bv.util.PlayerPanelPrefs
+import com.github.mytv.bv.util.PgcPrefs
 import com.github.mytv.bv.util.Prefs
 import com.github.mytv.bv.util.SleepTimer
 import com.github.mytv.bv.ui.PreferenceWrites
@@ -119,7 +120,7 @@ internal fun BvPlayerHost(
     val playerLongPressAction = remember { Prefs.playerLongPressAction }
     // 播放面板里新增的偏好：界面先变，落盘排队写
     var panelSettings by remember { mutableStateOf(PlayerPanelPrefs.panel) }
-    val skipPgcIntroOutro = remember { Prefs.skipPgcIntroOutro }
+    val pgcClipSkip = remember { PgcPrefs.clipSkip }
     val skipSponsorSegments = remember { Prefs.skipSponsorSegments }
     val showPlayerLogs = remember { Prefs.showPlayerLogs }
     val showProgressBar = remember { Prefs.playerProgressBarEnabled }
@@ -306,7 +307,7 @@ internal fun BvPlayerHost(
                     longPressAction = playerLongPressAction,
                     longPressSpeed = panelSettings.longPressSpeed,
                     clipInfoList = playerVm.clipInfoList,
-                    skipPgcIntroOutro = skipPgcIntroOutro,
+                    pgcClipSkip = pgcClipSkip,
                     skipSponsorSegments = skipSponsorSegments,
                     sponsorSegments = playerVm.currentPlayerSponsorSegments,
                     highEnergyCurve = playerVm.highEnergyCurve,

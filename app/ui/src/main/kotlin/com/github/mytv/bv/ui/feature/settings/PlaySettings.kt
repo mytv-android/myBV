@@ -30,6 +30,7 @@ import com.github.mytv.bv.network.SponsorBlockConfig
 import com.github.mytv.bv.player.entity.Audio
 import com.github.mytv.bv.player.entity.AudioBalanceLevel
 import com.github.mytv.bv.player.entity.AudioChannelMode
+import com.github.mytv.bv.player.entity.PgcClipSkipMode
 import com.github.mytv.bv.player.entity.PlayMode
 import com.github.mytv.bv.player.entity.PlaybackBufferProfile
 import com.github.mytv.bv.player.entity.PlaybackSpeed
@@ -47,6 +48,7 @@ import com.github.mytv.bv.ui.PreferenceWrites
 import com.github.mytv.bv.ui.designsystem.adaptive.LocalDeviceProfile
 import com.github.mytv.bv.ui.designsystem.component.BvChip
 import com.github.mytv.bv.ui.designsystem.theme.BvType
+import com.github.mytv.bv.util.PgcPrefs
 import com.github.mytv.bv.util.PlayerPanelPrefs
 import com.github.mytv.bv.util.Prefs
 import com.github.mytv.bv.util.SubtitlePolicy
@@ -95,7 +97,7 @@ internal fun PlaySettings(container: SettingsContainer) {
             bufferProfile = Prefs.playerBufferProfile,
             ffmpegAudio = Prefs.enableFfmpegAudioRenderer,
             surfaceRecreateCompat = Prefs.surfaceRecreateCompat,
-            skipPgcIntroOutro = Prefs.skipPgcIntroOutro,
+            pgcClipSkip = PgcPrefs.clipSkip,
             skipSponsorSegments = Prefs.skipSponsorSegments,
             showPlayerLogs = Prefs.showPlayerLogs,
             showDebugInfo = Prefs.showDebugInfo,
@@ -121,7 +123,7 @@ internal fun PlaySettings(container: SettingsContainer) {
     var bufferProfile by remember { mutableStateOf(initial.bufferProfile) }
     var ffmpegAudio by remember { mutableStateOf(initial.ffmpegAudio) }
     var surfaceRecreateCompat by remember { mutableStateOf(initial.surfaceRecreateCompat) }
-    var skipPgcIntroOutro by remember { mutableStateOf(initial.skipPgcIntroOutro) }
+    var pgcClipSkip by remember { mutableStateOf(initial.pgcClipSkip) }
     var skipSponsorSegments by remember { mutableStateOf(initial.skipSponsorSegments) }
     var showPlayerLogs by remember { mutableStateOf(initial.showPlayerLogs) }
     var showDebugInfo by remember { mutableStateOf(initial.showDebugInfo) }
@@ -317,14 +319,26 @@ internal fun PlaySettings(container: SettingsContainer) {
                 PreferenceWrites.enqueue { Prefs.surfaceRecreateCompat = it }
             },
         )
-        SettingSwitchRow(
-            title = stringResource(R.string.settings_play_skip_pgc_intro_outro),
-            subtitle = stringResource(R.string.settings_play_skip_pgc_intro_outro_desc),
-            checked = skipPgcIntroOutro,
-            onCheckedChange = {
-                skipPgcIntroOutro = it
-                PreferenceWrites.enqueue { Prefs.skipPgcIntroOutro = it }
+        SettingChoiceGroup(
+            label = stringResource(R.string.settings_play_skip_pgc_intro_outro),
+            options = PgcClipSkipMode.entries,
+            isSelected = { it == pgcClipSkip },
+            optionLabel = {
+                stringResource(
+                    when (it) {
+                        PgcClipSkipMode.Once -> R.string.pgc2_clip_once
+                        PgcClipSkipMode.Always -> R.string.pgc2_clip_always
+                        PgcClipSkipMode.Manual -> R.string.pgc2_clip_manual
+                        PgcClipSkipMode.Notice -> R.string.pgc2_clip_notice
+                        PgcClipSkipMode.Off -> R.string.pgc2_clip_off
+                    }
+                )
             },
+            onSelect = {
+                pgcClipSkip = it
+                PreferenceWrites.enqueue { PgcPrefs.clipSkip = it }
+            },
+            description = stringResource(R.string.settings_play_skip_pgc_intro_outro_desc),
         )
         SettingSwitchRow(
             title = stringResource(R.string.settings_play_skip_sponsor_segments),
@@ -633,7 +647,7 @@ private data class PlayPreferences(
     val bufferProfile: PlaybackBufferProfile,
     val ffmpegAudio: Boolean,
     val surfaceRecreateCompat: Boolean,
-    val skipPgcIntroOutro: Boolean,
+    val pgcClipSkip: PgcClipSkipMode,
     val skipSponsorSegments: Boolean,
     val showPlayerLogs: Boolean,
     val showDebugInfo: Boolean,

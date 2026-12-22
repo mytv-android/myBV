@@ -565,7 +565,7 @@ internal fun TouchController(
                 )
 
                 // 常驻「N人正在看」：控制层淡出后也留着，续播提示出现时先让位
-                if (watchingCountText.isNotBlank() && !stateData.showBackToHistory) {
+                if (watchingCountText.isNotBlank() && !stateData.showBackToHistory && stateData.pgcClipTip == null) {
                     WatchingCountBadge(
                         text = watchingCountText,
                         modifier = Modifier
@@ -638,6 +638,21 @@ internal fun TouchController(
                         time = historyData.lastPlayed.toLong().formatHourMinSec(),
                         onClick = controller.playFromStart,
                     )
+                } else if (!locked) {
+                    stateData.pgcClipTip?.let { tip ->
+                        ClipTip(
+                            tip = tip,
+                            onSkip = controller.skipPgcClip,
+                            modifier = Modifier
+                                .align(Alignment.BottomStart)
+                                .padding(
+                                    bottom = when {
+                                        isFullScreen -> if (showControls) 96.dp else 32.dp
+                                        else -> if (showControls) 56.dp else 16.dp
+                                    }
+                                ),
+                        )
+                    }
                 }
 
                 AnimatedVisibility(
