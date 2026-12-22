@@ -50,12 +50,24 @@ internal object ProviderRequestFactory {
         apiKey: String,
         request: HarnessRequest,
     ): ProviderRequestSpec = ProviderRequestSpec(
-        url = "${endpoint.normalizedBaseUrl()}/chat/completions".toHttpUrl(),
+        url = openAiBase(endpoint).newBuilder()
+            .addPathSegment("chat")
+            .addPathSegment("completions")
+            .build(),
         headers = headers(apiKeyHeader = "Authorization", apiKey = apiKey.takeIf { it.isNotEmpty() }?.let { "Bearer $it" }),
         body = openAiChatBody(endpoint, request),
         format = ProviderStreamFormat.Sse,
         parser = OpenAiChatStreamParser(),
     )
+
+    /** 只填了域名（没有路径）时按 OpenAI 兼容约定补 /v1；带了路径就原样使用。 */
+    private fun openAiBase(endpoint: HarnessEndpoint): HttpUrl {
+        val base = endpoint.normalizedBaseUrl().toHttpUrl()
+        val path = base.encodedPath
+        return if (path.isEmpty() || path == "/") {
+            base.newBuilder().addPathSegment("v1").build()
+        } else base
+    }
 
     private fun azure(
         endpoint: HarnessEndpoint,
@@ -109,7 +121,7 @@ internal object ProviderRequestFactory {
             }
         }
         return ProviderRequestSpec(
-            url = "${endpoint.normalizedBaseUrl()}/responses".toHttpUrl(),
+            url = openAiBase(endpoint).newBuilder().addPathSegment("responses").build(),
             headers = headers(apiKeyHeader = "Authorization", apiKey = apiKey.takeIf { it.isNotEmpty() }?.let { "Bearer $it" }),
             body = body,
             format = ProviderStreamFormat.Sse,
@@ -177,7 +189,11 @@ internal object ProviderRequestFactory {
         request: HarnessRequest,
     ): ProviderRequestSpec {
         val model = endpoint.model.trim().removePrefix("models/")
-        val url = endpoint.normalizedBaseUrl().toHttpUrl().newBuilder()
+        val geminiBase = endpoint.normalizedBaseUrl().toHttpUrl().let { base ->
+            val path = base.encodedPath
+            if (path.isEmpty() || path == "/") base.newBuilder().addPathSegment("v1beta").build() else base
+        }
+        val url = geminiBase.newBuilder()
             .addPathSegment("models")
             .addPathSegment("$model:streamGenerateContent")
             .addQueryParameter("alt", "SSE")

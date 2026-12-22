@@ -52,10 +52,11 @@ class HarnessConfigStore(private val keys: HarnessKeyStore) {
 
     suspend fun snapshot(): HarnessConfig = stored.first()
 
-    suspend fun readyEndpoint(config: HarnessConfig = snapshot()): HarnessEndpoint? = withContext(Dispatchers.IO) {
+    suspend fun readyEndpoint(config: HarnessConfig? = null): HarnessEndpoint? = withContext(Dispatchers.IO) {
+        val target = config ?: snapshot()
         val candidates = buildList {
-            config.endpoints.firstOrNull { it.id == config.activeEndpointId }?.let(::add)
-            addAll(config.endpoints.filter { it.id != config.activeEndpointId })
+            target.endpoints.firstOrNull { it.id == target.activeEndpointId }?.let(::add)
+            addAll(target.endpoints.filter { it.id != target.activeEndpointId })
         }
         candidates.firstOrNull { endpoint ->
             endpoint.enabled && endpoint.hasRequiredFields() &&

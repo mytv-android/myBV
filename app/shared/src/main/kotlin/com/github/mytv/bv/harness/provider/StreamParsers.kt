@@ -81,6 +81,7 @@ internal abstract class ProviderEventParser(
 ) {
     protected val toolCalls = StreamToolCalls()
     protected var finishReason = "stop"
+    private var receivedUsefulEvent = false
     var terminal: Boolean = false
         private set
 
@@ -95,6 +96,12 @@ internal abstract class ProviderEventParser(
             null
         } ?: return fail("Invalid $protocolName stream event", "invalid_stream")
         val events = onJson(root, eventName)
+        if (events.any {
+                it is HarnessStreamEvent.TextDelta || it is HarnessStreamEvent.ReasoningDelta ||
+                    it is HarnessStreamEvent.ToolCallStarted || it is HarnessStreamEvent.ToolCallReady ||
+                    it is HarnessStreamEvent.Usage
+            }
+        ) receivedUsefulEvent = true
         if (events.any { it is HarnessStreamEvent.Failed }) terminal = true
         return events
     }
@@ -107,10 +114,15 @@ internal abstract class ProviderEventParser(
         if (terminal) return emptyList()
         val events = toolCalls.completeAll()
         terminal = true
-        return if (events.any { it is HarnessStreamEvent.Failed }) {
-            events
-        } else {
-            events + HarnessStreamEvent.Finished(reason)
+        return when {
+            events.any { it is HarnessStreamEvent.Failed } -> events
+            !receivedUsefulEvent && events.isEmpty() -> listOf(
+                HarnessStreamEvent.Failed(
+                    "上游流没有返回任何可解析的事件，请检查 Base URL、模型名与接口类型；OpenAI 兼容端点通常以 /v1 结尾",
+                    "empty_stream",
+                )
+            )
+            else -> events + HarnessStreamEvent.Finished(reason)
         }
     }
 

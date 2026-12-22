@@ -23,6 +23,6 @@ internal fun VideoPlayerV3ViewModel.attachHarnessPlayer(player: AbstractVideoPla
                 buffering = showBuffering,
             )
         },
-        quality = { code -> playQuality(qn = Resolution.fromCode(code)) },
+        quality = { code -> playQuality(qn = Resolution.fromCode(code) ?: Resolution.R1080P) },
         cdnTest = ::measureCurrentCdns,
     )

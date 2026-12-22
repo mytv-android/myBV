@@ -1,5 +1,7 @@
 package com.github.mytv.bv.harness.provider
 
+import com.github.mytv.bv.harness.HarnessEndpoint
+import com.github.mytv.bv.harness.HarnessRequest
 import com.github.mytv.bv.harness.HarnessStreamEvent
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -120,6 +122,20 @@ class StreamParsersGoldenTest {
         )
         assertEquals(1, actual.count { it is HarnessStreamEvent.ToolCallReady })
         assertEquals(1, actual.count { it is HarnessStreamEvent.Finished })
+    }
+
+    @Test
+    fun streamWithNoUsableEventsFailsInsteadOfFinishingSilently() {
+        val events = decodeSse(OpenAiChatStreamParser(), events("message" to "[DONE]"))
+        val failed = assertIs<HarnessStreamEvent.Failed>(events.single())
+        assertEquals("empty_stream", failed.code)
+    }
+
+    @Test
+    fun rootBaseUrlDefaultsToV1ForOpenAiCompatibleEndpoints() {
+        val endpoint = HarnessEndpoint(baseUrl = "https://example.com/", model = "m")
+        val spec = ProviderRequestFactory.create(endpoint, "k", HarnessRequest(endpoint, "", emptyList(), emptyList()))
+        assertEquals("https://example.com/v1/chat/completions", spec.url.toString())
     }
 
     @Test

@@ -60,6 +60,13 @@ class HarnessProviderClient {
                             "http_${response.code}",
                         )
                     }
+                    val contentType = response.header("Content-Type").orEmpty()
+                    if (contentType.contains("text/html", ignoreCase = true)) {
+                        throw HarnessException(
+                            "端点返回了网页而不是流式 API（HTTP 200，${contentType.substringBefore(';')}）；请检查 Base URL，OpenAI 兼容端点通常以 /v1 结尾",
+                            "invalid_content_type",
+                        )
+                    }
                     when (spec.format) {
                         ProviderStreamFormat.Sse -> consumeSse(response, spec.parser)
                         ProviderStreamFormat.Ndjson -> consumeNdjson(response, spec.parser)

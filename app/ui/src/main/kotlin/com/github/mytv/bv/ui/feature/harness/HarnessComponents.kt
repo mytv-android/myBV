@@ -43,7 +43,7 @@ import com.github.mytv.bv.ui.designsystem.component.BvChip
 import com.github.mytv.bv.ui.designsystem.theme.BvType
 
 @Composable
-internal fun HarnessTurnView(turn: HarnessTurn) {
+internal fun HarnessTurnView(turn: HarnessTurn, streaming: Boolean = false) {
     if (turn.role == HarnessRole.Tool) return
     val user = turn.role == HarnessRole.User
     Row(Modifier.fillMaxWidth(), horizontalArrangement = if (user) Arrangement.End else Arrangement.Start) {
@@ -63,9 +63,16 @@ internal fun HarnessTurnView(turn: HarnessTurn) {
                 }
                 turn.toolCalls.forEach { HarnessToolCallView(it) }
                 if (turn.text.isBlank() && turn.toolCalls.isEmpty()) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-                        Text("正在等待模型响应…", style = BvType.Meta, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (streaming) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                            Text("正在等待模型响应…", style = BvType.Meta, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    } else {
+                        Text(
+                            if (turn.reasoning.isNotBlank()) "模型只返回了思考过程，没有输出正文。" else "模型没有返回正文。",
+                            style = BvType.Meta, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                 }
             }

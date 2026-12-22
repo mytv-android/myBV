@@ -95,7 +95,7 @@ object PlaybackSessionRegistry {
         if (activeId == id) {
             activeId = sessions.keys.lastOrNull()
             _snapshot.value = null
-            activeId?.let(::refresh)
+            activeId?.let { refresh() }
         }
         if (sessions.isEmpty()) {
             pollJob?.cancel()

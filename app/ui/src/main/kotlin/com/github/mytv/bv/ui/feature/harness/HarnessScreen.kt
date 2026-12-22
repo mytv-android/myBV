@@ -211,7 +211,13 @@ private fun HarnessChat(
                     }
                 }
             }
-            items(turns, key = { it.id }) { turn -> HarnessTurnView(turn) }
+            items(turns, key = { it.id }) { turn ->
+                HarnessTurnView(
+                    turn,
+                    streaming = running && turn.id == turns.lastOrNull()?.id &&
+                        turn.role == com.github.mytv.bv.harness.HarnessRole.Assistant,
+                )
+            }
         }
         pendingApproval?.let {
             HarnessApprovalCard(it) { allow, remember -> controller.respondApproval(allow, remember) }
