@@ -49,6 +49,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
@@ -71,20 +72,25 @@ import com.github.mytv.bv.ui.designsystem.component.BvButtonStyle
 import com.github.mytv.bv.ui.designsystem.component.BvChip
 import com.github.mytv.bv.ui.designsystem.component.BvIconButton
 import com.github.mytv.bv.ui.designsystem.component.BvIconButtonStyle
+import com.github.mytv.bv.ui.designsystem.component.CoverTextShadow
 import com.github.mytv.bv.ui.designsystem.component.LoadMoreIndicator
 import com.github.mytv.bv.ui.designsystem.component.PageMessage
 import com.github.mytv.bv.ui.designsystem.component.TvBackdrop
 import com.github.mytv.bv.ui.designsystem.component.VideoCard
 import com.github.mytv.bv.ui.designsystem.component.safeLazyKey
 import com.github.mytv.bv.ui.designsystem.focus.BvKey
+import com.github.mytv.bv.ui.designsystem.focus.LocalTvFocusMemory
 import com.github.mytv.bv.ui.designsystem.focus.TvColumnPivot
 import com.github.mytv.bv.ui.designsystem.focus.TvRowPivot
 import com.github.mytv.bv.ui.designsystem.focus.bvFocus
 import com.github.mytv.bv.ui.designsystem.focus.onBvKey
+import com.github.mytv.bv.ui.designsystem.focus.rememberTvFocusMemory
+import com.github.mytv.bv.ui.designsystem.focus.tvFocusItem
 import com.github.mytv.bv.ui.designsystem.theme.BvType
 import com.github.mytv.bv.ui.feature.live.LiveScreen
 import com.github.mytv.bv.ui.feature.pgc.PgcScreen
 import com.github.mytv.bv.ui.navigation.LoginRoute
+import com.github.mytv.bv.ui.navigation.TvReturnToContent
 import com.github.mytv.bv.ui.navigation.openVideo
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
@@ -122,6 +128,8 @@ internal fun HomeTv(nav: NavController, state: HomeState) {
     // 每次进入页面（含从详情返回）只做一次初始焦点
     var entryPending by remember { mutableStateOf(true) }
     val chipRequesters = remember { List(6) { FocusRequester() } }
+    val focusMemory = rememberTvFocusMemory()
+    TvReturnToContent { focusMemory.focusSaved() || chipRequesters[chip].tryFocus() }
 
     val featured = state.featured
     var featuredIndex by rememberSaveable { mutableIntStateOf(0) }
@@ -150,6 +158,12 @@ internal fun HomeTv(nav: NavController, state: HomeState) {
         MaterialTheme.motionScheme.defaultEffectsSpec(),
         label = "tvTopBar",
     )
+    // 滚下去之后焦点回到标签上，标签后面压着卡片，垫一层底色才看得清
+    val barScrim by animateFloatAsState(
+        if (chipsFocused && !atTop) 1f else 0f,
+        MaterialTheme.motionScheme.defaultEffectsSpec(),
+        label = "tvTopBarScrim",
+    )
 
     Box(
         Modifier
@@ -175,89 +189,99 @@ internal fun HomeTv(nav: NavController, state: HomeState) {
     ) {
         if (chip == ChipRecommend) TvBackdrop(cover = current?.cover)
 
-        when (chip) {
-            ChipRecommend -> TvRecommendContent(
-                nav = nav,
-                state = state,
-                listState = recommendList,
-                featuredIndex = featuredIndex,
-                onFeaturedIndex = { featuredIndex = it },
-                entryPending = entryPending,
-                onEntryDone = { entryPending = false },
-            )
+        CompositionLocalProvider(LocalTvFocusMemory provides focusMemory) {
+            when (chip) {
+                ChipRecommend -> TvRecommendContent(
+                    nav = nav,
+                    state = state,
+                    listState = recommendList,
+                    featuredIndex = featuredIndex,
+                    onFeaturedIndex = { featuredIndex = it },
+                    entryPending = entryPending,
+                    onEntryDone = { entryPending = false },
+                )
 
-            ChipPopular -> TvGridContent(
-                gridState = popularGrid,
-                cards = state.popular.popularVideoList.toList(),
-                cardKey = { it.aid },
-                toCard = { it.toCard() },
-                loading = state.popular.loading,
-                onOpen = { nav.openVideo(it) },
-                onLoadMore = state::loadMorePopular,
-                entryPending = entryPending,
-                fallbackRequester = chipRequesters[ChipPopular],
-                onEntryDone = { entryPending = false },
-            )
+                ChipPopular -> TvGridContent(
+                    gridState = popularGrid,
+                    cards = state.popular.popularVideoList.toList(),
+                    cardKey = { it.aid },
+                    toCard = { it.toCard() },
+                    loading = state.popular.loading,
+                    onOpen = { nav.openVideo(it) },
+                    onLoadMore = state::loadMorePopular,
+                    entryPending = entryPending,
+                    fallbackRequester = chipRequesters[ChipPopular],
+                    onEntryDone = { entryPending = false },
+                )
 
-            ChipRegion -> TvRegionContent(
-                nav = nav,
-                state = state,
-                listState = regionList,
-                entryPending = entryPending,
-                fallbackRequester = chipRequesters[ChipRegion],
-                onEntryDone = { entryPending = false },
-            )
+                ChipRegion -> TvRegionContent(
+                    nav = nav,
+                    state = state,
+                    listState = regionList,
+                    entryPending = entryPending,
+                    fallbackRequester = chipRequesters[ChipRegion],
+                    onEntryDone = { entryPending = false },
+                )
 
-            ChipPgc -> PgcScreen(
-                nav = nav,
-                embedded = true,
-                tvEntryPending = entryPending,
-                onTvEntryDone = { entryPending = false },
-            )
+                ChipPgc -> PgcScreen(
+                    nav = nav,
+                    embedded = true,
+                    tvEntryPending = entryPending,
+                    onTvEntryDone = { entryPending = false },
+                )
 
-            ChipLive -> LiveScreen(
-                nav = nav,
-                embedded = true,
-                tvEntryPending = entryPending,
-                onTvEntryDone = { entryPending = false },
-                onTvEntryRequest = { entryPending = true },
-                onTvAtTopChange = { embeddedAtTop = it },
-            )
+                ChipLive -> LiveScreen(
+                    nav = nav,
+                    embedded = true,
+                    tvEntryPending = entryPending,
+                    onTvEntryDone = { entryPending = false },
+                    onTvEntryRequest = { entryPending = true },
+                    onTvAtTopChange = { embeddedAtTop = it },
+                )
 
-            ChipFollowing -> {
-                LaunchedEffect(Unit) { state.ensureDynamic() }
-                if (!state.dynamic.isLogin) {
-                    val loginRequester = remember { FocusRequester() }
-                    PageMessage(
-                        message = stringResource(R.string.home_login_required),
-                        onRetry = { nav.navigate(LoginRoute) },
-                        actionText = stringResource(R.string.me_login),
-                        actionModifier = Modifier.focusRequester(loginRequester),
-                    )
-                    LaunchedEffect(entryPending) {
-                        if (entryPending) {
-                            withFrameNanos { }
-                            if (!loginRequester.tryFocus()) chipRequesters[ChipFollowing].tryFocus()
-                            entryPending = false
+                ChipFollowing -> {
+                    LaunchedEffect(Unit) { state.ensureDynamic() }
+                    if (!state.dynamic.isLogin) {
+                        val loginRequester = remember { FocusRequester() }
+                        PageMessage(
+                            message = stringResource(R.string.home_login_required),
+                            onRetry = { nav.navigate(LoginRoute) },
+                            actionText = stringResource(R.string.me_login),
+                            actionModifier = Modifier.focusRequester(loginRequester),
+                        )
+                        LaunchedEffect(entryPending) {
+                            if (entryPending) {
+                                withFrameNanos { }
+                                if (!loginRequester.tryFocus()) chipRequesters[ChipFollowing].tryFocus()
+                                entryPending = false
+                            }
                         }
+                    } else {
+                        TvGridContent(
+                            gridState = followingGrid,
+                            cards = state.dynamic.dynamicVideoList.toList(),
+                            cardKey = { it.aid },
+                            toCard = { it.toCard() },
+                            loading = state.dynamic.loadingVideo,
+                            onOpen = { nav.openVideo(it) },
+                            onLoadMore = state::loadMoreDynamic,
+                            entryPending = entryPending,
+                            fallbackRequester = chipRequesters[ChipFollowing],
+                            onEntryDone = { entryPending = false },
+                        )
                     }
-                } else {
-                    TvGridContent(
-                        gridState = followingGrid,
-                        cards = state.dynamic.dynamicVideoList.toList(),
-                        cardKey = { it.aid },
-                        toCard = { it.toCard() },
-                        loading = state.dynamic.loadingVideo,
-                        onOpen = { nav.openVideo(it) },
-                        onLoadMore = state::loadMoreDynamic,
-                        entryPending = entryPending,
-                        fallbackRequester = chipRequesters[ChipFollowing],
-                        onEntryDone = { entryPending = false },
-                    )
                 }
             }
         }
 
+        val surface = MaterialTheme.colorScheme.surface
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(TvContentTop + 36.dp)
+                .graphicsLayer { alpha = barScrim }
+                .background(Brush.verticalGradient(0.6f to surface, 1f to surface.copy(alpha = 0f))),
+        )
         TvTopBar(
             chip = chip,
             requesters = chipRequesters,
@@ -272,6 +296,7 @@ internal fun HomeTv(nav: NavController, state: HomeState) {
             },
             onDown = { entryPending = true },
             alpha = { barAlpha },
+            modifier = focusMemory.header,
             onFocusChanged = {
                 chipsFocused = it
                 // 用户已经自己把焦点移到标签上，不再做初始焦点
@@ -301,6 +326,7 @@ private fun TvTopBar(
     onDown: () -> Unit,
     alpha: () -> Float,
     onFocusChanged: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val labels = homeTabs() + stringResource(R.string.home_tab_following)
     Row(
@@ -312,7 +338,7 @@ private fun TvTopBar(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(
-            Modifier
+            modifier
                 .onFocusChanged { onFocusChanged(it.hasFocus) }
                 // ↓ 从标签进入内容：交给内容侧的焦点请求器，默认焦点搜索在网格里会丢焦点
                 .onBvKey { key -> if (key == BvKey.Down) { onDown(); true } else false }
@@ -334,7 +360,7 @@ private fun TvTopBar(
     }
 }
 
-/** 时钟「HH:mm」15sp SemiBold onSurfaceVariant，每分钟刷新。 */
+/** 时钟「HH:mm」15sp SemiBold，每分钟刷新。精选封面会铺到它下面，加一圈暗影，亮图上也看得清。 */
 @Composable
 private fun TvClock() {
     val format = remember { SimpleDateFormat("HH:mm", Locale.getDefault()) }
@@ -347,8 +373,14 @@ private fun TvClock() {
     }
     Text(
         text,
-        style = TextStyle(fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum"),
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        style = TextStyle(
+            fontSize = 15.sp,
+            lineHeight = 20.sp,
+            fontWeight = FontWeight.SemiBold,
+            fontFeatureSettings = "tnum",
+            shadow = CoverTextShadow,
+        ),
+        color = MaterialTheme.colorScheme.onSurface,
     )
 }
 
@@ -415,8 +447,13 @@ private fun TvRecommendContent(
     val current = featured[featuredIndex % featured.size]
 
     // 初始焦点：「播放」；从详情返回时回到之前所在的行；在标签行按 ↓ 时也重新进入内容
+    val memory = LocalTvFocusMemory.current
     LaunchedEffect(entryPending) {
         if (!entryPending) return@LaunchedEffect
+        if (memory?.restoreOnce() == true) {
+            onEntryDone()
+            return@LaunchedEffect
+        }
         withFrameNanos { }
         val row = savedRow
         val restored = row > 0 &&
@@ -536,13 +573,14 @@ private fun TvFeaturedBlock(
             BvButton(
                 text = stringResource(R.string.home_play),
                 onClick = onOpen,
-                modifier = Modifier.focusRequester(playRequester),
+                modifier = Modifier.focusRequester(playRequester).then(tvFocusItem("hero/play")),
                 icon = painterResource(R.drawable.ic_play_arrow_24),
                 large = true,
             )
             BvButton(
                 text = stringResource(R.string.home_watch_later),
                 onClick = { state.addToView(item.aid) },
+                modifier = tvFocusItem("hero/later"),
                 style = BvButtonStyle.Tonal,
                 icon = painterResource(R.drawable.ic_watch_later_24),
                 large = true,
@@ -551,6 +589,7 @@ private fun TvFeaturedBlock(
                 icon = painterResource(R.drawable.ic_thumb_up_24),
                 contentDescription = stringResource(R.string.home_like),
                 onClick = { state.toggleLike(item.aid) },
+                modifier = tvFocusItem("hero/like"),
                 style = if (state.isLiked(item.aid)) BvIconButtonStyle.Filled else BvIconButtonStyle.Tonal,
                 size = 52.dp,
             )
@@ -807,6 +846,7 @@ private fun <T> TvVideoRow(
                         VideoCard(
                             data = card,
                             onClick = { onOpen(card) },
+                            modifier = tvFocusItem("$title/$index/${cardKey(item)}"),
                             width = 180.dp,
                             showMeta = false,
                         )
@@ -855,8 +895,13 @@ private fun TvRegionContent(
 ) {
     val rowRequesters = remember { List(HomeRegions.size) { FocusRequester() } }
     var savedRow by rememberSaveable { mutableIntStateOf(0) }
+    val memory = LocalTvFocusMemory.current
     LaunchedEffect(entryPending) {
         if (!entryPending) return@LaunchedEffect
+        if (memory?.restoreOnce() == true) {
+            onEntryDone()
+            return@LaunchedEffect
+        }
         withFrameNanos { }
         val visible = listState.layoutInfo.visibleItemsInfo.any { it.index == savedRow }
         if (!(visible && rowRequesters[savedRow].tryFocus())) fallbackRequester.tryFocus()
@@ -897,9 +942,14 @@ private fun <T> TvGridContent(
 ) {
     val gridRequester = remember { FocusRequester() }
     gridState.LoadMoreEffect { if (cards.isNotEmpty()) onLoadMore() }
+    val memory = LocalTvFocusMemory.current
     LaunchedEffect(entryPending, cards.isNotEmpty()) {
         if (!entryPending) return@LaunchedEffect
         if (cards.isEmpty() && loading) return@LaunchedEffect
+        if (cards.isNotEmpty() && memory?.restoreOnce() == true) {
+            onEntryDone()
+            return@LaunchedEffect
+        }
         withFrameNanos { }
         if (!(cards.isNotEmpty() && gridRequester.tryFocus())) fallbackRequester.tryFocus()
         onEntryDone()
@@ -934,7 +984,11 @@ private fun <T> TvGridContent(
             ) { index ->
                 val item = cards[index]
                 val card = remember(item, toCard) { toCard(item) }
-                VideoCard(data = card, onClick = { onOpen(card) })
+                VideoCard(
+                    data = card,
+                    onClick = { onOpen(card) },
+                    modifier = tvFocusItem("grid/$index/${cardKey(item)}"),
+                )
             }
             if (loading) {
                 item(

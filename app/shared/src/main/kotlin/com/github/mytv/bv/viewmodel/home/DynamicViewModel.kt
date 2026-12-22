@@ -21,6 +21,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.koin.android.annotation.KoinViewModel
 import com.github.mytv.bv.repository.UserRepository as BvUserRepository
+import com.github.mytv.bv.util.readableMessage
 
 /** 首页「关注」里的视频。动态页在 [DynamicFeedViewModel]。 */
 @KoinViewModel
@@ -150,7 +151,7 @@ class DynamicViewModel(
                         // 首页那一行已经有视频：这一页失败不影响眼前的内容，别再弹提示
                         if (dynamicVideoList.isNotEmpty()) return@onFailure
                         withContext(Dispatchers.Main) {
-                            "加载动态失败: ${it.localizedMessage}".toast(BVApp.context)
+                            "加载动态失败：${it.readableMessage()}".toast(BVApp.context)
                         }
                     }
                 }

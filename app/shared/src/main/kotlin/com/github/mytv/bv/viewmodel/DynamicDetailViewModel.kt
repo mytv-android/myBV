@@ -24,6 +24,7 @@ import io.github.oshai.kotlinlogging.KotlinLogging
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.koin.android.annotation.KoinViewModel
@@ -128,7 +129,7 @@ class DynamicDetailViewModel(
         reactions.clear()
     }
 
-    /** 网页接口被风控拦下时用 App 接口再试 */
+    /** 网页接口偶尔会被风控拦下：先用 App 接口试，还不行就缓一下再要一次 */
     private suspend fun fetch(id: String): DynamicItem = try {
         repository.getDetail(id)
     } catch (e: BiliApiException) {
@@ -138,7 +139,8 @@ class DynamicDetailViewModel(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
-            throw e
+            delay(1_500L)
+            repository.getDetail(id)
         }
     }
 

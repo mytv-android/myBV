@@ -13,6 +13,8 @@ import dev.aaa1115910.biliapi.entity.ugc.region.UgcFeedPage
 import dev.aaa1115910.biliapi.repositories.UgcRepository
 import com.github.mytv.bv.BVApp
 import com.github.mytv.bv.util.fInfo
+import com.github.mytv.bv.util.getDisplayName
+import com.github.mytv.bv.util.readableMessage
 import com.github.mytv.bv.util.toast
 import io.github.oshai.kotlinlogging.KotlinLogging
 import kotlinx.coroutines.CancellationException
@@ -109,7 +111,7 @@ abstract class UgcViewModel(
             // 无限滚动彻底停摆——那些布局没有失败态 UI，loadFailed 只有电视版会消费。
             if (ugcItems.isEmpty()) hasMore = false
             withContext(Dispatchers.Main) {
-                "加载 $ugcType 数据失败: ${failure?.message}".toast(BVApp.context)
+                "加载${ugcType.getDisplayName(BVApp.context)}分区失败：${failure?.readableMessage().orEmpty()}".toast(BVApp.context)
             }
         }
         updating = false
@@ -147,7 +149,7 @@ abstract class UgcViewModel(
             if (it is CancellationException) throw it
             logger.fInfo { "load more $ugcType data failed: ${it.stackTraceToString()}" }
             withContext(Dispatchers.Main) {
-                "加载 $ugcType 更多推荐失败: ${it.message}".toast(BVApp.context)
+                "加载更多${ugcType.getDisplayName(BVApp.context)}视频失败：${it.readableMessage()}".toast(BVApp.context)
             }
         }
         updating = false

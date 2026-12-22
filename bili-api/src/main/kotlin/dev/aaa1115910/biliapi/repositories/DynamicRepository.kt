@@ -101,13 +101,18 @@ class DynamicRepository(private val session: BiliSessionApi) {
             params + SPACE,
             "https://space.bilibili.com/$mid/dynamic",
             wbi = true,
+            // 空间动态没登录也能看
+            login = false,
         )
 
-        val data = fromSpace()
-        // 偶尔返回成功但什么都没有，再要一次通常就有了；还是空的才当成真没有
-        if (offset.isNotEmpty() || data.dynamics.isNotEmpty() || data.historyOffset.isNotEmpty()) return data
-        delay(EMPTY_RETRY_MS)
-        return fromSpace()
+        var data = fromSpace()
+        // 没登录时约有一半次数返回成功但什么都没有，再要几次通常就有了；一直是空的才当成真没有
+        for (wait in EMPTY_RETRY_MS) {
+            if (offset.isNotEmpty() || data.dynamics.isNotEmpty() || data.historyOffset.isNotEmpty()) break
+            delay(wait)
+            data = fromSpace()
+        }
+        return data
     }
 
     private suspend fun feed(
@@ -115,11 +120,12 @@ class DynamicRepository(private val session: BiliSessionApi) {
         params: Map<String, Any?>,
         referer: String,
         wbi: Boolean = false,
+        login: Boolean = true,
     ): DynamicData {
         val data = session.get(
             path,
             COMMON + params + ("features" to DynamicParser.LIST_FEATURES),
-            login = true,
+            login = login,
             wbi = wbi,
             referer = referer,
         ).asObject() ?: throw emptyResponse()
@@ -143,7 +149,8 @@ class DynamicRepository(private val session: BiliSessionApi) {
     suspend fun getDetail(id: String): DynamicItem {
         val data = session.get(
             "/x/polymer/web-dynamic/v1/detail",
-            COMMON + mapOf("id" to id, "features" to DynamicParser.DETAIL_FEATURES),
+            COMMON + DETAIL + mapOf("id" to id, "features" to DynamicParser.DETAIL_FEATURES),
+            wbi = true,
             referer = HOME,
         )
         val item = data.asObject()?.get("item") ?: throw emptyResponse()
@@ -569,7 +576,12 @@ class DynamicRepository(private val session: BiliSessionApi) {
 
         const val CONTENT_FEATURES =
             "onlyfansVote,decorationCard,htmlNewStyle,ugcDelete,editable,opusPrivateVisible"
-        const val EMPTY_RETRY_MS = 600L
+        val EMPTY_RETRY_MS = longArrayOf(500L, 1_000L, 1_500L)
+        val DETAIL = mapOf<String, Any?>(
+            "web_location" to "333.1330",
+            "x-bili-device-req-json" to """{"platform":"web","device":"pc"}""",
+            "x-bili-web-req-json" to """{"spm_id":"333.1330"}""",
+        )
         val SPACE = mapOf<String, Any?>(
             "web_location" to "333.1387",
             "x-bili-device-req-json" to """{"platform":"web","device":"pc","spmid":"333.1387"}""",

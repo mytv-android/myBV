@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -53,7 +54,10 @@ import com.github.mytv.bv.ui.designsystem.component.BvIconButton
 import com.github.mytv.bv.ui.designsystem.component.FullPageLoading
 import com.github.mytv.bv.ui.designsystem.component.LoadMoreIndicator
 import com.github.mytv.bv.ui.designsystem.component.PosterCard
+import com.github.mytv.bv.ui.designsystem.focus.LocalTvFocusMemory
 import com.github.mytv.bv.ui.designsystem.focus.TvColumnPivot
+import com.github.mytv.bv.ui.designsystem.focus.rememberTvFocusMemory
+import com.github.mytv.bv.ui.designsystem.focus.tvFocusItem
 import com.github.mytv.bv.ui.designsystem.theme.BvType
 import com.github.mytv.bv.ui.feature.home.LoadMoreEffect
 import com.github.mytv.bv.ui.feature.pgc.latestBadge
@@ -251,7 +255,8 @@ private fun PgcIndexGrid(
                 PosterCard(
                     data = item.toCard(content.badgeOf(item)),
                     onClick = { content.onOpen(item) },
-                    modifier = if (index == 0 && firstRequester != null) Modifier.focusRequester(firstRequester) else Modifier,
+                    modifier = (if (index == 0 && firstRequester != null) Modifier.focusRequester(firstRequester) else Modifier)
+                        .then(tvFocusItem("$index")),
                     // 同旧电视版：长按打开筛选
                     onLongClick = content.onOpenFilter,
                 )
@@ -301,11 +306,14 @@ private fun PgcIndexTv(title: String, content: PgcIndexContent) {
     var entryPending by remember { mutableStateOf(true) }
     val ready = content.items.isNotEmpty() || (content.noMore && !content.loading)
 
+    val memory = rememberTvFocusMemory()
+
     LaunchedEffect(ready) {
         if (!entryPending || !ready) return@LaunchedEffect
+        entryPending = false
+        if (memory.restoreOnce()) return@LaunchedEffect
         withFrameNanos { }
         if (!(content.items.isNotEmpty() && firstRequester.tryRequestFocus())) filterRequester.tryRequestFocus()
-        entryPending = false
     }
 
     Column(
@@ -318,7 +326,7 @@ private fun PgcIndexTv(title: String, content: PgcIndexContent) {
             BvButton(
                 text = stringResource(R.string.pgcindex_filter),
                 onClick = content.onOpenFilter,
-                modifier = Modifier.focusRequester(filterRequester),
+                modifier = memory.header.focusRequester(filterRequester),
                 style = BvButtonStyle.Tonal,
                 icon = painterResource(R.drawable.ic_tune_24),
             )
@@ -328,17 +336,19 @@ private fun PgcIndexTv(title: String, content: PgcIndexContent) {
                 .fillMaxWidth()
                 .weight(1f)
         ) {
-            TvColumnPivot {
-                PgcIndexGrid(
-                    content = content,
-                    columns = GridCells.Fixed(6),
-                    contentPadding = PaddingValues(start = 48.dp, end = 48.dp, top = 16.dp, bottom = 27.dp),
-                    spacing = 18.dp,
-                    modifier = Modifier
-                        .focusRestorer()
-                        .focusGroup(),
-                    firstRequester = firstRequester,
-                )
+            CompositionLocalProvider(LocalTvFocusMemory provides memory) {
+                TvColumnPivot {
+                    PgcIndexGrid(
+                        content = content,
+                        columns = GridCells.Fixed(6),
+                        contentPadding = PaddingValues(start = 48.dp, end = 48.dp, top = 16.dp, bottom = 27.dp),
+                        spacing = 18.dp,
+                        modifier = Modifier
+                            .focusRestorer()
+                            .focusGroup(),
+                        firstRequester = firstRequester,
+                    )
+                }
             }
         }
     }

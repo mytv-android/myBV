@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import com.github.mytv.bv.ui.designsystem.focus.bvFocus
 import com.github.mytv.bv.ui.designsystem.focus.focusContainerColor
 import com.github.mytv.bv.ui.designsystem.focus.focusContentColor
+import com.github.mytv.bv.ui.designsystem.focus.showFocus
 import com.github.mytv.bv.ui.designsystem.theme.BvType
 import com.github.mytv.bv.util.rememberBvHapticAction
 
@@ -110,7 +111,7 @@ fun BvListItem(
                     Text(
                         subtitle,
                         style = BvType.Label.copy(fontWeight = FontWeight.Normal),
-                        color = if (selected) LocalContentColor.current.copy(alpha = .8f) else scheme.onSurfaceVariant,
+                        color = if (selected || showFocus(focused)) LocalContentColor.current.copy(alpha = .8f) else scheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )

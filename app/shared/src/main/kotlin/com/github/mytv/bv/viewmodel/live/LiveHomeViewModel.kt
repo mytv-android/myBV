@@ -20,6 +20,7 @@ import com.github.mytv.bv.BVApp
 import com.github.mytv.bv.util.fError
 import com.github.mytv.bv.util.fInfo
 import com.github.mytv.bv.util.fWarn
+import com.github.mytv.bv.util.readableMessage
 import com.github.mytv.bv.util.toast
 import io.github.oshai.kotlinlogging.KotlinLogging
 import kotlinx.coroutines.CancellationException
@@ -72,7 +73,7 @@ class LiveHomeViewModel(
             } catch (e: Exception) {
                 logger.fError { "Load live recommend failed: ${e.stackTraceToString()}" }
                 withContext(Dispatchers.Main) {
-                    "加载直播推荐失败: ${e.localizedMessage}".toast(BVApp.context)
+                    "加载直播推荐失败：${e.readableMessage()}".toast(BVApp.context)
                 }
             } finally {
                 recommendLoading = false
@@ -176,7 +177,7 @@ class LiveHomeViewModel(
             } catch (e: Exception) {
                 logger.fError { "Load live area list failed: ${e.stackTraceToString()}" }
                 withContext(Dispatchers.Main) {
-                    "加载直播分区失败: ${e.localizedMessage}".toast(BVApp.context)
+                    "加载直播分区失败：${e.readableMessage()}".toast(BVApp.context)
                 }
             } finally {
                 areaListLoading = false
@@ -286,7 +287,7 @@ class LiveHomeViewModel(
                 if (generation != areaLoadGeneration) return@launch
                 logger.fWarn { "Load area rooms failed: ${e.stackTraceToString()}" }
                 withContext(Dispatchers.Main) {
-                    "加载分区直播间失败: ${e.localizedMessage}".toast(BVApp.context)
+                    "加载分区直播间失败：${e.readableMessage()}".toast(BVApp.context)
                 }
                 if (reset) areaHasMore = false
             } finally {

@@ -223,7 +223,7 @@ class ShortsViewModel(
             }.onFailure {
                 if (it is CancellationException) throw it
                 autoLoadFailures++
-                loadError = it.localizedMessage ?: it.toString()
+                loadError = it.readableMessage()
                 logger.fWarn { "Load shorts page failed: ${it.stackTraceToString()}" }
                 _events.tryEmit(ShortsEvent.LoadFailed(it.readableMessage()))
             }

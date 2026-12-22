@@ -20,8 +20,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.graphics.applyCanvas
@@ -102,6 +104,9 @@ fun TvBackdrop(cover: String?, modifier: Modifier = Modifier, scrolled: Boolean?
         }
     }
 }
+
+/** 直接压在封面上的小字用：封面上常有大字，淡出之后仍会和小字搅在一起，加一圈暗影分开。 */
+internal val CoverTextShadow = Shadow(color = Color.Black.copy(alpha = 0.8f), offset = Offset(0f, 1f), blurRadius = 10f)
 
 /**
  * 详情页蒙版的节点：(位置, 不透明度)。横向、纵向各一条，相乘后就是封面的不透明度。

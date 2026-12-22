@@ -71,6 +71,7 @@ import com.github.mytv.bv.util.WidgetSignals
 import com.github.mytv.bv.util.fException
 import com.github.mytv.bv.util.fInfo
 import com.github.mytv.bv.util.fWarn
+import com.github.mytv.bv.util.readableMessage
 import com.github.mytv.bv.util.swapListWithMainContext
 import io.github.oshai.kotlinlogging.KotlinLogging
 import io.ktor.client.HttpClient
@@ -588,7 +589,7 @@ class VideoPlayerV3ViewModel(
             }
             addLogs("加载视频地址失败：${it.localizedMessage}")
             if (reportFailure) {
-                errorMessage = it.localizedMessage ?: "Unknown error"
+                errorMessage = it.readableMessage()
                 loadState = RequestState.Failed
             }
             logger.fException(it) { "Load video failed" }
@@ -901,7 +902,7 @@ class VideoPlayerV3ViewModel(
                 return@onFailure
             }
             addLogs("风控验证申请失败：${it.localizedMessage}")
-            errorMessage = "风控验证申请失败：${it.localizedMessage}"
+            errorMessage = "风控验证申请失败：${it.readableMessage()}"
             loadState = RequestState.Failed
             logger.fException(it) { "gaiaVgateRegister failed" }
         }

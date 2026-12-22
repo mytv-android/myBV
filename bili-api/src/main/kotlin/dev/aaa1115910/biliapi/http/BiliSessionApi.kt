@@ -323,7 +323,8 @@ class BiliSessionApi(private val authRepository: AuthRepository) {
         val code = root["code"]?.jsonPrimitive?.intOrNull ?: 0
         val message = sequenceOf("message", "msg")
             .mapNotNull { key -> runCatching { root[key]?.jsonPrimitive?.contentOrNull }.getOrNull() }
-            .firstOrNull { it.isNotBlank() && it != "0" && it != "ok" }
+            // 有的错误只把错误码又写了一遍（“-352”），给人看没有意义
+            .firstOrNull { it.isNotBlank() && it.toIntOrNull() == null && it != "ok" }
             .orEmpty()
         val data = root["data"]?.takeUnless { it is JsonNull }
             ?: root["result"]?.takeUnless { it is JsonNull }
@@ -354,7 +355,7 @@ class BiliSessionApi(private val authRepository: AuthRepository) {
         BiliErrorKind.Banned -> "账号被限制，暂时不能这样做"
         BiliErrorKind.ContentBlocked -> "内容被拦截，请修改后再发"
         BiliErrorKind.Forbidden -> "没有权限"
-        BiliErrorKind.Captcha -> "需要完成人机验证"
+        BiliErrorKind.Captcha -> "服务器要求验证，请稍后再试"
         BiliErrorKind.NotFound -> "内容不存在或已删除"
         else -> "操作失败（$code）"
     }

@@ -50,6 +50,7 @@ import com.github.mytv.bv.ui.designsystem.component.BvButton
 import com.github.mytv.bv.ui.designsystem.component.LoadMoreIndicator
 import com.github.mytv.bv.ui.designsystem.component.safeLazyKey
 import com.github.mytv.bv.ui.designsystem.focus.TvColumnPivot
+import com.github.mytv.bv.ui.designsystem.focus.rememberTvFocusMemory
 import com.github.mytv.bv.ui.designsystem.theme.BvType
 import com.github.mytv.bv.ui.feature.home.EmptyOrLoading
 import com.github.mytv.bv.ui.feature.home.LoadMoreEffect
@@ -218,13 +219,15 @@ internal fun <T> SubPageGrid(
 ) {
     state.LoadMoreEffect { if (list.isNotEmpty()) onLoadMore?.invoke() }
 
-    // 电视：第一项出现后把焦点给它（只做一次）
+    // 电视：第一项出现后把焦点给它（只做一次）；从别的页面回来时给离开前的那一项
+    val memory = rememberTvFocusMemory()
     var entryPending by remember { mutableStateOf(true) }
     LaunchedEffect(list.isNotEmpty()) {
         if (!grid.tv || firstRequester == null || !entryPending || list.isEmpty()) return@LaunchedEffect
+        entryPending = false
+        if (memory.restoreOnce()) return@LaunchedEffect
         withFrameNanos { }
         firstRequester.tryRequestFocus()
-        entryPending = false
     }
 
     if (list.isEmpty() && header == null) {
@@ -275,7 +278,8 @@ internal fun <T> SubPageGrid(
                     itemContent(
                         index,
                         item,
-                        if (index == 0 && firstRequester != null) Modifier.focusRequester(firstRequester) else Modifier,
+                        (if (index == 0 && firstRequester != null) Modifier.focusRequester(firstRequester) else Modifier)
+                            .then(if (grid.tv) remember(memory, index) { memory.item(index) } else Modifier),
                     )
                 }
                 if (!noMore) {

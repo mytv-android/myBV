@@ -18,6 +18,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -37,8 +38,10 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import com.github.mytv.bv.appui.R
 import com.github.mytv.bv.ui.designsystem.focus.BvKey
+import com.github.mytv.bv.ui.designsystem.focus.LocalTvFocusMemory
 import com.github.mytv.bv.ui.designsystem.focus.TvColumnPivot
 import com.github.mytv.bv.ui.designsystem.focus.onBvKey
+import com.github.mytv.bv.ui.designsystem.focus.rememberTvFocusMemory
 import com.github.mytv.bv.ui.designsystem.theme.BvType
 
 /**
@@ -58,7 +61,10 @@ internal fun SettingsTv(nav: NavController, initial: SettingsCategory) {
     var enterRequested by remember { mutableStateOf<SettingsCategory?>(null) }
 
     // 初始焦点：选中的分类（原型 data-start）
+    val memory = rememberTvFocusMemory()
     LaunchedEffect(Unit) {
+        // 从账号、备份、开源声明这些子页面回来时回到点开的那一行
+        if (memory.restoreOnce()) return@LaunchedEffect
         withFrameNanos { }
         itemRequesters.getValue(selected).tryFocusEnter()
     }
@@ -91,7 +97,7 @@ internal fun SettingsTv(nav: NavController, initial: SettingsCategory) {
             ) {
                 TvColumnPivot {
                     Column(
-                        Modifier
+                        memory.header
                             .fillMaxSize()
                             .focusRestorer(itemRequesters.getValue(selected))
                             .focusGroup()
@@ -157,7 +163,7 @@ internal fun SettingsTv(nav: NavController, initial: SettingsCategory) {
                             verticalArrangement = Arrangement.spacedBy(16.dp),
                         ) {
                             Text(stringResource(selected.title), style = BvType.PanelTitle, color = scheme.onSurface)
-                            content()
+                            CompositionLocalProvider(LocalTvFocusMemory provides memory) { content() }
                         }
                     }
                 }

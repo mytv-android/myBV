@@ -168,7 +168,7 @@ private fun RestoredNotice(composer: Composer) {
         BvButton(
             text = stringResource(R.string.compose2_discard),
             onClick = { composer.sheet = ComposeSheet.Discard },
-            style = BvButtonStyle.Outlined,
+            style = BvButtonStyle.Tonal,
             height = 34.dp,
             horizontalPadding = 14.dp,
             enabled = !composer.sending,

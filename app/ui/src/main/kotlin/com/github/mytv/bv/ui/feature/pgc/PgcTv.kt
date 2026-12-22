@@ -61,9 +61,11 @@ import com.github.mytv.bv.ui.designsystem.component.PosterCard
 import com.github.mytv.bv.ui.designsystem.component.SectionHeader
 import com.github.mytv.bv.ui.designsystem.component.TvBackdrop
 import com.github.mytv.bv.ui.designsystem.component.safeLazyKey
+import com.github.mytv.bv.ui.designsystem.focus.LocalTvFocusMemory
 import com.github.mytv.bv.ui.designsystem.focus.TvColumnPivot
 import com.github.mytv.bv.ui.designsystem.focus.TvRowPivot
 import com.github.mytv.bv.ui.designsystem.focus.bvFocus
+import com.github.mytv.bv.ui.designsystem.focus.tvFocusItem
 import com.github.mytv.bv.ui.designsystem.theme.BvType
 import com.github.mytv.bv.ui.designsystem.theme.CoverTheme
 import com.github.mytv.bv.ui.feature.home.EmptyOrLoading
@@ -175,8 +177,13 @@ internal fun PgcTv(
     }
 
     // 初始焦点：「▶ 看第 N 话」；精选一直没有加载出来时聚焦当前标签
+    val memory = LocalTvFocusMemory.current
     LaunchedEffect(entryPending, current != null) {
         if (!entryPending) return@LaunchedEffect
+        if (current != null && memory?.restoreOnce() == true) {
+            finishEntry()
+            return@LaunchedEffect
+        }
         if (current == null) {
             delay(1_500L)
             if (!entryPending) return@LaunchedEffect
@@ -204,7 +211,7 @@ internal fun PgcTv(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Row(
-                    Modifier
+                    (memory?.header ?: Modifier)
                         .onFocusChanged { if (it.hasFocus) finishEntry() }
                         .focusRestorer()
                         .focusGroup(),
@@ -324,6 +331,7 @@ private fun TvPosterCarousel(
                 Modifier
                     .width(158.dp)
                     .height(210.dp)
+                    .then(tvFocusItem("poster/$index"))
                     .bvFocus(scale = 1.06f, corner = 18.dp)
                     .onFocusChanged {
                         if (it.isFocused && index != currentIndex) {
@@ -411,7 +419,7 @@ private fun TvInfoBlock(
                 BvButton(
                     text = watchLabel(extra),
                     onClick = { nav.openFeatured(item) },
-                    modifier = Modifier.focusRequester(playRequester),
+                    modifier = Modifier.focusRequester(playRequester).then(tvFocusItem("hero/play")),
                     icon = painterResource(R.drawable.ic_play_arrow_24),
                     large = true,
                 )
@@ -429,16 +437,19 @@ private fun TvInfoBlock(
                 text = stringResource(R.string.pgc_timeline_chip),
                 selected = false,
                 onClick = { nav.navigate(PgcTimelineRoute()) },
+                modifier = tvFocusItem("hero/timeline"),
             )
             BvChip(
                 text = stringResource(R.string.pgc_index),
                 selected = false,
                 onClick = { nav.navigate(PgcIndexRoute(state.type.ordinal)) },
+                modifier = tvFocusItem("hero/index"),
             )
             BvChip(
                 text = stringResource(R.string.pgc_my_following),
                 selected = false,
                 onClick = { nav.navigate(FollowingSeasonRoute) },
+                modifier = tvFocusItem("hero/following"),
             )
         }
     }
@@ -471,11 +482,12 @@ private fun TvPgcRows(
                         action = stringResource(R.string.pgc2_all_count, schedule.watchingTotal),
                         onAction = { nav.navigate(FollowingSeasonRoute) },
                     ) {
-                        itemsIndexed(schedule.updates, key = { index, it -> safeLazyKey(it.seasonId, index) }) { _, season ->
+                        itemsIndexed(schedule.updates, key = { index, it -> safeLazyKey(it.seasonId, index) }) { index, season ->
                             FollowedPoster(
                                 season,
                                 onClick = { nav.openSeason(season.seasonId) },
                                 onLongClick = { state.follow.click(season.seasonId, season.title) },
+                                modifier = tvFocusItem("updates/$index"),
                                 width = 112.dp,
                             )
                         }
@@ -489,12 +501,13 @@ private fun TvPgcRows(
                         action = stringResource(R.string.pgc2_timeline_full),
                         onAction = { nav.navigate(PgcTimelineRoute()) },
                     ) {
-                        itemsIndexed(today, key = { index, it -> safeLazyKey(it.seasonId, index) }) { _, episode ->
+                        itemsIndexed(today, key = { index, it -> safeLazyKey(it.seasonId, index) }) { index, episode ->
                             PosterCard(
                                 title = episode.title,
                                 cover = episode.cover.resizedImageUrl(ImageSize.SeasonCoverThumbnail),
                                 onClick = { nav.openSeason(episode.seasonId) },
                                 onLongClick = { state.follow.click(episode.seasonId, episode.title) },
+                                modifier = tvFocusItem("today/$index"),
                                 width = 112.dp,
                                 rating = if (schedule.isFollowed(episode)) stringResource(R.string.timeline_followed) else null,
                                 subtitle = "${episode.time} ${episodeNote(episode)}",
@@ -560,7 +573,12 @@ private fun TvPosterRow(
         // 带上 index：同一剧目在推荐/排行榜里可能重复出现，只用 seasonId 会撞 key
         items(posters.size, key = { "${posters[it].seasonId}-$it" }, contentType = { "poster" }) { index ->
             val item = posters[index]
-            PosterCard(data = feed.cardOf(item), onClick = { onOpen(item) }, width = 112.dp)
+            PosterCard(
+                data = feed.cardOf(item),
+                onClick = { onOpen(item) },
+                modifier = tvFocusItem("$title/$index/${item.seasonId}"),
+                width = 112.dp,
+            )
         }
     }
 }

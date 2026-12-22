@@ -37,6 +37,7 @@ import com.github.mytv.bv.ui.designsystem.component.BvButton
 import com.github.mytv.bv.ui.designsystem.component.BvChip
 import com.github.mytv.bv.ui.designsystem.component.VideoCard
 import com.github.mytv.bv.ui.designsystem.focus.TvColumnPivot
+import com.github.mytv.bv.ui.designsystem.focus.TvFocusMemory
 import com.github.mytv.bv.ui.designsystem.theme.BvType
 import com.github.mytv.bv.util.ImageSize
 import com.github.mytv.bv.util.resizedImageUrl

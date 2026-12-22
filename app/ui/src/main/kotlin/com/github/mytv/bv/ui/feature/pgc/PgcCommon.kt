@@ -36,6 +36,7 @@ import dev.aaa1115910.biliapi.repositories.VideoDetailRepository
 import com.github.mytv.bv.appui.R
 import com.github.mytv.bv.entity.carddata.SeasonCardData
 import com.github.mytv.bv.repository.SeasonFollowStore
+import com.github.mytv.bv.ui.designsystem.component.CoverTextShadow
 import com.github.mytv.bv.ui.navigation.SeasonRoute
 import com.github.mytv.bv.util.Prefs
 import com.github.mytv.bv.viewmodel.pgc.FeedListType
@@ -252,8 +253,14 @@ internal fun PgcTvClock(modifier: Modifier = Modifier) {
     Text(
         text,
         modifier = modifier,
-        style = TextStyle(fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum"),
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        style = TextStyle(
+            fontSize = 15.sp,
+            lineHeight = 20.sp,
+            fontWeight = FontWeight.SemiBold,
+            fontFeatureSettings = "tnum",
+            shadow = CoverTextShadow,
+        ),
+        color = MaterialTheme.colorScheme.onSurface,
     )
 }
 

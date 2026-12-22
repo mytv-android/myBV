@@ -24,6 +24,7 @@ import com.materialkolor.DynamicMaterialTheme
 import com.materialkolor.dynamiccolor.ColorSpec
 import com.materialkolor.ktx.themeColors
 import com.github.mytv.bv.entity.DarkMode
+import com.github.mytv.bv.ui.designsystem.focus.LocalFocusColor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -81,8 +82,13 @@ fun CoverTheme(coverUrl: String?, forceDark: Boolean = false, content: @Composab
                     motionScheme = MaterialTheme.motionScheme,
                     shapes = MaterialTheme.shapes,
                     typography = MaterialTheme.typography,
-                    content = content,
-                )
+                ) {
+                    // 焦点描边跟着局部主题走，不然封面换了颜色、描边还是外层的
+                    CompositionLocalProvider(
+                        LocalFocusColor provides MaterialTheme.colorScheme.primary,
+                        content = content,
+                    )
+                }
             },
         )
     }

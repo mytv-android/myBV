@@ -58,9 +58,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.github.mytv.bv.appui.R
 import com.github.mytv.bv.ui.designsystem.component.BvAvatar
+import com.github.mytv.bv.ui.designsystem.focus.BvKey
 import com.github.mytv.bv.ui.designsystem.focus.bvFocus
 import com.github.mytv.bv.ui.designsystem.focus.focusContainerColor
 import com.github.mytv.bv.ui.designsystem.focus.focusContentColor
+import com.github.mytv.bv.ui.designsystem.focus.onBvKey
 import com.github.mytv.bv.ui.navigation.TopLevel
 import com.github.mytv.bv.ui.puremode.LocalPureMode
 import kotlinx.coroutines.delay
@@ -87,6 +89,8 @@ fun TvRail(
     selectedRequester: FocusRequester,
     modifier: Modifier = Modifier,
     onFocusChanged: (Boolean) -> Unit = {},
+    /** 焦点在导航轨上按右；返回 true 表示页面已经把焦点接走 */
+    onRight: () -> Boolean = { false },
     autoHide: Boolean = false,
     /** 页面上有全屏层（首启提示、面板）：不显示、也不把焦点抢回导航轨 */
     pageModal: Boolean = false,
@@ -181,6 +185,7 @@ fun TvRail(
                 open = focused
                 onFocusChanged(focused)
             }
+            .onBvKey { key -> key == BvKey.Right && onRight() }
             .focusGroup()
             // 弹簧会过冲，内边距不能为负
             .layout { measurable, constraints ->

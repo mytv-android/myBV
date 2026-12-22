@@ -18,6 +18,8 @@ import com.github.mytv.bv.util.addWithMainContext
 import com.github.mytv.bv.util.fDebug
 import com.github.mytv.bv.util.fInfo
 import com.github.mytv.bv.util.fWarn
+import com.github.mytv.bv.util.getDisplayName
+import com.github.mytv.bv.util.readableMessage
 import com.github.mytv.bv.util.toast
 import io.github.oshai.kotlinlogging.KotlinLogging
 import kotlinx.coroutines.Dispatchers
@@ -158,7 +160,7 @@ abstract class PgcViewModel(
             }.onFailure {
                 logger.fInfo { "Update $pgcType carousel failed: ${it.stackTraceToString()}" }
                 withContext(Dispatchers.Main) {
-                    "加载 $pgcType 轮播图失败: ${it.message}".toast(BVApp.context)
+                    "加载${pgcType.getDisplayName(BVApp.context)}失败：${it.readableMessage()}".toast(BVApp.context)
                 }
             }
         } finally {

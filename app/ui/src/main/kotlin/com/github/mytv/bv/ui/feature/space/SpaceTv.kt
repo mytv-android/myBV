@@ -21,22 +21,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.MutableState
-import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.runtime.snapshots.Snapshot
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -51,56 +42,14 @@ import com.github.mytv.bv.ui.designsystem.component.CardFrame
 import com.github.mytv.bv.ui.designsystem.component.LoadMoreIndicator
 import com.github.mytv.bv.ui.designsystem.component.VideoCard
 import com.github.mytv.bv.ui.designsystem.focus.TvColumnPivot
+import com.github.mytv.bv.ui.designsystem.focus.TvFocusMemory
 import com.github.mytv.bv.ui.designsystem.focus.TvRowPivot
+import com.github.mytv.bv.ui.designsystem.focus.rememberTvFocusMemory
 import com.github.mytv.bv.ui.designsystem.theme.BvType
-import com.github.mytv.bv.ui.feature.timeline.tryRequestFocus
 import dev.aaa1115910.biliapi.entity.user.SpaceCollection
 import kotlinx.coroutines.flow.drop
 
 private val TvPadding = 48.dp
-
-/**
- * 电视页面的焦点：第一次进来落在 [top] 上；从别的页面回来时，回到离开前的那一项。
- */
-@Stable
-internal class TvFocusMemory(private val saved: MutableState<String?>) {
-    // 只在进页面时看一次；之后每动一次焦点都会写，不能让界面跟着重组
-    private val restore = Snapshot.withoutReadObservation { saved.value }
-    private val card = FocusRequester()
-    val first = FocusRequester()
-
-    /** 加在每一项上，[key] 在这一页里不能重复 */
-    fun item(key: Any): Modifier {
-        val name = key.toString()
-        val remembered = Modifier.onFocusChanged { if (it.hasFocus) saved.value = name }
-        return if (name == restore) remembered.focusRequester(card) else remembered
-    }
-
-    /** 加在内容以外的按钮上：离开时焦点在这里，回来就不用找内容里的哪一项 */
-    val header: Modifier = Modifier.onFocusChanged { if (it.hasFocus) saved.value = null }
-
-    fun top(): Modifier = Modifier.focusRequester(first)
-
-    suspend fun start() {
-        // 网格里的项要量过一次才有
-        repeat(3) {
-            withFrameNanos { }
-            if (restore != null && card.tryRequestFocus()) return
-        }
-        first.tryRequestFocus()
-    }
-
-    suspend fun focusTop() {
-        withFrameNanos { }
-        first.tryRequestFocus()
-    }
-}
-
-@Composable
-internal fun rememberTvFocusMemory(): TvFocusMemory {
-    val saved = rememberSaveable { mutableStateOf<String?>(null) }
-    return remember { TvFocusMemory(saved) }
-}
 
 /** 电视：头图做背景，资料、标签、内容从上到下；合集标签里一个合集一行视频。 */
 @Composable

@@ -39,9 +39,11 @@ import com.github.mytv.bv.ui.designsystem.component.SectionHeader
 import com.github.mytv.bv.ui.designsystem.component.VideoCard
 import com.github.mytv.bv.ui.designsystem.component.safeLazyKey
 import com.github.mytv.bv.ui.designsystem.focus.TvRowPivot
+import com.github.mytv.bv.ui.designsystem.focus.rememberTvFocusMemory
 import com.github.mytv.bv.ui.feature.timeline.tryRequestFocus
 import com.github.mytv.bv.ui.navigation.AccountsRoute
 import com.github.mytv.bv.ui.navigation.LoginRoute
+import com.github.mytv.bv.ui.navigation.TvReturnToContent
 import com.github.mytv.bv.ui.puremode.LocalPureMode
 
 /**
@@ -53,10 +55,14 @@ import com.github.mytv.bv.ui.puremode.LocalPureMode
 @Composable
 internal fun MeTv(nav: NavController, state: MeState, onLogout: () -> Unit) {
     val firstTile = remember { FocusRequester() }
+    val memory = rememberTvFocusMemory()
     LaunchedEffect(Unit) {
+        // 从子页面回来时回到离开前的入口或卡片
+        if (memory.restoreOnce()) return@LaunchedEffect
         withFrameNanos { }
         firstTile.tryRequestFocus()
     }
+    TvReturnToContent { memory.focusSaved() || firstTile.tryRequestFocus() }
     val continueItems = state.continueItems
 
     Box(
@@ -84,13 +90,15 @@ internal fun MeTv(nav: NavController, state: MeState, onLogout: () -> Unit) {
                         stringResource(R.string.me_messages_count, state.unread.coerceAtMost(999))
                     } else stringResource(R.string.me_messages),
                     onClick = { nav.navigate(MeEntry.Messages.route) },
+                    modifier = remember(memory) { memory.item("messages") },
                     style = BvButtonStyle.Tonal,
                     icon = painterResource(R.drawable.ic_mail_24),
                 )
-                IncognitoButton()
+                IncognitoButton(remember(memory) { memory.item("incognito") })
                 BvButton(
                     text = stringResource(R.string.me_switch_account),
                     onClick = { nav.navigate(AccountsRoute) },
+                    modifier = remember(memory) { memory.item("accounts") },
                     style = BvButtonStyle.Tonal,
                     icon = painterResource(R.drawable.ic_person_24),
                 )
@@ -124,7 +132,8 @@ internal fun MeTv(nav: NavController, state: MeState, onLogout: () -> Unit) {
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight()
-                        .then(if (index == 0) Modifier.focusRequester(firstTile) else Modifier),
+                        .then(if (index == 0) Modifier.focusRequester(firstTile) else Modifier)
+                        .then(remember(memory, entry) { memory.item("tile/$entry") }),
                 )
             }
         }
@@ -155,10 +164,11 @@ internal fun MeTv(nav: NavController, state: MeState, onLogout: () -> Unit) {
                             items = continueItems,
                             key = { index, entry -> safeLazyKey(entry.card.avid, index) },
                             contentType = { _, _ -> "video" },
-                        ) { _, entry ->
+                        ) { index, entry ->
                             VideoCard(
                                 data = entry.card,
                                 onClick = { nav.openHistory(entry) },
+                                modifier = remember(memory, index) { memory.item("continue/$index") },
                                 width = 190.dp,
                                 progress = entry.progress,
                                 showMeta = false,

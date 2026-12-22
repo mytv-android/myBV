@@ -16,6 +16,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -26,9 +27,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -106,7 +109,10 @@ internal fun PlayerChip(
                 onLongClick = onLongClick,
                 onClick = rememberBvHapticAction { onClick() },
             )
-            .padding(contentPadding),
+            .padding(contentPadding)
+            // 中文行高约 1.45 倍字号，只有数字的标签（16:9）按它垫高，同一行才一样高
+            .heightIn(min = with(LocalDensity.current) { (textStyle.fontSize * 1.45f).toDp() }),
+        contentAlignment = Alignment.Center,
     ) {
         Text(text = text, style = textStyle, color = content, maxLines = 1)
     }

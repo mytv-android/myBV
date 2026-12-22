@@ -15,6 +15,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
@@ -83,7 +84,11 @@ fun DynamicDetailScreen(nav: NavController, route: DynamicDetailRoute) {
                 )
 
                 part == DetailPart.Discussion -> Unit
-                error != null -> PageMessage(error.userMessage(), onRetry = { vm.load(route.id, force = true) })
+                error != null -> PageMessage(
+                    error.userMessage(),
+                    onRetry = { vm.load(route.id, force = true) },
+                    actionModifier = if (focus != null) Modifier.focusRequester(focus) else Modifier,
+                )
                 else -> FullPageLoading()
             }
         }
@@ -96,8 +101,8 @@ fun DynamicDetailScreen(nav: NavController, route: DynamicDetailRoute) {
         ) {
             if (isTv) {
                 val focus = remember { FocusRequester() }
-                LaunchedEffect(item != null) {
-                    if (item == null) return@LaunchedEffect
+                LaunchedEffect(item != null, vm.error != null) {
+                    if (item == null && vm.error == null) return@LaunchedEffect
                     withFrameNanos { }
                     focus.tryRequestFocus()
                 }

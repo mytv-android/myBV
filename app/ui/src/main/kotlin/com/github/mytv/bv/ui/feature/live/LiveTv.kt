@@ -45,6 +45,7 @@ import com.github.mytv.bv.ui.designsystem.component.BvChip
 import com.github.mytv.bv.ui.designsystem.component.LoadMoreIndicator
 import com.github.mytv.bv.ui.designsystem.component.PageMessage
 import com.github.mytv.bv.ui.designsystem.focus.BvKey
+import com.github.mytv.bv.ui.designsystem.focus.LocalTvFocusMemory
 import com.github.mytv.bv.ui.designsystem.focus.TvColumnPivot
 import com.github.mytv.bv.ui.designsystem.focus.onBvKey
 import com.github.mytv.bv.ui.feature.home.EmptyOrLoading
@@ -248,7 +249,7 @@ private fun TvTopBar(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(
-            Modifier
+            (LocalTvFocusMemory.current?.header ?: Modifier)
                 .onFocusChanged { onFocusChanged(it.hasFocus) }
                 // ↓ 从标签进入内容：交给内容侧的焦点请求器，默认焦点搜索在网格里会丢焦点
                 .onBvKey { key -> if (key == BvKey.Down) { onDown(); true } else false }
@@ -287,9 +288,14 @@ private fun TvGridContent(
 ) {
     val gridRequester = remember { FocusRequester() }
     gridState.LoadMoreEffect { if (items.isNotEmpty()) onLoadMore() }
+    val memory = LocalTvFocusMemory.current
     LaunchedEffect(entryPending, items.isNotEmpty()) {
         if (!entryPending) return@LaunchedEffect
         if (items.isEmpty() && loading) return@LaunchedEffect
+        if (items.isNotEmpty() && memory?.restoreOnce() == true) {
+            onEntryDone()
+            return@LaunchedEffect
+        }
         withFrameNanos { }
         if (!(items.isNotEmpty() && gridRequester.tryRequestFocus())) fallbackRequester.tryRequestFocus()
         onEntryDone()
@@ -367,9 +373,14 @@ private fun TvAreaContent(
     val gridRequester = remember { FocusRequester() }
     gridState.LoadMoreEffect { vm.loadMoreAreaRooms() }
 
+    val memory = LocalTvFocusMemory.current
     LaunchedEffect(entryPending, vm.areaRooms.isNotEmpty()) {
         if (!entryPending) return@LaunchedEffect
         if (vm.areaRooms.isEmpty() && vm.areaRoomsLoading) return@LaunchedEffect
+        if (vm.areaRooms.isNotEmpty() && memory?.restoreOnce() == true) {
+            onEntryDone()
+            return@LaunchedEffect
+        }
         withFrameNanos { }
         if (!(vm.areaRooms.isNotEmpty() && gridRequester.tryRequestFocus())) fallbackRequester.tryRequestFocus()
         onEntryDone()

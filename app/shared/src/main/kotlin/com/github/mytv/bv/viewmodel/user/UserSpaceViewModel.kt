@@ -13,6 +13,7 @@ import com.github.mytv.bv.player.entity.VideoListUgcEpisode
 import com.github.mytv.bv.puremode.PureModeRepository
 import com.github.mytv.bv.repository.VideoInfoRepository
 import com.github.mytv.bv.util.Prefs
+import dev.aaa1115910.biliapi.entity.ApiType
 import dev.aaa1115910.biliapi.entity.user.DynamicItem
 import dev.aaa1115910.biliapi.entity.user.SpaceArchive
 import dev.aaa1115910.biliapi.entity.user.SpaceArchiveCursor
@@ -32,6 +33,7 @@ import dev.aaa1115910.biliapi.entity.user.SpaceVideoSort
 import dev.aaa1115910.biliapi.http.BiliLiveHttpApi
 import dev.aaa1115910.biliapi.http.WriteAccount
 import dev.aaa1115910.biliapi.http.entity.live.FollowLiveRoom
+import dev.aaa1115910.biliapi.repositories.DynamicRepository
 import dev.aaa1115910.biliapi.repositories.RelationRepository
 import dev.aaa1115910.biliapi.repositories.RelationUser
 import dev.aaa1115910.biliapi.repositories.SpaceRepository
@@ -51,6 +53,7 @@ data class FeedCursor(val page: Int = 1, val offset: String = "")
 class UserSpaceViewModel(
     private val space: SpaceRepository,
     private val users: UserRepository,
+    private val dynamicRepository: DynamicRepository,
     private val relations: RelationRepository,
     private val pureModeRepository: PureModeRepository,
     private val videoInfoRepository: VideoInfoRepository,
@@ -196,7 +199,11 @@ class UserSpaceViewModel(
         { item -> item.id?.takeIf { it.isNotBlank() } ?: item.commentId },
     ) { cursor ->
         val from = cursor ?: FeedCursor()
-        val data = users.getSpaceDynamics(mid, from.page, from.offset, preferApiType = Prefs.apiType)
+        val data = if (Prefs.apiType == ApiType.App) {
+            users.getSpaceDynamics(mid, from.page, from.offset, ApiType.App)
+        } else {
+            dynamicRepository.getUserFeed(mid, followed = false, from.page, from.offset)
+        }
         PagedSlice(data.dynamics, if (data.hasMore) FeedCursor(from.page + 1, data.historyOffset) else null)
     }
 

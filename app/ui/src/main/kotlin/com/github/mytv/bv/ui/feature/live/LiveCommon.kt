@@ -38,6 +38,7 @@ import com.github.mytv.bv.ui.designsystem.component.BvIconButton
 import com.github.mytv.bv.ui.designsystem.component.CardFrame
 import com.github.mytv.bv.ui.designsystem.component.LoadMoreIndicator
 import com.github.mytv.bv.ui.designsystem.component.safeLazyKey
+import com.github.mytv.bv.ui.designsystem.focus.tvFocusItem
 import com.github.mytv.bv.ui.designsystem.theme.BvType
 import com.github.mytv.bv.ui.feature.home.EmptyOrLoading
 import com.github.mytv.bv.ui.feature.home.LoadMoreEffect
@@ -153,7 +154,7 @@ internal fun LazyGridScope.liveCards(
 ) {
     items(list.size, key = { index -> safeLazyKey(list[index].roomId, index) }, contentType = { "live" }) { index ->
         val item = list[index]
-        LiveRoomCard(item = item, onClick = { onOpen(item) })
+        LiveRoomCard(item = item, onClick = { onOpen(item) }, modifier = tvFocusItem("live/$index/${item.roomId}"))
     }
 }
 

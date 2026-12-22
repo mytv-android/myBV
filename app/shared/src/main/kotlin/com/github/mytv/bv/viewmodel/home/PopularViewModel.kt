@@ -12,6 +12,7 @@ import com.github.mytv.bv.BVApp
 import com.github.mytv.bv.util.Prefs
 import com.github.mytv.bv.util.fError
 import com.github.mytv.bv.util.fInfo
+import com.github.mytv.bv.util.readableMessage
 import com.github.mytv.bv.util.toast
 import io.github.oshai.kotlinlogging.KotlinLogging
 import kotlinx.coroutines.Dispatchers
@@ -61,7 +62,7 @@ class PopularViewModel(
         }.onFailure {
             logger.fError { "Load popular video list failed: ${it.stackTraceToString()}" }
             withContext(Dispatchers.Main) {
-                "加载热门视频失败: ${it.localizedMessage}".toast(BVApp.context)
+                "加载热门视频失败：${it.readableMessage()}".toast(BVApp.context)
             }
         }
         loading = false

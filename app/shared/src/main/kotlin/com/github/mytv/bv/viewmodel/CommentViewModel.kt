@@ -22,6 +22,7 @@ import com.github.mytv.bv.util.CommentPrefs
 import com.github.mytv.bv.util.Prefs
 import com.github.mytv.bv.util.fException
 import com.github.mytv.bv.util.fInfo
+import com.github.mytv.bv.util.readableMessage
 import com.github.mytv.bv.util.toast
 import io.github.oshai.kotlinlogging.KotlinLogging
 import kotlinx.coroutines.CancellationException
@@ -166,7 +167,7 @@ class CommentViewModel(
             commentsLoadFailed = true
             logger.fException(e) { "Load more comments failed" }
             withContext(Dispatchers.Main) {
-                "加载评论失败：${e.localizedMessage}".toast(BVApp.context)
+                "加载评论失败：${e.readableMessage()}".toast(BVApp.context)
             }
         } finally {
             updatingComments = false
@@ -260,7 +261,7 @@ class CommentViewModel(
             // 首屏就失败时提示：楼中楼此时只有根评论，不提示的话表现为「回复看不到」。
             if (replies.isEmpty()) {
                 withContext(Dispatchers.Main) {
-                    "加载回复失败：${e.localizedMessage}".toast(BVApp.context)
+                    "加载回复失败：${e.readableMessage()}".toast(BVApp.context)
                 }
             }
         } finally {

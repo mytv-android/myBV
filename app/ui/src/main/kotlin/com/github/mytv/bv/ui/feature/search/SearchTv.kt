@@ -35,6 +35,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -74,11 +75,13 @@ import com.github.mytv.bv.ui.designsystem.component.BvOverlayHeader
 import com.github.mytv.bv.ui.designsystem.component.BvTvHints
 import com.github.mytv.bv.ui.designsystem.component.safeLazyKey
 import com.github.mytv.bv.ui.designsystem.focus.BvKey
+import com.github.mytv.bv.ui.designsystem.focus.LocalTvFocusMemory
 import com.github.mytv.bv.ui.designsystem.focus.TvRowPivot
 import com.github.mytv.bv.ui.designsystem.focus.bvFocus
 import com.github.mytv.bv.ui.designsystem.focus.focusContainerColor
 import com.github.mytv.bv.ui.designsystem.focus.focusContentColor
 import com.github.mytv.bv.ui.designsystem.focus.onBvKey
+import com.github.mytv.bv.ui.designsystem.focus.rememberTvFocusMemory
 import com.github.mytv.bv.ui.designsystem.theme.BvType
 import com.github.mytv.bv.ui.feature.home.LoadMoreEffect
 import com.github.mytv.bv.ui.feature.message.focusSoon
@@ -521,7 +524,10 @@ private fun SearchTvResults(
     val chipRequester = remember { FocusRequester() }
     var hasFocus by remember { mutableStateOf(false) }
     // 进来时焦点在当前分类；从卡片菜单里改了筛选，那张卡没了，焦点也回到这里
+    val memory = rememberTvFocusMemory()
     LaunchedEffect(state.result.filters) {
+        // 从视频页、UP 主页回来时回到点开的那一项
+        if (memory.restoreOnce()) return@LaunchedEffect
         withFrameNanos { }
         if (!hasFocus) chipRequester.focusSoon()
     }
@@ -568,6 +574,7 @@ private fun SearchTvResults(
             if (state.categories.size > 1) {
                 SearchCategoryChips(
                     state = state,
+                    modifier = memory.header,
                     contentPadding = PaddingValues(start = 96.dp, end = 48.dp, top = 4.dp, bottom = 4.dp),
                     selectOnFocus = true,
                     selectedRequester = chipRequester,
@@ -577,21 +584,23 @@ private fun SearchTvResults(
             SearchSubBar(
                 state,
                 filters,
-                Modifier
+                memory.header
                     .padding(start = 96.dp, end = 48.dp, top = 6.dp)
                     // 纯净模式只有一类，没有分类那一行，初始焦点放在筛选条
                     .then(if (state.categories.size > 1) Modifier else Modifier.focusRequester(chipRequester)),
             )
-            SearchResultsGrid(
-                state = state,
-                actions = actions,
-                tv = true,
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-                contentPadding = PaddingValues(start = 96.dp, end = 48.dp, top = 16.dp, bottom = 56.dp),
-                menuExtra = menuExtra,
-            )
+            CompositionLocalProvider(LocalTvFocusMemory provides memory) {
+                SearchResultsGrid(
+                    state = state,
+                    actions = actions,
+                    tv = true,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    contentPadding = PaddingValues(start = 96.dp, end = 48.dp, top = 16.dp, bottom = 56.dp),
+                    menuExtra = menuExtra,
+                )
+            }
         }
         if (filters != null) {
             BvTvHints(stringResource(R.string.search_tv_hint_back), stringResource(R.string.search_tv_hint_filter))

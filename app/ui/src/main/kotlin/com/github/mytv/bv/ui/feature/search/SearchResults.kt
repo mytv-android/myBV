@@ -60,6 +60,7 @@ import com.github.mytv.bv.ui.designsystem.focus.TvColumnPivot
 import com.github.mytv.bv.ui.designsystem.focus.TvRowPivot
 import com.github.mytv.bv.ui.designsystem.focus.bvFocus
 import com.github.mytv.bv.ui.designsystem.focus.horizontalBleed
+import com.github.mytv.bv.ui.designsystem.focus.tvFocusItem
 import com.github.mytv.bv.ui.designsystem.theme.BvType
 import com.github.mytv.bv.ui.feature.home.LoadMoreEffect
 import com.github.mytv.bv.ui.feature.live.LiveBadge
@@ -340,8 +341,8 @@ internal fun SearchResultsGrid(
                     leading,
                     key = { index, item -> safeLazyKey(item.key, index) },
                     contentType = { _, item -> item::class },
-                ) { _, item ->
-                    SearchItemView(item, actions, style, menuExtra = menuExtra)
+                ) { index, item ->
+                    SearchItemView(item, actions, style, tvFocusItem("item/$index"), menuExtra = menuExtra)
                 }
                 if (results.pgcs.isNotEmpty()) {
                     item(key = "pgcs", span = { GridItemSpan(maxLineSpan) }, contentType = "pgcs") {
@@ -352,8 +353,8 @@ internal fun SearchResultsGrid(
                     rest,
                     key = { index, item -> safeLazyKey(item.key, leading.size + index) },
                     contentType = { _, item -> item::class },
-                ) { _, item ->
-                    SearchItemView(item, actions, style, menuExtra = menuExtra)
+                ) { index, item ->
+                    SearchItemView(item, actions, style, tvFocusItem("item/${leading.size + index}"), menuExtra = menuExtra)
                 }
                 if (results.loading || results.error != null) {
                     item(key = "footer", span = { GridItemSpan(maxLineSpan) }, contentType = "footer") {
@@ -379,8 +380,8 @@ private fun PgcResultsRow(pgcs: List<SearchItem.Pgc>, actions: SearchActions, me
                 contentPadding = PaddingValues(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                itemsIndexed(pgcs, key = { index, item -> safeLazyKey(item.key, index) }) { _, item ->
-                    SearchItemView(item, actions, SearchItemStyle.Tv, width = 124.dp, menuExtra = menuExtra)
+                itemsIndexed(pgcs, key = { index, item -> safeLazyKey(item.key, index) }) { index, item ->
+                    SearchItemView(item, actions, SearchItemStyle.Tv, tvFocusItem("pgc/$index"), width = 124.dp, menuExtra = menuExtra)
                 }
             }
         }
@@ -415,6 +416,7 @@ private fun UpHeroCard(user: SearchItem.User, actions: SearchActions) {
             Row(
                 Modifier
                     .weight(1f)
+                    .then(tvFocusItem("user"))
                     .bvFocus(scale = 1.04f, corner = 20.dp)
                     .clip(RoundedCornerShape(20.dp))
                     .clickable { actions.open(user) },

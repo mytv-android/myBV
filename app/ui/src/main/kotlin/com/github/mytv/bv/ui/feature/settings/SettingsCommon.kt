@@ -55,6 +55,7 @@ import com.github.mytv.bv.ui.designsystem.component.BvSlider
 import com.github.mytv.bv.ui.designsystem.component.BvSwitch
 import com.github.mytv.bv.ui.designsystem.focus.BvKey
 import com.github.mytv.bv.ui.designsystem.focus.onBvKey
+import com.github.mytv.bv.ui.designsystem.focus.tvFocusItem
 import com.github.mytv.bv.ui.designsystem.theme.BvType
 import com.github.mytv.bv.ui.navigation.AccountRolesRoute
 import com.github.mytv.bv.ui.navigation.AccountsRoute
@@ -87,12 +88,13 @@ internal fun SettingsCategoryItem(
     val scheme = MaterialTheme.colorScheme
     val container = when (category.role) {
         CategoryRole.Primary -> scheme.primaryContainer
-        CategoryRole.Secondary -> scheme.secondaryContainer
+        // 选中行的底色也是 secondaryContainer，换深一档，不然图标的底看不见
+        CategoryRole.Secondary -> if (selected) scheme.secondary else scheme.secondaryContainer
         CategoryRole.Tertiary -> scheme.tertiaryContainer
     }
     val content = when (category.role) {
         CategoryRole.Primary -> scheme.onPrimaryContainer
-        CategoryRole.Secondary -> scheme.onSecondaryContainer
+        CategoryRole.Secondary -> if (selected) scheme.onSecondary else scheme.onSecondaryContainer
         CategoryRole.Tertiary -> scheme.onTertiaryContainer
     }
     BvListItem(
@@ -410,6 +412,7 @@ internal fun SettingNavRow(
     BvListItem(
         title = title,
         modifier = modifier
+            .then(tvFocusItem("row/$title"))
             .settingBleed()
             .fillMaxWidth(),
         subtitle = subtitle,

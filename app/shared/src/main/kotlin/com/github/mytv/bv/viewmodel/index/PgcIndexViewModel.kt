@@ -25,6 +25,8 @@ import dev.aaa1115910.biliapi.repositories.PgcRepository
 import com.github.mytv.bv.BVApp
 import com.github.mytv.bv.util.addAllWithMainContext
 import com.github.mytv.bv.util.fError
+import com.github.mytv.bv.util.getDisplayName
+import com.github.mytv.bv.util.readableMessage
 import com.github.mytv.bv.util.toast
 import io.github.oshai.kotlinlogging.KotlinLogging
 import kotlinx.coroutines.Dispatchers
@@ -123,7 +125,7 @@ class PgcIndexViewModel(
         }.onFailure {
             logger.fError { "Load $pgcType index list failed: ${it.stackTraceToString()}" }
             withContext(Dispatchers.Main) {
-                "加载 $pgcType 索引失败: ${it.localizedMessage}".toast(BVApp.context)
+                "加载${pgcType.getDisplayName(BVApp.context)}索引失败：${it.readableMessage()}".toast(BVApp.context)
             }
         }
         updating = false

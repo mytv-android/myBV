@@ -644,7 +644,8 @@ private fun FooterStat(
         Modifier
             .clip(RoundedCornerShape(12.dp))
             .then(if (onClick != null) Modifier.clickable(onClickLabel = label, onClick = onClick) else Modifier)
-            .padding(horizontal = 10.dp, vertical = 6.dp),
+            // 电视卡片里只是看数字，不用给点按留边；四列的空间页本来就窄，留了边最后一个数字会被挤掉
+            .padding(horizontal = if (onClick != null) 10.dp else 0.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

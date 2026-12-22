@@ -24,6 +24,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
@@ -81,6 +82,9 @@ class TvShellUiState {
     var pageLayers by mutableIntStateOf(0)
         private set
 
+    /** 焦点在导航轨上按右时由页面接手，回到进导航轨之前的位置；返回 false 按系统的方向规则走 */
+    internal var returnToContent: (() -> Boolean)? = null
+
     internal fun addPageLayer() {
         pageLayers++
     }
@@ -91,6 +95,22 @@ class TvShellUiState {
 }
 
 val LocalTvShellUiState = staticCompositionLocalOf<TvShellUiState?> { null }
+
+/**
+ * 电视一级页面登记“从导航轨回到内容”落在哪。导航轨展开后盖住内容最左边，系统按距离找会落到别的标签上，
+ * 而标签一聚焦就切页。
+ */
+@Composable
+internal fun TvReturnToContent(action: () -> Boolean) {
+    val state = LocalTvShellUiState.current ?: return
+    val latest by rememberUpdatedState(action)
+    DisposableEffect(state) {
+        val own = { latest() }
+        state.returnToContent = own
+        // 切页有过渡动画，新页面先登记、旧页面后销毁，不能把新页面的清掉
+        onDispose { if (state.returnToContent === own) state.returnToContent = null }
+    }
+}
 
 /** 页面显示了全屏层（[enabled]）时调用：外壳不再处理返回，导航轨也不抢焦点。 */
 @Composable
@@ -258,6 +278,7 @@ fun AppShell(nav: NavHostController) {
                     onSettings = { nav.navigate(SettingsRoute()) },
                     selectedRequester = railRequester,
                     onFocusChanged = { railFocused = it },
+                    onRight = { shellUi.returnToContent?.invoke() ?: false },
                     autoHide = hideTvRail,
                     pageModal = pageHasLayers,
                     modifier = Modifier.align(Alignment.CenterStart),
