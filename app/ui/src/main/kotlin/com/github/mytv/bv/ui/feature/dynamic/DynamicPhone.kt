@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -26,6 +27,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -88,6 +90,9 @@ internal fun DynamicListPane(
         barBottom > 0.dp -> barBottom
         else -> navBottom
     }
+    // 换了筛选就从头看
+    val listState = key(vm.filter) { rememberLazyListState() }
+    val atTop by remember(listState) { derivedStateOf { listState.firstVisibleItemIndex == 0 } }
 
     Box(Modifier.fillMaxSize()) {
         Column(
@@ -153,9 +158,9 @@ internal fun DynamicListPane(
             }
             if (!short) ups(Modifier.padding(bottom = 6.dp))
             KindChips(page, Modifier.padding(bottom = 8.dp))
-            // 换了筛选就从头看
             key(vm.filter) {
                 Cards(
+                    state = listState,
                     page = page,
                     onOpen = onOpen,
                     onOpenOrig = actions::open,
@@ -170,8 +175,10 @@ internal fun DynamicListPane(
         if (!split && vm.loggedIn && !page.videoOnly) {
             ExtendedFloatingActionButton(
                 text = { Text(stringResource(R.string.dynamic2_write), style = BvType.Button) },
-                icon = { Icon(painterResource(R.drawable.ic_edit_24), contentDescription = null) },
+                icon = { Icon(painterResource(R.drawable.ic_edit_24), contentDescription = stringResource(R.string.dynamic2_write)) },
                 onClick = write,
+                // 往下看的时候缩成图标，少挡一点卡片
+                expanded = atTop,
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .padding(end = 16.dp, bottom = bottom + 16.dp)
@@ -216,6 +223,7 @@ internal fun dynamicEmptyText(page: DynamicPage): String {
 
 @Composable
 private fun Cards(
+    state: LazyListState,
     page: DynamicPage,
     actions: DynamicItemActions,
     onOpen: (DynamicItem) -> Unit,
@@ -229,7 +237,6 @@ private fun Cards(
     val feed = vm.feed
     val messages = LocalBvMessages.current
     val items = page.items
-    val state = rememberLazyListState()
     state.LoadMoreEffect { feed.loadMore() }
     var refreshing by remember { mutableStateOf(false) }
     val refresh: () -> Unit = {

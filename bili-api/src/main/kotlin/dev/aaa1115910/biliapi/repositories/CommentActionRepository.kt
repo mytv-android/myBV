@@ -157,7 +157,8 @@ class CommentActionRepository(private val session: BiliSessionApi) {
                 },
             )
         }.filter { it.emotes.isNotEmpty() }
-        emoteCache = mid to packages
+        // 空的不缓存，多半是登录状态刚变
+        if (packages.isNotEmpty()) emoteCache = mid to packages
         return packages
     }
 

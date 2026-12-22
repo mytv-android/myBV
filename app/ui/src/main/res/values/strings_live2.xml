@@ -180,7 +180,7 @@
     <string name="live_match_round">第 %1$d 局</string>
     <string name="live_match_grade_empty">这一局还不能评分</string>
     <string name="live_match_kda">%1$d / %2$d / %3$d</string>
-    <string name="live_match_voters">%1$s 人评分</string>
+    <string name="live_match_voters">%1$s人评分</string>
     <string name="live_match_my_score">我打了 %1$d 分</string>
     <string name="live_match_grade_player">给 %1$s 打分</string>
     <string name="live_match_grade_value">%1$d 分</string>

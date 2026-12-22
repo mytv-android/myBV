@@ -67,6 +67,7 @@
     <string name="compose2_topic">话题</string>
     <string name="compose2_topic_hint">搜索话题</string>
     <string name="compose2_topic_empty">没有找到话题</string>
+    <string name="compose2_topic_idle">输入名字搜话题</string>
     <string name="compose2_vote">投票</string>
     <string name="compose2_vote_title">投票标题</string>
     <string name="compose2_vote_desc">说明（选填）</string>

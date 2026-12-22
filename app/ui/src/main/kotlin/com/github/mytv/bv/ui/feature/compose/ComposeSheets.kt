@@ -149,7 +149,9 @@ private fun TopicSheet(onPick: (DynamicTopic) -> Unit, onDismiss: () -> Unit) {
             when {
                 message != null -> PageMessage(message, onRetry = { attempt++ })
                 list == null -> FullPageLoading()
-                list.isEmpty() -> PageMessage(stringResource(R.string.compose2_topic_empty))
+                list.isEmpty() -> PageMessage(
+                    stringResource(if (keyword.isBlank()) R.string.compose2_topic_idle else R.string.compose2_topic_empty)
+                )
                 else -> LazyColumn(contentPadding = PaddingValues(vertical = 4.dp)) {
                     items(list, key = { it.id }) { topic ->
                         BvListItem(

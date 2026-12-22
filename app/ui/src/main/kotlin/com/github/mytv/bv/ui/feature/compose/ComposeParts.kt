@@ -1,5 +1,6 @@
 package com.github.mytv.bv.ui.feature.compose
 
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -99,6 +100,7 @@ internal fun ComposeEditor(
         BodyField(composer, bodyHeight, focus)
         if (draft.body.pictures.isNotEmpty()) PictureGrid(composer)
         ToolRow(composer)
+        BackHandler(composer.panel != ComposePanel.None) { composer.panel = ComposePanel.None }
         when (composer.panel) {
             ComposePanel.None -> Unit
             ComposePanel.Emote -> EmotePanel(

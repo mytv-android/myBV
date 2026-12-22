@@ -46,6 +46,7 @@ import com.github.mytv.bv.ui.designsystem.component.BvTextField
 import com.github.mytv.bv.ui.designsystem.component.FullPageLoading
 import com.github.mytv.bv.ui.designsystem.component.PageMessage
 import com.github.mytv.bv.ui.designsystem.component.compactCount
+import com.github.mytv.bv.ui.designsystem.component.overlayFocusOnKeys
 import com.github.mytv.bv.ui.designsystem.theme.BvType
 import com.github.mytv.bv.ui.navigation.userMessage
 import com.github.mytv.bv.util.LiveSuperChatMode
@@ -424,7 +425,7 @@ private fun LiveShieldSheet(ui: LiveRoomUi, onDismiss: () -> Unit) {
     val error = vm.shieldError
     var page by remember { mutableIntStateOf(0) }
     LaunchedEffect(Unit) { if (vm.shield == null) vm.loadShield() }
-    BvOverlay(onDismiss = onDismiss, maxWidth = 560.dp, tvWidth = 440.dp) {
+    BvOverlay(onDismiss = onDismiss, maxWidth = 560.dp, tvWidth = 440.dp, autoFocus = overlayFocusOnKeys) {
         BvOverlayHeader(stringResource(R.string.live_shield), subtitle = stringResource(R.string.live_shield_subtitle))
         when {
             !ui.gate.isLoggedIn -> ShieldPlaceholder { PageMessage(stringResource(R.string.live_shield_login)) }

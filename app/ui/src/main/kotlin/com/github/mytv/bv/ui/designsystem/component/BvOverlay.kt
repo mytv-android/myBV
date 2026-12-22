@@ -39,6 +39,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.withFrameNanos
@@ -65,12 +66,18 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import com.github.mytv.bv.appui.R
+import com.github.mytv.bv.ui.designsystem.adaptive.BvInputMode
 import com.github.mytv.bv.ui.designsystem.adaptive.LocalBvPaneBounds
 import com.github.mytv.bv.ui.designsystem.adaptive.LocalDeviceProfile
 import com.github.mytv.bv.ui.designsystem.adaptive.rememberOverlayPane
 import com.github.mytv.bv.ui.designsystem.adaptive.WidthClass
 import com.github.mytv.bv.ui.designsystem.theme.BvType
 import android.view.KeyEvent as AndroidKeyEvent
+
+/** 只在用遥控器或键盘操作时自动聚焦，见 [BvOverlay] */
+val overlayFocusOnKeys: Boolean
+    @Composable @ReadOnlyComposable
+    get() = LocalDeviceProfile.current.input == BvInputMode.DPad
 
 /** 弹层怎么摆。Auto：窄的从底部升起，宽的居中；电视一律靠右的整高面板。 */
 enum class BvOverlayStyle { Auto, Center }
@@ -81,7 +88,10 @@ enum class BvOverlayStyle { Auto, Center }
  * - 平板：居中，最宽 [maxWidth]；
  * - 电视：右侧整高面板，[BvOverlayStyle.Center] 时居中。
  *
- * 内容超高时要自己滚动。电视上第一个可聚焦项自动得到焦点；打开它的那次长按的抬起会被吞掉。
+ * 内容超高时要自己滚动。第一个可聚焦项自动得到焦点；打开它的那次长按的抬起会被吞掉。
+ *
+ * @param autoFocus 触屏上按钮不能聚焦，第一个可聚焦的就是输入框，键盘会跟着弹出来。
+ * 输入框不是主角的弹层传 [overlayFocusOnKeys]
  */
 @Composable
 fun BvOverlay(

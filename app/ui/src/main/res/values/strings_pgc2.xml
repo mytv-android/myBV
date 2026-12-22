@@ -83,7 +83,7 @@
 
     <!-- 点评 -->
     <string name="pgc2_stars">%1$d 星</string>
-    <string name="pgc2_score_count">%1$s 人评分</string>
+    <string name="pgc2_score_count">%1$s人评分</string>
     <string name="pgc2_no_score">暂无评分</string>
     <string name="pgc2_sort_default">默认</string>
     <string name="pgc2_sort_newest">最新</string>

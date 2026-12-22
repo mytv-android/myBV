@@ -38,6 +38,7 @@ import com.github.mytv.bv.ui.designsystem.component.BvListItem
 import com.github.mytv.bv.ui.designsystem.component.BvOverlay
 import com.github.mytv.bv.ui.designsystem.component.BvOverlayHeader
 import com.github.mytv.bv.ui.designsystem.component.BvTextField
+import com.github.mytv.bv.ui.designsystem.component.overlayFocusOnKeys
 import com.github.mytv.bv.ui.designsystem.theme.BvType
 import com.github.mytv.bv.ui.navigation.LocalWriteGate
 import com.github.mytv.bv.ui.navigation.WriteGate
@@ -175,7 +176,7 @@ internal fun DanmakuReportOverlay(
     var detail by remember { mutableStateOf("") }
     var block by remember { mutableStateOf(false) }
     val needDetail = reason?.needDetail == true
-    BvOverlay(onDismiss = onDismiss) {
+    BvOverlay(onDismiss = onDismiss, autoFocus = overlayFocusOnKeys) {
         BvOverlayHeader(stringResource(R.string.dm_report_title), subtitle = text)
         LazyColumn(Modifier.weight(1f, fill = false)) {
             items(DanmakuReportReason.entries) { item ->
@@ -226,7 +227,7 @@ internal fun DanmakuBlockOverlay(text: String, userHash: String, onDone: () -> U
     var keyword by remember { mutableStateOf(text.trim()) }
     var toAccount by remember { mutableStateOf(gate.isLoggedIn && rules.syncToAccount) }
     val tooLong = !byUser && keyword.trim().length > DanmakuRuleStore.MAX_PATTERN_LENGTH
-    BvOverlay(onDismiss = onDismiss) {
+    BvOverlay(onDismiss = onDismiss, autoFocus = overlayFocusOnKeys) {
         BvOverlayHeader(stringResource(R.string.dm_block_title), subtitle = text)
         SheetBody {
             if (canBlockUser) {

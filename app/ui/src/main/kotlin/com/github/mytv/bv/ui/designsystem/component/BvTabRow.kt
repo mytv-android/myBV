@@ -106,7 +106,9 @@ fun BvTabRow(
                 )
                 Text(
                     title,
+                    // 纯英文标签（Cookie）行高比中文矮，按基线对齐才不会翘起来
                     modifier = Modifier
+                        .alignByBaseline()
                         .onPlaced {
                             bounds[index] = packInts(it.positionInParent().x.toInt(), it.size.width)
                         }

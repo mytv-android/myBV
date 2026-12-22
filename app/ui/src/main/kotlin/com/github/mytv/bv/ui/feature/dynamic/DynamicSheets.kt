@@ -50,6 +50,7 @@ import com.github.mytv.bv.ui.designsystem.component.FullPageLoading
 import com.github.mytv.bv.ui.designsystem.component.LocalBvMessages
 import com.github.mytv.bv.ui.designsystem.component.PageMessage
 import com.github.mytv.bv.ui.designsystem.component.compactCount
+import com.github.mytv.bv.ui.designsystem.component.overlayFocusOnKeys
 import com.github.mytv.bv.ui.designsystem.focus.bvFocus
 import com.github.mytv.bv.ui.designsystem.theme.BvType
 import com.github.mytv.bv.ui.navigation.LocalWriteGate
@@ -337,7 +338,7 @@ internal fun DynamicReportSheet(item: DynamicItem, onDismiss: () -> Unit) {
     var sending by remember { mutableStateOf(false) }
     val needsDetail = reason?.needsDetail == true
 
-    BvOverlay(onDismiss = onDismiss, maxWidth = 460.dp) {
+    BvOverlay(onDismiss = onDismiss, maxWidth = 460.dp, autoFocus = overlayFocusOnKeys) {
         BvOverlayHeader(
             stringResource(R.string.dynamic2_report_title),
             subtitle = stringResource(R.string.dynamic2_report_hint, item.author.author),
@@ -455,7 +456,7 @@ internal fun DynamicMuteSheet(mute: DynamicMute, onLoosened: () -> Unit, onDismi
             word = ""
         }
     }
-    BvOverlay(onDismiss = onDismiss, maxWidth = 460.dp) {
+    BvOverlay(onDismiss = onDismiss, maxWidth = 460.dp, autoFocus = overlayFocusOnKeys) {
         BvOverlayHeader(
             stringResource(R.string.dynamic2_mute_title),
             subtitle = stringResource(R.string.dynamic2_mute_hint),

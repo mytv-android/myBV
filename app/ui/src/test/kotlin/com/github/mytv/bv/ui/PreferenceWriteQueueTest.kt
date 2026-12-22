@@ -3,6 +3,7 @@ package com.github.mytv.bv.ui
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
@@ -95,6 +96,7 @@ class PreferenceWriteQueueTest {
         assertFalse(fixture.queue.hasPending)
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun `failed saves report failure without stopping subsequent writes`() = withQueue { fixture ->
         val failure = IllegalStateException("save failed")
@@ -103,9 +105,10 @@ class PreferenceWriteQueueTest {
         fixture.queue.enqueue { nextSaved = true }
 
         fixture.dispatcher.runUntilIdle()
-        val thrown = assertFailsWith<IllegalStateException> { runBlocking<Unit> { failed.await() } }
-        assertSame(failure, thrown)
-        assertEquals(listOf(failure), fixture.failures)
+        assertFailsWith<IllegalStateException> { runBlocking<Unit> { failed.await() } }
+        // await() 在开着断言时会抛出补过堆栈的副本，要比对原对象得直接取完成时的异常
+        assertSame(failure, failed.getCompletionExceptionOrNull())
+        assertEquals(listOf<Throwable>(failure), fixture.failures)
         assertTrue(nextSaved)
         assertFalse(fixture.queue.hasPending)
     }

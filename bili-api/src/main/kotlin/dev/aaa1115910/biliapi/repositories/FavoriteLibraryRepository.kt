@@ -49,7 +49,7 @@ class FavoriteLibraryRepository(private val session: BiliSessionApi) {
                 login = true,
                 referer = REFERER,
             )
-            result += data.list.map { it.toFolder() }
+            result += data.list.map { it.toFolder(session.mid) }
             if (!data.hasMore || data.list.isEmpty()) break
         }
         return result.distinctBy { it.id }
@@ -61,13 +61,13 @@ class FavoriteLibraryRepository(private val session: BiliSessionApi) {
         mapOf("up_mid" to session.mid, "type" to FavResourceKind.Video.type, "rid" to aid),
         login = true,
         referer = REFERER,
-    ).list.map { it.toFolder() }
+    ).list.map { it.toFolder(session.mid) }
 
     suspend fun getFolder(id: Long): FavFolder = session.fetch<Folder>(
         "/x/v3/fav/folder/info",
         mapOf("media_id" to id),
         referer = REFERER,
-    ).toFolder()
+    ).toFolder(session.mid)
 
     suspend fun createFolder(title: String, intro: String, private: Boolean, account: WriteAccount? = null): FavFolder {
         val data = session.postForm(
@@ -77,7 +77,7 @@ class FavoriteLibraryRepository(private val session: BiliSessionApi) {
             referer = REFERER,
         )
         return BiliSessionApi.json.decodeFromJsonElement(Folder.serializer(), data)
-            .toFolder()
+            .toFolder(session.mid)
             .copy(title = title, intro = intro, isPrivate = private, isDefault = false)
     }
 
@@ -376,7 +376,8 @@ class FavoriteLibraryRepository(private val session: BiliSessionApi) {
         @SerialName("fav_state") val favState: Int = 0,
         val upper: Upper = Upper(),
     ) {
-        fun toFolder() = FavFolder(
+        /** @param self 当前账号，自己的收藏夹不写是谁的 */
+        fun toFolder(self: Long) = FavFolder(
             id = id,
             mid = mid,
             title = title,
@@ -387,7 +388,7 @@ class FavoriteLibraryRepository(private val session: BiliSessionApi) {
             isPrivate = (attr and 1) == 1,
             isDefault = (attr and 2) == 0,
             favored = favState == 1,
-            owner = upper.name,
+            owner = if (mid == self) "" else upper.name,
         )
     }
 

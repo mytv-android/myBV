@@ -56,6 +56,7 @@ import com.github.mytv.bv.ui.designsystem.component.CommentTarget
 import com.github.mytv.bv.ui.designsystem.component.LoadMoreIndicator
 import com.github.mytv.bv.ui.designsystem.component.LocalBvMessages
 import com.github.mytv.bv.ui.designsystem.component.commentCardAction
+import com.github.mytv.bv.ui.designsystem.component.overlayFocusOnKeys
 import com.github.mytv.bv.ui.designsystem.component.safeLazyKey
 import com.github.mytv.bv.ui.designsystem.component.targets
 import com.github.mytv.bv.ui.designsystem.component.tvCardKeys
@@ -479,7 +480,7 @@ private fun ReportOverlay(onDismiss: () -> Unit, onSubmit: (CommentReportReason,
     var detail by remember { mutableStateOf("") }
     var block by remember { mutableStateOf(false) }
     val needDetail = reason?.needDetail == true
-    BvOverlay(onDismiss = onDismiss) {
+    BvOverlay(onDismiss = onDismiss, autoFocus = overlayFocusOnKeys) {
         BvOverlayHeader(stringResource(R.string.comment_report_title))
         LazyColumn(Modifier.weight(1f, fill = false)) {
             items(CommentReportReason.entries) { item ->

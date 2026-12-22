@@ -28,6 +28,7 @@ import com.github.mytv.bv.ui.designsystem.component.BvChip
 import com.github.mytv.bv.ui.designsystem.component.BvOverlay
 import com.github.mytv.bv.ui.designsystem.component.BvOverlayHeader
 import com.github.mytv.bv.ui.designsystem.component.BvTextField
+import com.github.mytv.bv.ui.designsystem.component.overlayFocusOnKeys
 import com.github.mytv.bv.ui.designsystem.theme.BvType
 import com.github.mytv.bv.util.AppScope
 import com.github.mytv.bv.util.CommentFilter
@@ -46,7 +47,7 @@ internal fun CommentFilterOverlay(onDismiss: () -> Unit, onSaved: () -> Unit) {
         }
     }
     val current = filter ?: return
-    BvOverlay(onDismiss = onDismiss) {
+    BvOverlay(onDismiss = onDismiss, autoFocus = overlayFocusOnKeys) {
         BvOverlayHeader(stringResource(R.string.comment_filter))
         Column(
             Modifier

@@ -73,6 +73,7 @@ import com.github.mytv.bv.ui.designsystem.component.BvSwitch
 import com.github.mytv.bv.ui.designsystem.component.BvTabRow
 import com.github.mytv.bv.ui.designsystem.component.BvTextField
 import com.github.mytv.bv.ui.designsystem.component.BvTvHints
+import com.github.mytv.bv.ui.designsystem.component.overlayFocusOnKeys
 import com.github.mytv.bv.ui.designsystem.focus.TvColumnPivot
 import com.github.mytv.bv.ui.designsystem.theme.BvType
 import com.github.mytv.bv.ui.designsystem.theme.CoverTheme
@@ -325,7 +326,7 @@ private fun menuActions(actions: ReviewActions, review: SeasonReview): List<BvAc
 private fun ReviewEditor(actions: ReviewActions, draft: ReviewDraft) {
     val scheme = MaterialTheme.colorScheme
     val target = draft.target
-    BvOverlay(onDismiss = { actions.writer = null }) {
+    BvOverlay(onDismiss = { actions.writer = null }, autoFocus = overlayFocusOnKeys) {
         BvOverlayHeader(
             title = stringResource(if (target == null) R.string.pgc2_review_write else R.string.pgc2_review_edit),
             subtitle = actions.vm.head?.media?.title,

@@ -101,8 +101,10 @@ internal fun HomePhone(
     LaunchedEffect(page) {
         if (pager.currentPage != page) pager.animateScrollToPage(page)
     }
-    LaunchedEffect(pager.currentPage) {
-        if (pager.currentPage != page) onPage(pager.currentPage)
+    // 停稳了才回写：跨几页的动画会经过中间页，途中回写会取消动画，停在两页之间
+    val latestPage by rememberUpdatedState(page)
+    LaunchedEffect(pager.isScrollInProgress) {
+        if (!pager.isScrollInProgress && pager.currentPage != latestPage) onPage(pager.currentPage)
     }
     Column(
         Modifier
@@ -128,7 +130,7 @@ internal fun HomePhone(
         }
         BvTabRow(
             tabs = tabs,
-            selected = page,
+            selected = if (pager.isScrollInProgress) pager.targetPage else page,
             onSelect = onPage,
             centered = true,
         )

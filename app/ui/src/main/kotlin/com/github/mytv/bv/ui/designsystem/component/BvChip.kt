@@ -9,6 +9,7 @@ import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -23,6 +24,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -71,8 +73,12 @@ fun BvChip(
     val shape = RoundedCornerShape(corner)
     val chipModifier = modifier.bvFocus(onFocused = { if (it && selectOnFocus && !selected) onClick() })
     val body: @Composable () -> Unit = {
+        // 中文字体的自然行高约 1.45 倍字号；只有英文或数字的标签（PV、1）按它垫高，同一行才一样高
+        val minLine = with(LocalDensity.current) { (textStyle.fontSize * 1.45f).toDp() }
         Row(
-            Modifier.padding(contentPadding),
+            Modifier
+                .padding(contentPadding)
+                .heightIn(min = minLine),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {

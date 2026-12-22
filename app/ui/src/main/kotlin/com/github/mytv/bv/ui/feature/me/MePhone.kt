@@ -53,8 +53,9 @@ internal fun MePhone(nav: NavController, state: MeState, onLogout: () -> Unit) {
         Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.surface)
-            .verticalScroll(rememberScrollState())
+            // 状态栏留在滚动区外面，往下滚时内容不会叠在时间和图标下面
             .windowInsetsPadding(WindowInsets.statusBars)
+            .verticalScroll(rememberScrollState())
             .padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = bottom),
         verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
