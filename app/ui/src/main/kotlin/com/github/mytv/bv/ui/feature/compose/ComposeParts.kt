@@ -62,6 +62,7 @@ import com.github.mytv.bv.ui.designsystem.component.BvTextField
 import com.github.mytv.bv.ui.designsystem.focus.bvFocus
 import com.github.mytv.bv.ui.designsystem.focus.focusRing
 import com.github.mytv.bv.ui.designsystem.focus.showFocus
+import com.github.mytv.bv.ui.designsystem.focus.tvFieldKeys
 import com.github.mytv.bv.ui.designsystem.theme.BvType
 import com.github.mytv.bv.ui.feature.comment.DraftPicture
 import com.github.mytv.bv.ui.feature.comment.EmotePanel
@@ -223,6 +224,7 @@ private fun BodyField(composer: Composer, minHeight: Dp, focus: FocusRequester?)
         onValueChange = { draft.field = it },
         modifier = Modifier
             .fillMaxWidth()
+            .tvFieldKeys()
             .then(if (focus != null) Modifier.focusRequester(focus) else Modifier)
             .focusRing(showFocus(focused), 20.dp)
             .clip(RoundedCornerShape(20.dp))

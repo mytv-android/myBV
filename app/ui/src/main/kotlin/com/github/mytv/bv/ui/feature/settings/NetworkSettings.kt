@@ -34,6 +34,7 @@ import com.github.mytv.bv.BVApp
 import com.github.mytv.bv.player.PlayerHttpClient
 import com.github.mytv.bv.appui.R
 import com.github.mytv.bv.ui.designsystem.theme.BvType
+import com.github.mytv.bv.ui.designsystem.focus.tvFieldKeys
 import com.github.mytv.bv.network.GithubMirror
 import com.github.mytv.bv.util.Prefs
 import com.github.mytv.bv.ui.PreferenceWrites
@@ -250,6 +251,7 @@ private fun ProxyServerDialog(
             onValueChange = { input = it },
             modifier = Modifier
                 .fillMaxWidth()
+                .tvFieldKeys()
                 .focusRequester(fieldRequester),
             singleLine = true,
             shape = RoundedCornerShape(16.dp),

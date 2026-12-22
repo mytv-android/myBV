@@ -31,6 +31,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.github.mytv.bv.ui.designsystem.focus.focusRing
 import com.github.mytv.bv.ui.designsystem.focus.showFocus
+import com.github.mytv.bv.ui.designsystem.focus.tvFieldKeys
 import com.github.mytv.bv.ui.designsystem.theme.BvType
 
 /**
@@ -79,6 +80,7 @@ fun BvTextField(
                 onValueChange = onValueChange,
                 modifier = Modifier
                     .weight(1f)
+                    .tvFieldKeys()
                     .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier),
                 enabled = enabled,
                 singleLine = singleLine,

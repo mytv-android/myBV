@@ -61,6 +61,7 @@ import com.github.mytv.bv.ui.designsystem.theme.BvType
 import com.github.mytv.bv.ui.feature.library.ActionRow
 import com.github.mytv.bv.ui.feature.library.TvListFocus
 import com.github.mytv.bv.ui.feature.library.rememberTvListFocus
+import com.github.mytv.bv.ui.feature.library.tvButtonKey
 import com.github.mytv.bv.ui.feature.offline.PaneHeader
 import com.github.mytv.bv.ui.feature.timeline.SubPageFrame
 import com.github.mytv.bv.ui.navigation.AccountRolesRoute
@@ -203,6 +204,10 @@ internal fun AccountsContent(
 
 // ---------- 电视 ----------
 
+private val ROLES_ROW = tvButtonKey("roles")
+private val LOCK_ROW = tvButtonKey("lock")
+private val BACKUP_ROW = tvButtonKey("backup")
+
 @Composable
 private fun AccountsTv(nav: NavController, vm: UserSwitchViewModel) {
     val actions = rememberAccountActions(
@@ -217,6 +222,11 @@ private fun AccountsTv(nav: NavController, vm: UserSwitchViewModel) {
         ready = !vm.loading,
         busy = transfer != null,
     )
+    // 从打开的页面回来，焦点还在原来那一行
+    fun open(key: String, route: Any): () -> Unit = {
+        focus.opened(key)
+        nav.navigate(route)
+    }
     BackHandler(transfer != null) { actions.closeTransfer() }
     Box(
         Modifier
@@ -249,18 +259,20 @@ private fun AccountsTv(nav: NavController, vm: UserSwitchViewModel) {
                                 title = stringResource(R.string.account_roles_title),
                                 subtitle = roles.summary(),
                                 icon = R.drawable.ic_group_24,
-                                onClick = { nav.navigate(AccountRolesRoute) },
+                                onClick = open(ROLES_ROW, AccountRolesRoute),
+                                modifier = focus.on(ROLES_ROW),
                             )
                         }
                         item(key = "lock", contentType = "action") {
-                            UserLockRow(vm, onClick = { nav.navigate(UserLockRoute) })
+                            UserLockRow(vm, onClick = open(LOCK_ROW, UserLockRoute), modifier = focus.on(LOCK_ROW))
                         }
                         item(key = "backup", contentType = "action") {
                             ActionRow(
                                 title = stringResource(R.string.accounts_list_backup),
                                 subtitle = stringResource(R.string.accounts_list_backup_sub),
                                 icon = R.drawable.ic_settings_backup_restore_24,
-                                onClick = { nav.navigate(BackupRoute) },
+                                onClick = open(BACKUP_ROW, BackupRoute),
+                                modifier = focus.on(BACKUP_ROW),
                             )
                         }
                     }
@@ -461,7 +473,7 @@ private fun AddAccountRow(onClick: () -> Unit, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun UserLockRow(vm: UserSwitchViewModel, onClick: () -> Unit) {
+private fun UserLockRow(vm: UserSwitchViewModel, onClick: () -> Unit, modifier: Modifier = Modifier) {
     ActionRow(
         title = stringResource(R.string.accounts_list_lock),
         subtitle = stringResource(
@@ -469,7 +481,7 @@ private fun UserLockRow(vm: UserSwitchViewModel, onClick: () -> Unit) {
         ),
         icon = R.drawable.ic_lock_24,
         onClick = onClick,
-        modifier = Modifier.widthIn(max = 720.dp),
+        modifier = modifier.widthIn(max = 720.dp),
     )
 }
 

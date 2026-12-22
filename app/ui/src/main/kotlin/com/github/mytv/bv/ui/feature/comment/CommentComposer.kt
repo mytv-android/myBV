@@ -54,6 +54,7 @@ import com.github.mytv.bv.ui.designsystem.component.BvOverlayHeader
 import com.github.mytv.bv.ui.designsystem.component.LocalBvMessages
 import com.github.mytv.bv.ui.designsystem.focus.focusRing
 import com.github.mytv.bv.ui.designsystem.focus.showFocus
+import com.github.mytv.bv.ui.designsystem.focus.tvFieldKeys
 import com.github.mytv.bv.ui.designsystem.theme.BvType
 import com.github.mytv.bv.ui.navigation.LocalWriteGate
 import com.github.mytv.bv.ui.navigation.WriteGate
@@ -352,6 +353,7 @@ internal fun ComposerField(
             onValueChange = { draft.field = it },
             modifier = Modifier
                 .fillMaxWidth()
+                .tvFieldKeys()
                 .heightIn(min = minHeight),
             enabled = enabled,
             maxLines = maxLines,

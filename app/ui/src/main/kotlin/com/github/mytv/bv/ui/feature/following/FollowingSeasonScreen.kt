@@ -83,6 +83,7 @@ import com.github.mytv.bv.ui.feature.library.LibraryLogin
 import com.github.mytv.bv.ui.feature.library.PageFooter
 import com.github.mytv.bv.ui.feature.library.PagedBody
 import com.github.mytv.bv.ui.feature.library.rememberTvListFocus
+import com.github.mytv.bv.ui.feature.library.tvButtonKey
 import com.github.mytv.bv.ui.feature.offline.PaneHeader
 import com.github.mytv.bv.ui.feature.pgc.FollowTarget
 import com.github.mytv.bv.ui.feature.pgc.FollowedPoster
@@ -711,6 +712,8 @@ private fun DetailPane(actions: FollowingSeasonActions, season: FollowedSeason?,
 
 // ---------- 电视 ----------
 
+private val TIMELINE_BUTTON = tvButtonKey("timeline")
+
 @Composable
 private fun SeasonsTv(actions: FollowingSeasonActions, onTimeline: () -> Unit) {
     val vm = actions.vm
@@ -743,7 +746,11 @@ private fun SeasonsTv(actions: FollowingSeasonActions, onTimeline: () -> Unit) {
                         icon = painterResource(R.drawable.ic_calendar_month_24),
                         contentDescription = stringResource(R.string.timeline_title),
                         style = BvIconButtonStyle.Tonal,
-                        onClick = onTimeline,
+                        onClick = {
+                            focus.opened(TIMELINE_BUTTON)
+                            onTimeline()
+                        },
+                        modifier = focus.on(TIMELINE_BUTTON),
                     )
                 }
             }

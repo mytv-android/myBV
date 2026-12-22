@@ -33,6 +33,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.offset
 import androidx.compose.ui.util.packInts
 import androidx.compose.ui.util.unpackInt1
 import androidx.compose.ui.util.unpackInt2
@@ -44,6 +45,16 @@ import com.github.mytv.bv.ui.designsystem.adaptive.LocalDeviceProfile
 import com.github.mytv.bv.ui.designsystem.focus.bvFocus
 import com.github.mytv.bv.ui.designsystem.theme.BvType
 import com.github.mytv.bv.util.rememberBvHapticAction
+
+/** 焦点框和点击范围比文字左右各宽这么多 */
+private val FocusInset = 8.dp
+
+/** 左右各多出 [extra] 但不占位置，标签间距和指示条都不受影响 */
+private fun Modifier.outset(extra: Dp): Modifier = layout { measurable, constraints ->
+    val px = extra.roundToPx()
+    val placeable = measurable.measure(constraints.offset(horizontal = px * 2))
+    layout(placeable.width - px * 2, placeable.height) { placeable.place(-px, 0) }
+}
 
 /**
  * 原型 `.m-tabs`：Tab 间距 22，底部 1dp outlineVariant 分隔线；选中 primary + Bold，
@@ -112,12 +123,13 @@ fun BvTabRow(
                         .onPlaced {
                             bounds[index] = packInts(it.positionInParent().x.toInt(), it.size.width)
                         }
+                        .outset(FocusInset)
                         .bvFocus(corner = 8.dp, onFocused = { if (it && isTv && !isSelected) onSelect(index) })
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null,
                         ) { hapticSelect() }
-                        .padding(top = 10.dp, bottom = 9.dp),
+                        .padding(start = FocusInset, top = 10.dp, end = FocusInset, bottom = 9.dp),
                     style = BvType.Body.copy(fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium),
                     color = color,
                     maxLines = 1,

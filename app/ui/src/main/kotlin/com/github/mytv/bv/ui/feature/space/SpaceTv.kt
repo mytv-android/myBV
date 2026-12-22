@@ -27,6 +27,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -41,11 +43,14 @@ import com.github.mytv.bv.ui.designsystem.component.BvTvHints
 import com.github.mytv.bv.ui.designsystem.component.CardFrame
 import com.github.mytv.bv.ui.designsystem.component.LoadMoreIndicator
 import com.github.mytv.bv.ui.designsystem.component.VideoCard
+import com.github.mytv.bv.ui.designsystem.focus.BvKey
 import com.github.mytv.bv.ui.designsystem.focus.TvColumnPivot
 import com.github.mytv.bv.ui.designsystem.focus.TvFocusMemory
 import com.github.mytv.bv.ui.designsystem.focus.TvRowPivot
+import com.github.mytv.bv.ui.designsystem.focus.onBvKey
 import com.github.mytv.bv.ui.designsystem.focus.rememberTvFocusMemory
 import com.github.mytv.bv.ui.designsystem.theme.BvType
+import com.github.mytv.bv.ui.feature.timeline.tryRequestFocus
 import dev.aaa1115910.biliapi.entity.user.SpaceCollection
 import kotlinx.coroutines.flow.drop
 
@@ -56,6 +61,7 @@ private val TvPadding = 48.dp
 internal fun SpaceTv(state: SpaceState) {
     val vm = state.vm
     val focus = rememberTvFocusMemory()
+    val filterRow = remember { FocusRequester() }
     val grid = rememberLazyGridState()
     // 资料区滚出去了，下面的卡片开始压到头图上
     val headGone by remember { derivedStateOf { grid.firstVisibleItemIndex > 0 } }
@@ -92,14 +98,20 @@ internal fun SpaceTv(state: SpaceState) {
                         SpaceTvHeader(state) { TvHeaderButtons(state) }
                     }
                 }
-                if (!state.blocked) wide("tabs") { TvTabs(state, focus) }
+                if (!state.blocked) wide("tabs") { TvTabs(state, focus, filterRow) }
                 if (showsRows) {
                     items(vm.collections.items, key = { it.key }, contentType = { "row" }) { collection ->
                         TvCollectionRow(state, collection, focus)
                     }
                     pagedStatus(vm.collections) { stringResource(R.string.space_empty_collections) }
                 } else {
-                    spaceContent(state, isTv = true, onPictures = { _, _ -> }, itemModifier = focus::item)
+                    spaceContent(
+                        state,
+                        isTv = true,
+                        onPictures = { _, _ -> },
+                        itemModifier = focus::item,
+                        rowModifier = Modifier.focusRequester(filterRow),
+                    )
                 }
             }
         }
@@ -133,11 +145,16 @@ private fun TvHeaderButtons(state: SpaceState) {
     )
 }
 
-/** 聚焦即切换；从下面按上键进来时回到选中的那个，不会误切。 */
+/**
+ * 聚焦即切换；从下面按上键进来时回到选中的那个，不会误切。
+ *
+ * @param below 标签下面那一行筛选。它和网格一样宽，系统按中心算距离会跳过它直接到卡片，所以按下键时直接给它焦点
+ */
 @Composable
-private fun TvTabs(state: SpaceState, focus: TvFocusMemory) {
+private fun TvTabs(state: SpaceState, focus: TvFocusMemory, below: FocusRequester) {
     Row(
         focus.header
+            .onBvKey { key -> key == BvKey.Down && below.tryRequestFocus() }
             .focusRestorer(focus.first)
             .focusGroup(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),

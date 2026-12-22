@@ -45,6 +45,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
@@ -554,11 +555,25 @@ internal class TvListFocus(
 
     fun on(key: Any): Modifier = if (key.toString() == target) Modifier.focusRequester(card) else Modifier
 
+    /**
+     * 标题行用，从下面上来时落在 [top] 上。
+     * 要回到标题行的某个按钮时不能带默认落点，不然给那个按钮的焦点也会被改到 [top] 上。
+     */
+    val restorer: Modifier =
+        Modifier.focusRestorer(if (target.isTvButtonKey()) FocusRequester.Default else top)
+
     /** 记住点开的是哪一张，回来时焦点还在它上面 */
     fun opened(key: Any) {
         last.value = key.toString()
     }
 }
+
+/** 标题行里会打开新页面的按钮，在 [TvListFocus.on] 和 [TvListFocus.opened] 里和卡片一样用 */
+internal fun tvButtonKey(name: String): String = "$TV_BUTTON_PREFIX$name"
+
+private fun String?.isTvButtonKey(): Boolean = this != null && startsWith(TV_BUTTON_PREFIX)
+
+private const val TV_BUTTON_PREFIX = "button:"
 
 /**
  * 进页面、删掉几张、退出多选之后，焦点要有着落；还在页面里时不抢。
@@ -572,11 +587,12 @@ internal fun rememberTvListFocus(keys: List<Any>, ready: Boolean, busy: Boolean)
     val inside = remember { mutableStateOf(false) }
     val card = remember { FocusRequester() }
     val top = remember { FocusRequester() }
-    val target = last.value?.takeIf { key -> keys.any { it.toString() == key } } ?: keys.firstOrNull()?.toString()
+    val target = last.value?.takeIf { key -> key.isTvButtonKey() || keys.any { it.toString() == key } }
+        ?: keys.firstOrNull()?.toString()
     LaunchedEffect(ready, keys.size, busy) {
         withFrameNanos { }
         if (!ready || busy || inside.value) return@LaunchedEffect
-        if (keys.isEmpty() || !card.tryRequestFocus()) top.tryRequestFocus()
+        if (!card.tryRequestFocus()) top.tryRequestFocus()
     }
     return remember(target) { TvListFocus(target, card, top, last, inside) }
 }

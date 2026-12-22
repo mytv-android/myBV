@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.github.mytv.bv.appui.R
 import com.github.mytv.bv.ui.designsystem.focus.bvFocus
+import com.github.mytv.bv.ui.designsystem.focus.tvFieldKeys
 import com.github.mytv.bv.ui.designsystem.theme.BvType
 
 /**
@@ -120,6 +121,7 @@ fun BvSearchField(
                         onValueChange = onValueChange,
                         modifier = Modifier
                             .fillMaxWidth()
+                            .tvFieldKeys()
                             .focusRequester(focusRequester),
                         singleLine = true,
                         textStyle = textStyle.copy(color = MaterialTheme.colorScheme.onSurface),

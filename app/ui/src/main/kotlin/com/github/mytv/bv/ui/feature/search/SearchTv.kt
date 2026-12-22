@@ -82,6 +82,7 @@ import com.github.mytv.bv.ui.designsystem.focus.focusContainerColor
 import com.github.mytv.bv.ui.designsystem.focus.focusContentColor
 import com.github.mytv.bv.ui.designsystem.focus.onBvKey
 import com.github.mytv.bv.ui.designsystem.focus.rememberTvFocusMemory
+import com.github.mytv.bv.ui.designsystem.focus.tvFieldKeys
 import com.github.mytv.bv.ui.designsystem.theme.BvType
 import com.github.mytv.bv.ui.feature.home.LoadMoreEffect
 import com.github.mytv.bv.ui.feature.message.focusSoon
@@ -659,6 +660,7 @@ private fun TvQueryField(
                     onValueChange = onKeywordChange,
                     modifier = modifier
                         .fillMaxWidth()
+                        .tvFieldKeys()
                         .onFocusChanged {
                             if (it.isFocused) keyboard?.show()
                         },

@@ -37,6 +37,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.github.mytv.bv.appui.R
+import com.github.mytv.bv.ui.designsystem.adaptive.LocalDeviceProfile
 import com.github.mytv.bv.ui.designsystem.component.AvatarShape
 import com.github.mytv.bv.ui.designsystem.component.BvButton
 import com.github.mytv.bv.ui.designsystem.component.BvOverlay
@@ -77,12 +78,14 @@ internal fun Context.restartApp() {
 /** 居中的对话框，内容超高时自己滚动 */
 @Composable
 internal fun LoginDialogFrame(onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    // 滚动区会裁掉伸到外面的内容，电视上给底部按钮的焦点光晕留出位置
+    val bottom = if (LocalDeviceProfile.current.isTv) 18.dp else 8.dp
     BvOverlay(onDismiss = onDismiss, style = BvOverlayStyle.Center) {
         Column(
             Modifier
                 .weight(1f, fill = false)
                 .verticalScroll(rememberScrollState())
-                .padding(vertical = 8.dp),
+                .padding(top = 8.dp, bottom = bottom),
             verticalArrangement = Arrangement.spacedBy(16.dp),
             content = content,
         )

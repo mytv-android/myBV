@@ -158,12 +158,14 @@ private fun LazyGridScope.message(text: Int) {
  * 现在这个标签的内容，接在资料和标签后面，或单独放在右栏。合集在分栏时由右栏的合集详情显示，不在这里。
  *
  * @param itemModifier 加在每一项上，电视用来记住和恢复焦点
+ * @param rowModifier 加在标签下面那一行筛选上，不是每个标签都有
  */
 internal fun LazyGridScope.spaceContent(
     state: SpaceState,
     isTv: Boolean,
     onPictures: (List<Picture>, Int) -> Unit,
     itemModifier: (Any) -> Modifier = { Modifier },
+    rowModifier: Modifier = Modifier,
 ) {
     val vm = state.vm
     if (state.blocked) {
@@ -172,7 +174,7 @@ internal fun LazyGridScope.spaceContent(
     }
     when (state.tab) {
         SpaceTab.Videos -> {
-            if (!state.split) wide("toolbar") { VideoToolbar(state) }
+            if (!state.split) wide("toolbar") { VideoToolbar(state, rowModifier) }
             items(vm.videos.items, key = { "video-${it.aid}" }, contentType = { "video" }) { video ->
                 VideoCard(
                     data = remember(video) { video.toCard() },
@@ -191,7 +193,7 @@ internal fun LazyGridScope.spaceContent(
         }
 
         SpaceTab.Collections -> collectionRows(state, itemModifier)
-        SpaceTab.Dynamics -> feed(state, isTv, onPictures, itemModifier)
+        SpaceTab.Dynamics -> feed(state, isTv, onPictures, itemModifier, rowModifier)
 
         SpaceTab.Favorites -> {
             val folder = vm.folder
@@ -218,7 +220,7 @@ internal fun LazyGridScope.spaceContent(
         } else {
             if (!state.split) {
                 wide("seasonKind") {
-                    ChipRow {
+                    ChipRow(rowModifier) {
                         SeasonKinds.forEach { (cinema, label) ->
                             BvChip(stringResource(label), selected = state.cinema == cinema, onClick = { state.cinema = cinema })
                         }
@@ -253,11 +255,12 @@ private fun LazyGridScope.feed(
     isTv: Boolean,
     onPictures: (List<Picture>, Int) -> Unit,
     itemModifier: (Any) -> Modifier,
+    rowModifier: Modifier,
 ) {
     val vm = state.vm
     if (!state.split) {
         wide("feedKind") {
-            ChipRow {
+            ChipRow(rowModifier) {
                 SpaceFeed.entries.forEach { feed ->
                     BvChip(stringResource(feed.label), selected = state.feed == feed, onClick = { state.feed = feed })
                 }
@@ -498,8 +501,8 @@ internal fun SearchedWord(state: SpaceState) {
 }
 
 @Composable
-private fun ChipRow(content: @Composable RowScope.() -> Unit) {
-    Row(Modifier.focusGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp), content = content)
+private fun ChipRow(modifier: Modifier, content: @Composable RowScope.() -> Unit) {
+    Row(modifier.focusGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp), content = content)
 }
 
 // ---------- 各种行和卡片 ----------

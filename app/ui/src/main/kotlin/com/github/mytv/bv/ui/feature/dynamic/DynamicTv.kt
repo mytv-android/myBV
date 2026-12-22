@@ -53,6 +53,7 @@ import com.github.mytv.bv.ui.feature.library.PageFooter
 import com.github.mytv.bv.ui.feature.library.PagedBody
 import com.github.mytv.bv.ui.feature.library.TvListFocus
 import com.github.mytv.bv.ui.feature.library.rememberTvListFocus
+import com.github.mytv.bv.ui.feature.library.tvButtonKey
 import com.github.mytv.bv.ui.feature.timeline.tryRequestFocus
 import com.github.mytv.bv.ui.navigation.ComposeDynamicRoute
 import com.github.mytv.bv.ui.navigation.FollowGroupsRoute
@@ -63,6 +64,9 @@ import com.github.mytv.bv.ui.navigation.userMessage
 
 /** 焦点在标签上停这么久才加载，划过一排标签不会每个都请求 */
 private const val SETTLE_MS = 300L
+
+private val PEOPLE_BUTTON = tvButtonKey("people")
+private val WRITE_BUTTON = tvButtonKey("write")
 
 /**
  * 电视动态（原型 dynTv）：标题和标签一行，下面一屏三列、一样高的卡片，方向键不会跳行。
@@ -163,7 +167,7 @@ private fun TvHeader(page: DynamicPage, nav: NavController, focus: TvListFocus, 
                 .horizontalScroll(rememberScrollState())
                 .padding(horizontal = 8.dp, vertical = 4.dp)
                 // 从下面上来时落在选中的标签上，不会顺带换了筛选
-                .focusRestorer(focus.top)
+                .then(focus.restorer)
                 .focusGroup(),
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
             verticalAlignment = Alignment.CenterVertically,
@@ -201,13 +205,23 @@ private fun TvHeader(page: DynamicPage, nav: NavController, focus: TvListFocus, 
                 BvIconButton(
                     icon = painterResource(R.drawable.ic_group_24),
                     contentDescription = stringResource(R.string.following_title),
-                    onClick = { nav.navigate(FollowGroupsRoute) },
+                    onClick = {
+                        focus.opened(PEOPLE_BUTTON)
+                        nav.navigate(FollowGroupsRoute)
+                    },
+                    modifier = focus.on(PEOPLE_BUTTON),
                     style = BvIconButtonStyle.Tonal,
                 )
                 BvIconButton(
                     icon = painterResource(R.drawable.ic_edit_24),
                     contentDescription = stringResource(R.string.dynamic2_write),
-                    onClick = { gate.withLogin { nav.navigate(ComposeDynamicRoute()) } },
+                    onClick = {
+                        gate.withLogin {
+                            focus.opened(WRITE_BUTTON)
+                            nav.navigate(ComposeDynamicRoute())
+                        }
+                    },
+                    modifier = focus.on(WRITE_BUTTON),
                     style = BvIconButtonStyle.Tonal,
                 )
             }
