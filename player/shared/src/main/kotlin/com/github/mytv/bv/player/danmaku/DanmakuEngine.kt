@@ -1,7 +1,9 @@
 package com.github.mytv.bv.player.danmaku
 
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.RectF
 import android.graphics.Typeface
 import android.util.DisplayMetrics
 import android.util.Log
@@ -91,6 +93,13 @@ internal class DanmakuEngine(
     private val bitmapPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private var lastDrawAlpha: Int = -1
 
+    // 高级弹幕：action 线程整体替换，主线程只读
+    @Volatile private var advancedItems: List<AdvancedDanmaku> = emptyList()
+    private val advancedPainter = AdvancedDanmaku.Painter()
+
+    /** 点中后停住的那一条（主线程） */
+    private var held: HeldDanmaku? = null
+
     fun updateViewport(width: Int, height: Int, topInsetPx: Int, bottomInsetPx: Int) {
         val newWidth = width.coerceAtLeast(0)
         val newHeight = height.coerceAtLeast(0)
@@ -135,7 +144,9 @@ internal class DanmakuEngine(
 
             // Rebuild filter if changed
             val filterChanged = old.allowScroll != newConfig.allowScroll || old.allowTop != newConfig.allowTop ||
-                old.allowBottom != newConfig.allowBottom || old.minLevel != newConfig.minLevel
+                old.allowBottom != newConfig.allowBottom || old.minLevel != newConfig.minLevel ||
+                old.mergeDuplicates != newConfig.mergeDuplicates || old.showAdvanced != newConfig.showAdvanced ||
+                old.filter != newConfig.filter
             if (filterChanged) {
                 rebuildFilteredItems()
                 // 清除当前 active 弹幕，使 mode 已变更的弹幕在下一帧
@@ -193,10 +204,11 @@ internal class DanmakuEngine(
                     val scaleFactor = cfg.textSizeScale.coerceIn(25, 400) / 100f
                     val layoutTextSizePx = textSizePx * scaleFactor
                     actionPaint.textSize = layoutTextSizePx
+                    lastMeasuredTextSizePx = layoutTextSizePx
                     actionPaint.getFontMetrics(actionFontMetrics)
                     cachedTextBoxHeight = (actionFontMetrics.descent - actionFontMetrics.ascent) + outlinePad * 2f
                     val baseLaneHeight = max(18f, cachedTextBoxHeight * 1.18f)
-                    cachedLaneHeight = max(cachedTextBoxHeight, baseLaneHeight * cfg.laneDensity.laneHeightFactor)
+                    cachedLaneHeight = max(cachedTextBoxHeight, baseLaneHeight * cfg.laneDensity.laneHeightFactor * cfg.lineHeight)
                     cachedUsableHeight = (availableHeight * areaFraction).toInt().coerceAtLeast(0)
                     cachedLaneCount = max(1, (cachedUsableHeight / cachedLaneHeight).toInt())
 
@@ -331,8 +343,18 @@ internal class DanmakuEngine(
         val width = viewportWidth
         val nowMs = snapshot.positionMs
 
+        val advanced = advancedItems
+        if (config.showAdvanced && advanced.isNotEmpty()) {
+            for (item in advanced) {
+                if (item.positionMs > nowMs) break
+                item.draw(canvas, advancedPainter, width, viewportHeight, nowMs, config.opacity)
+            }
+        }
+
+        val heldItem = held
         for (i in 0 until snapshot.count) {
             val item = snapshot.items[i] ?: continue
+            if (item === heldItem?.item) continue
             val x = when (item.kind) {
                 DanmakuKind.SCROLL -> scrollX(width, nowMs, item.startTimeMs, item.pxPerMs)
                 else -> centerX(width, item.textWidthPx)
@@ -343,7 +365,39 @@ internal class DanmakuEngine(
                 canvas.drawBitmap(bmp, x, yTop, bitmapPaint)
             }
         }
+        heldItem?.let { canvas.drawBitmap(it.bitmap, it.bounds.left, it.bounds.top, null) }
     }
+
+    /**
+     * 停住点中的那一条，其余继续飘。没点中返回 null。位图复制一份：原来那张会随条目到期被回收。
+     * 只在主线程调用（和 [draw] 同一个线程）。
+     */
+    fun holdAt(x: Float, y: Float, slop: Float): DanmakuHold? {
+        val snapshot = latestSnapshot
+        val styleGen = cacheStyleGeneration
+        for (i in snapshot.count - 1 downTo 0) {
+            val item = snapshot.items[i] ?: continue
+            val left = when (item.kind) {
+                DanmakuKind.SCROLL -> scrollX(viewportWidth, snapshot.positionMs, item.startTimeMs, item.pxPerMs)
+                else -> centerX(viewportWidth, item.textWidthPx)
+            }
+            val top = snapshot.yTop[i]
+            val bmp = item.cacheBitmap ?: continue
+            if (bmp.isRecycled || item.cacheGeneration != styleGen) continue
+            val bounds = RectF(left, top, left + item.textWidthPx, top + cachedTextBoxHeight)
+            if (x < bounds.left - slop || x > bounds.right + slop || y < bounds.top - slop || y > bounds.bottom + slop) continue
+            val copy = runCatching { bmp.copy(Bitmap.Config.ARGB_8888, false) }.getOrNull() ?: continue
+            held = HeldDanmaku(item, copy, bounds)
+            return DanmakuHold(item.data, bounds)
+        }
+        return null
+    }
+
+    fun releaseHold() {
+        held = null
+    }
+
+    private class HeldDanmaku(val item: DanmakuItem, val bitmap: Bitmap, val bounds: RectF)
 
     // --- Data operations ---
 
@@ -436,6 +490,7 @@ internal class DanmakuEngine(
             }
             allItems = mutableListOf()
             items = mutableListOf()
+            advancedItems = emptyList()
             index = 0
             lastNowMs = 0.0
             publishEmptySnapshot()
@@ -467,9 +522,19 @@ internal class DanmakuEngine(
 
     private fun rebuildFilteredItems() {
         val cfg = config
+        val advanced = ArrayList<AdvancedDanmaku>()
         items = allItems.filterTo(ArrayList(allItems.size)) { item ->
             val d = item.data
-            if (d.level < cfg.minLevel) return@filterTo false
+            if (d.level < cfg.minLevel && !d.isSelf) return@filterTo false
+            if (item.filterKey !== cfg.filter) {
+                item.filterKey = cfg.filter
+                item.blocked = cfg.filter.blocks(d)
+            }
+            if (item.blocked) return@filterTo false
+            if (d.type == Danmaku.MODE_ADVANCED) {
+                if (cfg.showAdvanced) AdvancedDanmaku.parse(d)?.let { advanced += it }
+                return@filterTo false
+            }
             // 转换被禁用模式的弹幕
             d.convertedType = when (d.type) {
                 Danmaku.MODE_BOTTOM -> if (!cfg.allowBottom) {
@@ -484,6 +549,30 @@ internal class DanmakuEngine(
                 Danmaku.MODE_BOTTOM -> cfg.allowBottom
                 else -> cfg.allowScroll
             }
+        }
+        advancedItems = advanced
+        mergeDuplicates(cfg.mergeDuplicates)
+    }
+
+    /** 同一个 6 分钟段里相同的文字只留第一条，后面标次数；正在飘的不改字，避免位图和宽度对不上。 */
+    private fun mergeDuplicates(enabled: Boolean) {
+        if (!enabled) {
+            for (item in items) if (!item.isActive) item.displayText = item.data.text
+            return
+        }
+        val firsts = HashMap<Pair<Int, String>, DanmakuItem>(items.size)
+        val counts = HashMap<DanmakuItem, Int>()
+        items = items.filterTo(ArrayList(items.size)) { item ->
+            if (item.data.isSelf) return@filterTo true
+            val key = item.data.positionMs / MERGE_SEGMENT_MS to item.data.text.trim()
+            val first = firsts.putIfAbsent(key, item) ?: return@filterTo true
+            counts[first] = (counts[first] ?: 1) + 1
+            false
+        }
+        for (item in items) {
+            if (item.isActive) continue
+            val count = counts[item]
+            item.displayText = if (count == null) item.data.text else "${item.data.text} ×$count"
         }
     }
 
@@ -612,7 +701,7 @@ internal class DanmakuEngine(
 
 
     private fun measureTextWidth(item: DanmakuItem, outlinePad: Float, cfg: DanmakuConfig): Float {
-        val text = item.data.text
+        val text = item.displayText
         if (text.isBlank()) return outlinePad * 2f
         // Compute effective text size for measurement
         val clampedSize = min(item.data.textSize, 25)
@@ -718,6 +807,8 @@ internal class DanmakuEngine(
 
     private companion object {
         private const val TAG = "DanmakuEngine"
+        // 合并重复弹幕的范围，和接口的分段一致
+        const val MERGE_SEGMENT_MS = 360_000
         // 滚动弹幕的基础穿屏时长（durationMultiplier = 1.0 时）。
         const val DEFAULT_ROLLING_DURATION_MS = 8_800f
         // 弹幕显示时长下限，避免过快难以阅读。

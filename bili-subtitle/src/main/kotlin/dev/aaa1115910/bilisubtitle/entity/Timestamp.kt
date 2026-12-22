@@ -18,8 +18,10 @@ data class Timestamp(
             )
         }
 
-        fun fromBccString(bccTime: Float): Timestamp {
-            val mils = (bccTime * 1000).toInt()
+        fun fromBccString(bccTime: Float): Timestamp = fromMillis((bccTime * 1000).toLong())
+
+        fun fromMillis(millis: Long): Timestamp {
+            val mils = millis.coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()
             val hours = mils / (1000 * 60 * 60)
             val minutes = (mils % (1000 * 60 * 60)) / (1000 * 60)
             val seconds = (mils % (1000 * 60)) / (1000)
@@ -39,10 +41,7 @@ data class Timestamp(
         val h = String.format("%02d", hours)
         val m = String.format("%02d", minutes)
         val s = String.format("%02d", seconds)
-        var ms = "$milliSeconds"
-        while (ms.length < 3) {
-            ms += "0"
-        }
+        val ms = String.format("%03d", milliSeconds)
         return "$h:$m:$s,$ms"
     }
 }

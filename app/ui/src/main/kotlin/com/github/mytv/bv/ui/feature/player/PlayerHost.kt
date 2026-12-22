@@ -5,6 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -13,6 +14,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -45,19 +47,27 @@ import com.github.mytv.bv.player.entity.VideoPlayerSeekThumbData
 import com.github.mytv.bv.player.entity.VideoPlayerVideoInfoData
 import com.github.mytv.bv.player.entity.VideoPlayerVideoShotData
 import com.github.mytv.bv.player.ui.BvPlayerScreen
+import com.github.mytv.bv.player.ui.PlayerPanelPlacement
+import com.github.mytv.bv.repository.DanmakuRuleStore
+import com.github.mytv.bv.ui.designsystem.adaptive.LocalWindowFold
+import com.github.mytv.bv.ui.designsystem.adaptive.rememberFoldPanes
 import com.github.mytv.bv.ui.designsystem.theme.BvTheme
 import com.github.mytv.bv.ui.designsystem.theme.CoverSeedCache
 import com.github.mytv.bv.ui.designsystem.theme.CoverTheme
 import com.github.mytv.bv.ui.designsystem.theme.LocalThemePrefs
 import com.github.mytv.bv.ui.feature.verify.GeetestTvVerifyDialog
 import com.github.mytv.bv.ui.feature.verify.GeetestVerifyDialogHost
+import com.github.mytv.bv.util.Incognito
+import com.github.mytv.bv.util.PlayerPanelPrefs
 import com.github.mytv.bv.util.Prefs
+import com.github.mytv.bv.util.SleepTimer
 import com.github.mytv.bv.ui.PreferenceWrites
 import com.github.mytv.bv.viewmodel.VideoPlayerV3ViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.koin.compose.koinInject
 
 /**
  * 播放器宿主（第 9.4 节）：提供旧播放页提供的全部 `LocalVideoPlayer*Data`，
@@ -105,9 +115,10 @@ internal fun BvPlayerHost(
 
     // Prefs 读取是 runBlocking 的 DataStore 访问：只在进入播放页时读一次，
     // 避免播放状态每次变化都阻塞主线程
-    val incognitoMode = remember { Prefs.incognitoMode }
+    val incognitoMode = remember { Incognito.enabled }
     val playerLongPressAction = remember { Prefs.playerLongPressAction }
-    val playerLongPressSpeed = remember { Prefs.playerLongPressSpeed }
+    // 播放面板里新增的偏好：界面先变，落盘排队写
+    var panelSettings by remember { mutableStateOf(PlayerPanelPrefs.panel) }
     val skipPgcIntroOutro = remember { Prefs.skipPgcIntroOutro }
     val skipSponsorSegments = remember { Prefs.skipSponsorSegments }
     val showPlayerLogs = remember { Prefs.showPlayerLogs }
@@ -134,6 +145,10 @@ internal fun BvPlayerHost(
     val videoRenderMode = remember { Prefs.videoRenderMode }
     // 播放器自身的音量：内核创建时已按它设好，菜单里调节后同步这里并回写 Prefs
     var playerVolume by remember { mutableStateOf(Prefs.playerVolume) }
+
+    val extras = rememberPlayerExtras(playerVm, videoPlayer)
+    val ruleStore: DanmakuRuleStore = koinInject()
+    val danmakuRules by ruleStore.state.collectAsState()
 
     val pipEnabled = onEnterPictureInPicture != null
     // 后台听：仅触屏端设置里提供；开启时切后台 / 熄屏不暂停，交由前台媒体服务维持音频输出
@@ -289,7 +304,7 @@ internal fun BvPlayerHost(
                     currentPlayMode = playerVm.currentPlayMode,
                     incognitoMode = incognitoMode,
                     longPressAction = playerLongPressAction,
-                    longPressSpeed = playerLongPressSpeed,
+                    longPressSpeed = panelSettings.longPressSpeed,
                     clipInfoList = playerVm.clipInfoList,
                     skipPgcIntroOutro = skipPgcIntroOutro,
                     skipSponsorSegments = skipSponsorSegments,
@@ -300,6 +315,15 @@ internal fun BvPlayerHost(
                     showProgressBar = showProgressBar,
                     currentVideoRenderMode = videoRenderMode,
                     currentVideoVolume = playerVolume,
+                    panel = panelSettings,
+                    availableAudioLanguages = playerVm.availableAudioLanguages,
+                    currentAudioLanguage = playerVm.currentAudioLanguage,
+                    danmakuFilter = danmakuRules.filter,
+                    danmakuList = playerVm.danmakuList,
+                    currentSecondarySubtitleId = playerVm.currentSecondarySubtitleId,
+                    currentSecondarySubtitleData = playerVm.currentSecondarySubtitleData,
+                    subtitleOffsetMs = playerVm.subtitleOffsetMs,
+                    subtitleError = playerVm.subtitleError,
                 ),
                 LocalVideoPlayerDanmakuMasksData provides VideoPlayerDanmakuMasksData(
                     danmakuMasks = playerVm.danmakuMasks,
@@ -341,7 +365,8 @@ internal fun BvPlayerHost(
                     onExit = onExit,
                     onSendHeartbeat = { time -> playerVm.uploadHistory(time) },
                     onClearBackToHistoryData = { playerVm.lastPlayed = 0 },
-                    onLoadNextVideo = { playerVm.playNextVideo() },
+                    // 睡眠定时选了「等当前视频播完」：到这里就停，不再连播
+                    onLoadNextVideo = { if (!SleepTimer.onVideoEnded()) playerVm.playNextVideo() },
                     onLoadNewVideo = { videoListItem ->
                         if (videoListItem is VideoListItemData) {
                             if (videoListItem is VideoListInteractiveNode) {
@@ -389,7 +414,7 @@ internal fun BvPlayerHost(
                     onAspectRatioChange = { aspectRatio ->
                         playerVm.currentVideoAspectRatio = aspectRatio
                     },
-                    // 播放器里调的倍速只管这次播放（连播下一集沿用），不改设置里的默认倍速
+                    // 只管这次播放（连播下一集沿用）；关掉「只用于这次播放」时，默认倍速由 onPanelSettingsChange 写
                     onPlaySpeedChange = { speed ->
                         playerVm.currentPlaySpeed = speed
                     },
@@ -472,7 +497,20 @@ internal fun BvPlayerHost(
                     showRemoteControlHint = showRemoteControlHint,
                     onRemoteControlHintDismiss = onRemoteControlHintDismiss,
                     reduceMotion = themePrefs.reduceMotion,
+                    onPanelSettingsChange = { settings ->
+                        panelSettings = settings
+                        PreferenceWrites.enqueueLatest("player-panel") { PlayerPanelPrefs.panel = settings }
+                    },
+                    onDanmakuDurationChange = { factor ->
+                        PreferenceWrites.enqueueLatest("danmaku-duration") {
+                            Prefs.defaultDanmakuRollingDurationFactor = factor
+                        }
+                        playerVm.currentDanmakuRollingDurationFactor = factor
+                    },
+                    extraActions = extras,
+                    panelPlacement = rememberPanelPlacement(isTv),
                 )
+                PlayerExtrasHost(extras, isTv)
                 sponsorSubmission?.let { request ->
                     SponsorSegmentSubmitDialog(
                         initialPositionMs = request.positionMs,
@@ -517,6 +555,19 @@ internal fun BvPlayerHost(
                 }
             }
         }
+    }
+}
+
+/** 触屏全屏时面板放哪：桌面半开放下半屏，左右分开放右屏，其余盖在画面右侧。 */
+@Composable
+private fun rememberPanelPlacement(isTv: Boolean): PlayerPanelPlacement {
+    val fold = LocalWindowFold.current
+    val panes = rememberFoldPanes()
+    return when {
+        isTv || fold == null || panes == null -> PlayerPanelPlacement.Overlay
+        !panes.isUsable(if (panes.vertical) 300.dp else 200.dp) -> PlayerPanelPlacement.Overlay
+        panes.vertical -> PlayerPanelPlacement.End(panes.first, panes.hinge, keepSplit = fold.occluding)
+        else -> PlayerPanelPlacement.Bottom(panes.first, panes.hinge)
     }
 }
 

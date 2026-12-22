@@ -1,5 +1,6 @@
 package com.github.mytv.bv.viewmodel
 
+import android.media.AudioManager
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -23,12 +24,16 @@ import dev.aaa1115910.biliapi.http.BiliHttpApi
 import dev.aaa1115910.biliapi.http.entity.RiskControlException
 import dev.aaa1115910.biliapi.http.entity.video.ClipInfo
 import dev.aaa1115910.biliapi.repositories.AuthRepository
+import dev.aaa1115910.biliapi.repositories.DanmakuActionRepository
+import dev.aaa1115910.biliapi.repositories.PlayLanguageRepository
 import dev.aaa1115910.biliapi.repositories.PlayerOnlineRepository
 import dev.aaa1115910.biliapi.repositories.VideoPlayRepository
 import dev.aaa1115910.biliapi.util.toBv
+import dev.aaa1115910.bilisubtitle.SubtitleFile
 import dev.aaa1115910.bilisubtitle.SubtitleParser
 import dev.aaa1115910.bilisubtitle.entity.SubtitleItem
 import com.github.mytv.bv.BVApp
+import com.github.mytv.bv.R
 import com.github.mytv.bv.entity.proxy.ProxyArea
 import com.github.mytv.bv.network.PbpApi
 import com.github.mytv.bv.network.SponsorBlockApi
@@ -37,6 +42,7 @@ import com.github.mytv.bv.player.AbstractVideoPlayer
 import com.github.mytv.bv.player.danmaku.DanmakuView
 import com.github.mytv.bv.player.danmaku.model.Danmaku
 import com.github.mytv.bv.player.entity.Audio
+import com.github.mytv.bv.player.entity.AudioLanguage
 import com.github.mytv.bv.player.entity.DanmakuType
 import com.github.mytv.bv.player.entity.PlayMode
 import com.github.mytv.bv.player.entity.RequestState
@@ -56,13 +62,14 @@ import com.github.mytv.bv.repository.PlaybackCdnController
 import com.github.mytv.bv.repository.VideoInfoRepository
 import com.github.mytv.bv.util.GeetestSession
 import com.github.mytv.bv.util.GeetestSubmitResult
+import com.github.mytv.bv.util.PlayerPanelPrefs
 import com.github.mytv.bv.util.Prefs
+import com.github.mytv.bv.util.SubtitlePolicy
 import com.github.mytv.bv.util.VVoucherAlreadyAttemptedException
 import com.github.mytv.bv.util.WidgetSignals
 import com.github.mytv.bv.util.fException
 import com.github.mytv.bv.util.fInfo
 import com.github.mytv.bv.util.fWarn
-import com.github.mytv.bv.util.swapList
 import com.github.mytv.bv.util.swapListWithMainContext
 import io.github.oshai.kotlinlogging.KotlinLogging
 import io.ktor.client.HttpClient
@@ -92,6 +99,23 @@ private inline fun <T> runCatchingCancellable(block: () -> T): Result<T> =
         Result.failure(e)
     }
 
+private const val SUBTITLE_OFF = -1L
+
+/** 本地字幕的 id 从这里往下排，不和接口给的重复 */
+private const val LOCAL_SUBTITLE_ID = -100L
+
+private val Subtitle.isAi: Boolean get() = type == SubtitleType.AI || lang.startsWith("ai-")
+
+/** 去掉 AI 字幕的前缀，这样人工和 AI 的同一种语言能对上 */
+private val Subtitle.language: String get() = lang.removePrefix("ai-")
+
+/** 先找完全一样的语言，再放宽到同一个语种（zh-Hans 和 zh-CN） */
+private fun List<Subtitle>.findLanguage(language: String): Subtitle? {
+    if (language.isEmpty()) return null
+    val base = language.substringBefore('-')
+    return find { it.language == language } ?: find { it.language.substringBefore('-') == base }
+}
+
 /** 播放地址响应自带的片长，和它属于哪一次选集绑定。 */
 private data class HighEnergyDurationHint(
     val aid: Long,
@@ -107,6 +131,8 @@ class VideoPlayerV3ViewModel(
     private val playbackCdnController: PlaybackCdnController,
     private val playerOnlineRepository: PlayerOnlineRepository,
     private val pureModeRepository: PureModeRepository,
+    private val danmakuActionRepository: DanmakuActionRepository,
+    private val playLanguageRepository: PlayLanguageRepository,
 ) : ViewModel() {
     private val logger = KotlinLogging.logger { }
     private val playUrlResolver = PlayUrlResolver(videoPlayRepository)
@@ -124,7 +150,14 @@ class VideoPlayerV3ViewModel(
     var errorMessage by mutableStateOf("")
 
     private var playData: PlayData? by mutableStateOf(null)
-    var danmakuData = mutableStateListOf<Danmaku>()
+
+    /** 当前视频的弹幕，按时间排好序 */
+    var danmakuList by mutableStateOf(emptyList<Danmaku>())
+        private set
+
+    /** UP 主关掉了弹幕 */
+    var danmakuClosed by mutableStateOf(false)
+        private set
     val danmakuMasks = mutableStateListOf<DanmakuMaskSegment>()
     var videoShot: VideoShot? by mutableStateOf(null)
 
@@ -154,6 +187,14 @@ class VideoPlayerV3ViewModel(
     var currentPlaySpeed by mutableFloatStateOf(Prefs.defaultPlaySpeed)
     var currentVideoAspectRatio by mutableStateOf(VideoAspectRatio.Default)
     var currentAudio by mutableStateOf(Prefs.defaultAudio)
+
+    /** 能选的配音，第一项是原声；没有配音时为空 */
+    var availableAudioLanguages by mutableStateOf(emptyList<AudioLanguage>())
+        private set
+
+    /** 空字符串是原声 */
+    var currentAudioLanguage by mutableStateOf("")
+        private set
     var currentDanmakuScale by mutableFloatStateOf(Prefs.defaultDanmakuScale)
     var currentDanmakuOpacity by mutableFloatStateOf(Prefs.defaultDanmakuOpacity)
     var currentDanmakuEnabled by mutableStateOf(Prefs.defaultDanmakuEnabled)
@@ -166,7 +207,21 @@ class VideoPlayerV3ViewModel(
     var currentDanmakuRollingDurationFactor by mutableFloatStateOf(Prefs.defaultDanmakuRollingDurationFactor)
     var currentDanmakuFilterLevel by mutableIntStateOf(Prefs.defaultDanmakuFilterLevel)
     var currentSubtitleId by mutableLongStateOf(-1L)
-    var currentSubtitleData = mutableStateListOf<SubtitleItem>()
+    var currentSubtitleData by mutableStateOf(emptyList<SubtitleItem>())
+        private set
+
+    /** 第二字幕，-1 表示不显示 */
+    var currentSecondarySubtitleId by mutableLongStateOf(-1L)
+        private set
+    var currentSecondarySubtitleData by mutableStateOf(emptyList<SubtitleItem>())
+        private set
+
+    /** 字幕时间偏移（毫秒），正数表示晚出现；只管当前视频 */
+    var subtitleOffsetMs by mutableLongStateOf(0L)
+
+    /** 字幕加载失败的原因，不影响播放 */
+    var subtitleError by mutableStateOf<String?>(null)
+        private set
     var currentSubtitleFontSize by mutableStateOf(Prefs.defaultSubtitleFontSize)
     var currentSubtitleBackgroundOpacity by mutableFloatStateOf(Prefs.defaultSubtitleBackgroundOpacity)
     var currentSubtitleBottomPadding by mutableStateOf(Prefs.defaultSubtitleBottomPadding)
@@ -310,6 +365,7 @@ class VideoPlayerV3ViewModel(
 
     /** 换集前清空上一集的弹幕数据（引擎保留，View 生命周期由播放页管理）。 */
     private suspend fun clearDanmakuView() = withContext(Dispatchers.Main) {
+        danmakuList = emptyList()
         danmakuView?.clearDanmakus()
     }
 
@@ -317,6 +373,7 @@ class VideoPlayerV3ViewModel(
         super.onCleared()
         runCatching { danmakuView?.release() }
         danmakuView = null
+        if (subtitleClient.isInitialized()) subtitleClient.value.close()
     }
 
     fun loadPlayUrl(
@@ -345,6 +402,9 @@ class VideoPlayerV3ViewModel(
         // 换集后先清空上一集的片头片尾与推广片段，避免新数据返回前用旧配置误跳
         clipInfoList = null
         sponsorSegments = emptyList()
+        availableAudioLanguages = emptyList()
+        currentAudioLanguage = ""
+        danmakuClosed = false
         // 高能进度条按本次选集身份接管：这里就取消上一集并开始拉官方数据，
         // 不等弹幕下载完——否则慢弹幕的旧协程会反过来取消新选集。
         highEnergyCurve = emptyList()
@@ -386,16 +446,13 @@ class VideoPlayerV3ViewModel(
                 addLogs("av$avid，cid:$cid")
             }
 
-            val lastPlayEnabledSubtitle = currentSubtitleId != -1L
-            if (lastPlayEnabledSubtitle) {
-                logger.info { "Subtitle is enabled, next video will enable subtitle automatic" }
-            }
-
-            updateSubtitle()
+            updateSubtitle(continuePlayNext)
             loadPlayUrl(avid, cid, epid ?: 0, preferApi = Prefs.apiType, proxyArea = proxyArea)
             if (isInteractivePlayback && (!interactiveOptionsFromQuestions || interactiveOptions.isEmpty())) {
                 refreshInteractiveBranches(currentInteractiveEdgeId.takeIf { it > 0L })
             }
+            loadAudioLanguages(avid, cid)
+            loadDanmakuClosed(avid, cid)
             addLogs("加载弹幕中")
             val loadedDanmaku = loadDanmaku(cid)
             // 只把「本次选集」加载到的弹幕交给对应加载器；旧选集晚到的这条调用会被忽略
@@ -405,11 +462,6 @@ class VideoPlayerV3ViewModel(
             updateDanmakuMask()
 
             updateVideoShot()
-
-            //如果是继续播放下一集，且之前开启了字幕，就会自动加载第一条字幕，主要用于观看番剧时自动加载字幕
-            if (continuePlayNext) {
-                if (lastPlayEnabledSubtitle) enableFirstSubtitle()
-            }
         }
     }
 
@@ -457,15 +509,21 @@ class VideoPlayerV3ViewModel(
         var success = false
         var staleSession = false
         runCatching {
-            val playData = playUrlResolver.fetchPlayData(
-                aid = avid,
-                cid = cid,
-                epid = epid,
-                isPgc = fromSeason,
-                preferApiType = Prefs.apiType,
-                preferCodec = preferCodec,
-                proxyArea = proxyArea
-            )
+            // 卡死后重取地址时，正在听的配音不能变回原声
+            val language = if (resumePositionMs != null) currentAudioLanguage else ""
+            val playData = if (language.isNotEmpty()) {
+                playLanguageRepository.load(avid, cid, language, app = Prefs.apiType == ApiType.App).playData
+            } else {
+                playUrlResolver.fetchPlayData(
+                    aid = avid,
+                    cid = cid,
+                    epid = epid,
+                    isPgc = fromSeason,
+                    preferApiType = Prefs.apiType,
+                    preferCodec = preferCodec,
+                    proxyArea = proxyArea
+                )
+            }
 
             // 刷新地址期间用户可能已经切集：旧请求不能覆盖新会话。
             if (resumePositionMs != null && (currentAid != avid || currentCid != cid)) {
@@ -492,37 +550,10 @@ class VideoPlayerV3ViewModel(
             logger.fInfo { "Load play data response success" }
             //logger.info { "Play data: $playData" }
 
-            //读取清晰度
-            val resolutionList = playUrlResolver.getAvailableQualities(playData)
-            availableQuality.swapListWithMainContext(resolutionList)
-
-            //读取音频
-            val audioList = playUrlResolver.getAvailableAudios(playData)
-            availableAudio.swapListWithMainContext(audioList)
-
-            //先确认最终所选清晰度
-            val selectedQuality = playUrlResolver.selectQuality(
-                available = resolutionList,
-                preferred = Prefs.defaultQuality,
-                current = currentQuality
-            )
-            withContext(Dispatchers.Main) {
-                this@VideoPlayerV3ViewModel.currentQuality = selectedQuality
-            }
-
-            //确认最终所选音质
-            val selectedAudio = playUrlResolver.selectAudio(
-                available = audioList,
-                preferred = Prefs.defaultAudio,
-                current = currentAudio
-            )
-            withContext(Dispatchers.Main) {
-                this@VideoPlayerV3ViewModel.currentAudio = selectedAudio
-            }
-
-            //再确认最终所选视频编码：刷新地址时保留用户当前选择，不退回默认编码。
-            updateAvailableCodec(
-                preferred = if (resumePositionMs != null) currentVideoCodec else preferCodec,
+            // 刷新地址时保留用户当前选择的编码，不退回默认编码
+            applyPlayData(
+                playData = playData,
+                preferredCodec = if (resumePositionMs != null) currentVideoCodec else preferCodec,
             )
 
             resumePositionMs?.let { target ->
@@ -568,6 +599,86 @@ class VideoPlayerV3ViewModel(
             }
         }
         return success
+    }
+
+    /** 更新能选的清晰度、音质和编码，并定下这次用哪一档。 */
+    private suspend fun applyPlayData(playData: PlayData, preferredCodec: VideoCodec) {
+        //读取清晰度
+        val resolutionList = playUrlResolver.getAvailableQualities(playData)
+        availableQuality.swapListWithMainContext(resolutionList)
+
+        //读取音频
+        val audioList = playUrlResolver.getAvailableAudios(playData)
+        availableAudio.swapListWithMainContext(audioList)
+
+        //先确认最终所选清晰度和音质
+        val selectedQuality = playUrlResolver.selectQuality(
+            available = resolutionList,
+            preferred = Prefs.defaultQuality,
+            current = currentQuality
+        )
+        val selectedAudio = playUrlResolver.selectAudio(
+            available = audioList,
+            preferred = Prefs.defaultAudio,
+            current = currentAudio
+        )
+        withContext(Dispatchers.Main) {
+            currentQuality = selectedQuality
+            currentAudio = selectedAudio
+        }
+
+        //再确认最终所选视频编码
+        updateAvailableCodec(preferred = preferredCodec)
+    }
+
+    // ---------------------------------------------------------------- 配音
+
+    /** 问一下这个视频有没有配音；没有或没问到时不显示入口。 */
+    private fun loadAudioLanguages(aid: Long, cid: Long) {
+        // 剧集的配音是单独的分集，互动视频换节点就换 cid
+        if (fromSeason || currentEpid != 0 || isInteractivePlayback || aid <= 0L || cid <= 0L) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val languages = runCatchingCancellable {
+                playLanguageRepository.load(aid, cid, language = "", app = Prefs.apiType == ApiType.App).languages
+            }.onFailure {
+                logger.fWarn { "Load audio languages failed: $it" }
+            }.getOrDefault(emptyList())
+            withContext(Dispatchers.Main) {
+                if (currentAid == aid && currentCid == cid && languages.isNotEmpty()) {
+                    availableAudioLanguages = listOf(AudioLanguage("", BVApp.context.getString(R.string.player_original_sound))) +
+                        languages.map { AudioLanguage(it.code, it.title, it.isAi) }
+                }
+            }
+        }
+    }
+
+    /**
+     * 切换配音：重新取一份播放地址。返回失败原因，null 表示换好了。
+     * 失败时原来的声音还在，调用方接着播就行。
+     */
+    suspend fun selectAudioLanguage(language: AudioLanguage): Throwable? = withContext(Dispatchers.Default) {
+        val aid = currentAid
+        val cid = currentCid
+        try {
+            val data = if (language.code.isEmpty()) {
+                playUrlResolver.fetchPlayData(aid = aid, cid = cid, proxyArea = proxyArea)
+            } else {
+                playLanguageRepository.load(aid, cid, language.code, app = Prefs.apiType == ApiType.App).playData
+            }
+            if (currentAid != aid || currentCid != cid) return@withContext null
+            check(data.dashVideos.isNotEmpty()) { "这条配音没有可播放的地址" }
+            withContext(Dispatchers.Main) { playData = data }
+            applyPlayData(data, currentVideoCodec)
+            videoPlayer?.resetSourceRefreshState()
+            playQuality(qn = currentQuality.code, codec = currentVideoCodec, audio = currentAudio)
+            withContext(Dispatchers.Main) { currentAudioLanguage = language.code }
+            null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            logger.fWarn { "Select audio language ${language.code} failed: ${e.stackTraceToString()}" }
+            e
+        }
     }
 
     /** 普通视频（有 bvid）才查空降助手；失败或未开启时静默返回，不影响起播。 */
@@ -984,66 +1095,277 @@ class VideoPlayerV3ViewModel(
         runCatching {
             // App 模式走 gRPC 分段弹幕，Web 模式走 XML；与刷刷共用同一个加载器
             val danmakuList = videoPlayRepository.loadEngineDanmakus(aid = currentAid, cid = cid)
-            danmakuData.swapListWithMainContext(danmakuList)
-            danmakuView?.setDanmakus(danmakuList)
+            // 换得快时，上一个视频的弹幕可能晚到
+            if (currentCid == cid) {
+                withContext(Dispatchers.Main) { this@VideoPlayerV3ViewModel.danmakuList = danmakuList }
+                danmakuView?.setDanmakus(danmakuList)
+            }
             loaded = danmakuList
         }.onFailure {
             addLogs("加载弹幕失败：${it.localizedMessage}")
             logger.fWarn { "Load danmaku filed: ${it.stackTraceToString()}" }
         }.onSuccess {
-            addLogs("已加载 ${danmakuData.size} 条弹幕")
-            logger.fInfo { "Load danmaku success, size=${danmakuData.size}" }
+            addLogs("已加载 ${loaded.orEmpty().size} 条弹幕")
+            logger.fInfo { "Load danmaku success, size=${loaded.orEmpty().size}" }
         }
         return loaded
     }
 
-    private suspend fun updateSubtitle() {
-        currentSubtitleId = -1
-        currentSubtitleData.clear()
-
-        runCatching {
-            val subtitleData = videoPlayRepository.getSubtitle(
-                aid = currentAid,
-                cid = currentCid,
-                preferApiType = Prefs.apiType
-            )
+    private fun loadDanmakuClosed(aid: Long, cid: Long) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val closed = runCatchingCancellable { danmakuActionRepository.isClosed(aid, cid) }
+                .onFailure { logger.fWarn { "Load danmaku state failed: $it" } }
+                // 没查到就当能发，发不了时服务端会给原因
+                .getOrDefault(false)
             withContext(Dispatchers.Main) {
-                availableSubtitle.clear()
-                availableSubtitle.add(
-                    Subtitle(
-                        id = -1,
-                        lang = "",
-                        langDoc = "关闭",
-                        url = "",
-                        type = SubtitleType.CC,
-                        aiType = SubtitleAiType.Normal,
-                        aiStatus = SubtitleAiStatus.None
-                    )
-                )
-                availableSubtitle.addAll(subtitleData)
-                availableSubtitle.sortBy { it.id }
+                if (currentAid == aid && currentCid == cid) danmakuClosed = closed
             }
-            addLogs("获取到 ${subtitleData.size} 条字幕: ${subtitleData.map { it.langDoc }}")
-            logger.fInfo { "Update subtitle size: ${subtitleData.size}" }
+        }
+    }
+
+    /** 自己刚发出去的：马上飘出来，也加进列表 */
+    fun addSentDanmaku(cid: Long, danmaku: Danmaku) {
+        if (cid != currentCid) return
+        danmakuList = (danmakuList + danmaku).sorted()
+        // 输入时画面没停，弹幕的时间已经过去了；画面上从现在开始飘
+        val now = (videoPlayer?.currentPosition ?: 0L).toInt() + 100
+        danmakuView?.appendDanmakus(listOf(danmaku.copy(positionMs = maxOf(danmaku.positionMs, now))))
+    }
+
+    /** 撤回成功后从画面和列表里拿掉 */
+    fun removeDanmaku(cid: Long, dmid: Long) {
+        if (cid != currentCid) return
+        danmakuList = danmakuList.filterNot { it.dmid == dmid }
+        danmakuView?.setDanmakus(danmakuList)
+    }
+
+    // ---------------------------------------------------------------- 字幕
+
+    private val subtitleClient = lazy { HttpClient(OkHttp) }
+
+    /** 本地打开的字幕，只在这个视频里有效；id 从 [LOCAL_SUBTITLE_ID] 往下排 */
+    private val localSubtitles = HashMap<Long, List<SubtitleItem>>()
+    private var subtitleJob: Job? = null
+    private var secondarySubtitleJob: Job? = null
+    private var subtitleListFailed = false
+
+    /** 加载失败、等着重试的字幕 */
+    private var failedSubtitleId = SUBTITLE_OFF
+    private var failedSecondarySubtitleId = SUBTITLE_OFF
+
+    /** 用户自己关掉了字幕：连播下一集时也不自动打开 */
+    private var subtitleTurnedOff = false
+
+    /** 上一个视频开着的第二字幕语言，连播时沿用 */
+    private var secondarySubtitleLanguage = ""
+
+    /** 换视频：拉字幕列表，再按设置决定要不要打开 */
+    private suspend fun updateSubtitle(continuePlayNext: Boolean) {
+        val wasOn = currentSubtitleId != SUBTITLE_OFF
+        withContext(Dispatchers.Main) {
+            subtitleJob?.cancel()
+            secondarySubtitleJob?.cancel()
+            if (!continuePlayNext) {
+                subtitleTurnedOff = false
+                secondarySubtitleLanguage = ""
+            }
+            currentSubtitleId = SUBTITLE_OFF
+            currentSubtitleData = emptyList()
+            currentSecondarySubtitleId = SUBTITLE_OFF
+            currentSecondarySubtitleData = emptyList()
+            subtitleOffsetMs = 0L
+            subtitleError = null
+            failedSubtitleId = SUBTITLE_OFF
+            failedSecondarySubtitleId = SUBTITLE_OFF
+            localSubtitles.clear()
+            availableSubtitle.clear()
+        }
+        loadSubtitleList()
+        if (!subtitleTurnedOff) autoSelectSubtitle(keepOn = continuePlayNext && wasOn)
+    }
+
+    private suspend fun loadSubtitleList() {
+        val aid = currentAid
+        val cid = currentCid
+        runCatchingCancellable {
+            videoPlayRepository.getSubtitle(aid = aid, cid = cid, preferApiType = Prefs.apiType)
+        }.onSuccess { subtitles ->
+            withContext(Dispatchers.Main) {
+                if (currentAid == aid && currentCid == cid) {
+                    subtitleListFailed = false
+                    val locals = availableSubtitle.filter { it.id in localSubtitles }
+                    availableSubtitle.clear()
+                    if (subtitles.isNotEmpty() || locals.isNotEmpty()) availableSubtitle.add(subtitleOffItem())
+                    // 中文在前，同一种语言人工字幕在前
+                    availableSubtitle.addAll(
+                        subtitles.sortedWith(
+                            compareBy({ !it.language.startsWith("zh") }, { it.isAi }, { it.id })
+                        )
+                    )
+                    availableSubtitle.addAll(locals)
+                }
+            }
+            addLogs("获取到 ${subtitles.size} 条字幕: ${subtitles.map { it.langDoc }}")
+            logger.fInfo { "Update subtitle size: ${subtitles.size}" }
         }.onFailure {
+            withContext(Dispatchers.Main) {
+                if (currentAid == aid && currentCid == cid) {
+                    subtitleListFailed = true
+                    subtitleError = "字幕列表没取到"
+                }
+            }
             addLogs("获取字幕失败：${it.localizedMessage}")
             logger.fWarn { "Update subtitle failed: ${it.stackTraceToString()}" }
         }
     }
 
-    private fun enableFirstSubtitle() {
-        runCatching {
-            logger.info { "Load first subtitle" }
-            logger.info { "availableSubtitle: ${availableSubtitle.toList()}" }
-            loadSubtitle(
-                availableSubtitle
-                    .firstOrNull { it.id != -1L }?.id
-                    ?: throw IllegalStateException("No available subtitle")
-            )
-        }.onFailure {
-            logger.error { "Load first subtitle failed: ${it.stackTraceToString()}" }
+    /** @param keepOn 上一集开着字幕，这一集接着开 */
+    private suspend fun autoSelectSubtitle(keepOn: Boolean) {
+        val tracks = availableSubtitle.filter { it.id != SUBTITLE_OFF }
+        if (tracks.isEmpty()) return
+        val manual = tracks.filterNot { it.isAi }
+        val language = PlayerPanelPrefs.subtitleLanguage
+        val candidates = when (PlayerPanelPrefs.subtitlePolicy) {
+            SubtitlePolicy.Off -> if (keepOn) tracks else emptyList()
+            SubtitlePolicy.PreferManual -> manual.ifEmpty { tracks }
+            SubtitlePolicy.NoAi -> manual
+            SubtitlePolicy.AiWhenMuted -> manual.ifEmpty { if (isMuted()) tracks else emptyList() }
+        }
+        val main = candidates.findLanguage(language) ?: candidates.firstOrNull() ?: return
+        withContext(Dispatchers.Main) {
+            loadSubtitle(main.id, byUser = false)
+            tracks.filter { it.id != main.id }.findLanguage(secondarySubtitleLanguage)
+                ?.let { loadSecondarySubtitle(it.id) }
         }
     }
+
+    private fun isMuted(): Boolean =
+        Prefs.playerVolume <= 0f ||
+            BVApp.context.getSystemService(AudioManager::class.java)
+                ?.getStreamVolume(AudioManager.STREAM_MUSIC) == 0
+
+    /** 选主字幕；-1 是关闭。 */
+    fun loadSubtitle(id: Long, byUser: Boolean = true) {
+        subtitleJob?.cancel()
+        failedSubtitleId = SUBTITLE_OFF
+        subtitleError = null
+        if (byUser) subtitleTurnedOff = id == SUBTITLE_OFF
+        if (id == SUBTITLE_OFF) {
+            currentSubtitleData = emptyList()
+            currentSubtitleId = SUBTITLE_OFF
+            // 第二字幕不单独显示
+            loadSecondarySubtitle(null)
+            return
+        }
+        // 两条不能选成一样的
+        if (id == currentSecondarySubtitleId) loadSecondarySubtitle(null)
+        subtitleJob = viewModelScope.launch {
+            val items = loadSubtitleItems(id)
+            if (items == null) {
+                failedSubtitleId = id
+                return@launch
+            }
+            currentSubtitleData = items
+            currentSubtitleId = id
+        }
+        val language = availableSubtitle.find { it.id == id }?.language
+        if (byUser && id > SUBTITLE_OFF && !language.isNullOrEmpty()) {
+            viewModelScope.launch(Dispatchers.IO) { PlayerPanelPrefs.subtitleLanguage = language }
+        }
+    }
+
+    /** 选第二字幕；null 是不显示。 */
+    fun loadSecondarySubtitle(id: Long?) {
+        secondarySubtitleJob?.cancel()
+        failedSecondarySubtitleId = SUBTITLE_OFF
+        if (id == null || id == SUBTITLE_OFF) {
+            currentSecondarySubtitleId = SUBTITLE_OFF
+            currentSecondarySubtitleData = emptyList()
+            secondarySubtitleLanguage = ""
+            return
+        }
+        secondarySubtitleLanguage = availableSubtitle.find { it.id == id }?.language.orEmpty()
+        secondarySubtitleJob = viewModelScope.launch {
+            val items = loadSubtitleItems(id)
+            if (items == null) {
+                failedSecondarySubtitleId = id
+                return@launch
+            }
+            currentSecondarySubtitleData = items
+            currentSecondarySubtitleId = id
+        }
+    }
+
+    /** 在主线程调用；失败时返回 null 并写明原因。 */
+    private suspend fun loadSubtitleItems(id: Long): List<SubtitleItem>? {
+        localSubtitles[id]?.let { return it }
+        val subtitle = availableSubtitle.find { it.id == id } ?: return null
+        return try {
+            val items = withContext(Dispatchers.IO) {
+                val url = when {
+                    subtitle.url.startsWith("//") -> "https:${subtitle.url}"
+                    subtitle.url.startsWith("http://") -> "https://${subtitle.url.removePrefix("http://")}"
+                    else -> subtitle.url
+                }
+                SubtitleParser.fromBccString(subtitleClient.value.get(url).bodyAsText())
+            }
+            check(items.isNotEmpty()) { "empty subtitle" }
+            addLogs("加载字幕 ${subtitle.langDoc} 成功，数量: ${items.size}")
+            items
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            logger.fWarn { "Load subtitle failed: ${e.stackTraceToString()}" }
+            addLogs("加载字幕 ${subtitle.langDoc} 失败: ${e.localizedMessage}")
+            subtitleError = "“${subtitle.langDoc}”没加载出来"
+            null
+        }
+    }
+
+    /** 面板里的「重试」：没取到列表就重新取，没加载出来的重新加载。 */
+    fun retrySubtitle() {
+        val main = failedSubtitleId
+        val secondary = failedSecondarySubtitleId
+        subtitleError = null
+        if (subtitleListFailed) {
+            viewModelScope.launch {
+                loadSubtitleList()
+                if (!subtitleListFailed && currentSubtitleId == SUBTITLE_OFF) autoSelectSubtitle(keepOn = false)
+            }
+            return
+        }
+        if (main != SUBTITLE_OFF) loadSubtitle(main, byUser = false)
+        if (secondary != SUBTITLE_OFF) loadSecondarySubtitle(secondary)
+    }
+
+    /** 打开本地字幕并设为主字幕。 */
+    fun addLocalSubtitle(name: String, file: SubtitleFile) {
+        val id = LOCAL_SUBTITLE_ID - localSubtitles.size
+        localSubtitles[id] = file.items
+        if (availableSubtitle.none { it.id == SUBTITLE_OFF }) availableSubtitle.add(0, subtitleOffItem())
+        availableSubtitle.add(
+            Subtitle(
+                id = id,
+                lang = "local",
+                langDoc = name,
+                url = "",
+                type = SubtitleType.CC,
+                aiType = SubtitleAiType.Normal,
+                aiStatus = SubtitleAiStatus.None,
+            )
+        )
+        loadSubtitle(id)
+    }
+
+    private fun subtitleOffItem() = Subtitle(
+        id = SUBTITLE_OFF,
+        lang = "",
+        langDoc = "关闭",
+        url = "",
+        type = SubtitleType.CC,
+        aiType = SubtitleAiType.Normal,
+        aiStatus = SubtitleAiStatus.None,
+    )
 
     private suspend fun addLogs(text: String) {
         logger.fInfo { text }
@@ -1090,37 +1412,6 @@ class VideoPlayerV3ViewModel(
             WidgetSignals.notifyChanged()
         }.onFailure {
             logger.warn { "Send heartbeat failed: ${it.stackTraceToString()}" }
-        }
-    }
-
-    fun loadSubtitle(id: Long) {
-        viewModelScope.launch(Dispatchers.IO) {
-            if (id == -1L) {
-                withContext(Dispatchers.Main) {
-                    currentSubtitleData.clear()
-                    currentSubtitleId = -1
-                }
-                return@launch
-            }
-            var subtitleName = ""
-            runCatching {
-                val subtitle = availableSubtitle.find { it.id == id } ?: return@runCatching
-                subtitleName = subtitle.langDoc
-                logger.info { "Subtitle url: ${subtitle.url}" }
-                val client = HttpClient(OkHttp)
-                val responseText = client.get(subtitle.url).bodyAsText()
-                val subtitleData = SubtitleParser.fromBccString(responseText)
-                withContext(Dispatchers.Main) {
-                    currentSubtitleId = id
-                    currentSubtitleData.swapList(subtitleData)
-                }
-            }.onFailure {
-                logger.fInfo { "Load subtitle failed: ${it.stackTraceToString()}" }
-                addLogs("加载字幕 $subtitleName 失败: ${it.localizedMessage}")
-            }.onSuccess {
-                logger.fInfo { "Load subtitle $subtitleName success" }
-                addLogs("加载字幕 $subtitleName 成功，数量: ${currentSubtitleData.size}")
-            }
         }
     }
 

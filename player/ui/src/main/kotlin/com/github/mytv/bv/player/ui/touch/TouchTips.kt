@@ -7,17 +7,22 @@
 
 package com.github.mytv.bv.player.ui.touch
 
+import android.content.Context
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -34,17 +39,26 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.github.mytv.bv.util.rememberBvHapticAction
 import com.github.mytv.bv.player.ui.R
+import com.github.mytv.bv.player.ui.SeekPreviewImage
 import com.github.mytv.bv.player.ui.design.PlayerType
+import com.github.mytv.bv.player.ui.formatSpeed
 import com.github.mytv.bv.util.formatHourMinSec
+import dev.aaa1115910.biliapi.entity.video.VideoShot
 import kotlinx.coroutines.delay
+import kotlin.math.abs
 
 // 触摸手势的提示，逻辑照搬旧 player/mobile controller/Tips.kt，样式改为圆角 16 的半透明黑底。
 
@@ -68,42 +82,142 @@ private fun CenterTip(
     }
 }
 
+/**
+ * 横滑进退：目标位置的画面、时间和差多少；顶部是取消区。
+ *
+ * @param cancelling 手指已经在取消区里，松手不跳
+ */
 @Composable
 internal fun SeekMoveTip(
     show: Boolean,
-    startTime: Long,
-    move: Long,
-    totalTime: Long,
+    target: Long,
+    deltaMs: Long,
+    cancelling: Boolean,
+    showCancelArea: Boolean,
+    videoShot: VideoShot?,
     modifier: Modifier = Modifier,
 ) {
     if (!show) return
-    val target = (startTime + move).coerceIn(0L, totalTime.coerceAtLeast(0L))
-    CenterTip(modifier) {
+    Box(modifier = modifier.fillMaxSize()) {
+        if (showCancelArea) {
+            Text(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 14.dp)
+                    .clip(CircleShape)
+                    .background(
+                        if (cancelling) MaterialTheme.colorScheme.primaryContainer
+                        else Color.Black.copy(alpha = 0.45f)
+                    )
+                    .border(1.5.dp, Color.White.copy(alpha = if (cancelling) 0f else 0.6f), CircleShape)
+                    .padding(horizontal = 20.dp, vertical = 9.dp),
+                text = stringResource(
+                    if (cancelling) R.string.player_ui_seek_cancel_ready else R.string.player_ui_seek_cancel_area
+                ),
+                style = PlayerType.Small,
+                color = if (cancelling) MaterialTheme.colorScheme.onPrimaryContainer else Color.White,
+            )
+        }
+        Column(
+            modifier = Modifier
+                .align(Alignment.Center)
+                .alpha(if (cancelling) 0.4f else 1f),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (videoShot != null && showCancelArea) {
+                SeekPreviewImage(
+                    modifier = Modifier
+                        .size(width = 214.dp, height = 120.dp)
+                        .border(3.dp, MaterialTheme.colorScheme.primary, SeekImageShape)
+                        .clip(SeekImageShape)
+                        .background(Color.Black),
+                    videoShot = videoShot,
+                    position = target,
+                )
+            }
+            Column(
+                modifier = Modifier
+                    .clip(TouchTipShape)
+                    .background(TouchTipColor)
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(text = target.formatHourMinSec(), style = SeekTimeStyle, color = Color.White)
+                Text(
+                    text = formatSeekDelta(LocalContext.current, deltaMs),
+                    style = PlayerType.Label,
+                    color = Color.White.copy(alpha = 0.85f),
+                )
+            }
+        }
+    }
+}
+
+private val SeekImageShape = RoundedCornerShape(20.dp)
+private val SeekTimeStyle = TextStyle(
+    fontSize = 26.sp,
+    lineHeight = 32.sp,
+    fontWeight = FontWeight.ExtraBold,
+    fontFeatureSettings = PlayerType.TabularNum,
+)
+
+/** 「+1 分 49 秒」 */
+internal fun formatSeekDelta(context: Context, deltaMs: Long): String {
+    val seconds = abs(deltaMs) / 1000
+    val sign = if (deltaMs < 0) "-" else "+"
+    return if (seconds >= 60) {
+        context.getString(R.string.player_ui_seek_delta_minutes, sign, seconds / 60, seconds % 60)
+    } else {
+        context.getString(R.string.player_ui_seek_delta_seconds, sign, seconds)
+    }
+}
+
+/** 双击两侧进退：在按的那一侧显示累计的秒数。 */
+@Composable
+internal fun SideSeekTip(
+    zone: TapZone?,
+    deltaMs: Long,
+    modifier: Modifier = Modifier,
+) {
+    if (zone == null || zone == TapZone.Center) return
+    Box(modifier = modifier.fillMaxSize()) {
         Text(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-            text = stringResource(
-                R.string.player_ui_time_progress,
-                target.formatHourMinSec(),
-                totalTime.formatHourMinSec()
-            ),
+            modifier = Modifier
+                .align(if (zone == TapZone.Left) Alignment.CenterStart else Alignment.CenterEnd)
+                .padding(horizontal = 48.dp)
+                .clip(TouchTipShape)
+                .background(TouchTipColor)
+                .padding(horizontal = 18.dp, vertical = 12.dp),
+            text = formatSeekDelta(LocalContext.current, deltaMs),
             style = PlayerType.BodyBold,
-            color = Color.White
+            color = Color.White,
         )
     }
 }
 
+/** 长按加速中 */
 @Composable
-internal fun QuickDoubleSpeedPlaybackTip(
+internal fun LongPressSpeedTip(
     show: Boolean,
+    speed: Float,
     modifier: Modifier = Modifier,
 ) {
     if (!show) return
-    CenterTip(modifier) {
+    Box(modifier = modifier.fillMaxSize()) {
         Text(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-            text = stringResource(R.string.player_ui_double_speed_tip),
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = 24.dp)
+                .clip(TouchTipShape)
+                .background(TouchTipColor)
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            text = stringResource(
+                R.string.player_ui_long_press_speed_tip,
+                formatSpeed(LocalContext.current, speed),
+            ),
             style = PlayerType.BodyBold,
-            color = Color.White
+            color = Color.White,
         )
     }
 }

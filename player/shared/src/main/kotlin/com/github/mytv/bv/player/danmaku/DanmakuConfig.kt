@@ -27,4 +27,11 @@ data class DanmakuConfig(
     val allowTop: Boolean = true,
     val allowBottom: Boolean = true,
     val minLevel: Int = 0,
+    /** 行高倍数，乘在 [laneDensity] 上 */
+    val lineHeight: Float = 1f,
+    /** 6 分钟一段内，同样的话只飘一次，后面标次数 */
+    val mergeDuplicates: Boolean = false,
+    /** 显示高级（定位）弹幕 */
+    val showAdvanced: Boolean = true,
+    val filter: DanmakuFilter = DanmakuFilter(),
 )

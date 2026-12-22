@@ -28,7 +28,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -47,13 +46,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.aaa1115910.biliapi.entity.video.VideoShot
 import com.github.mytv.bv.player.entity.LocalVideoPlayerConfigData
-import com.github.mytv.bv.player.entity.LocalVideoPlayerSeekData
 import com.github.mytv.bv.player.entity.LocalVideoPlayerVideoInfoData
 import com.github.mytv.bv.player.entity.VideoListItem
 import com.github.mytv.bv.player.entity.VideoListItemData
@@ -169,45 +166,6 @@ fun WatchingCountBadge(text: String, modifier: Modifier = Modifier) {
 }
 
 // ---------------------------------------------------------------------------------------------
-// 字幕
-// ---------------------------------------------------------------------------------------------
-
-/** 底部字幕，照搬旧电视版 BottomSubtitle；触摸端也用它（第 11 节第 6 条）。 */
-@Composable
-internal fun BottomSubtitle(modifier: Modifier = Modifier) {
-    val config = LocalVideoPlayerConfigData.current
-    val seekData = LocalVideoPlayerSeekData.current
-    val subtitleData = config.currentSubtitleData
-
-    // 进度每 100ms 变化，但只有真正换字幕时才需要重组
-    val currentText by remember(seekData, subtitleData) {
-        derivedStateOf {
-            runCatching {
-                val position = seekData.position
-                subtitleData.find { it.isShowing(position) }?.content ?: ""
-            }.getOrDefault("")
-        }
-    }
-
-    Box(modifier = modifier.fillMaxSize()) {
-        if (currentText != "") {
-            Text(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(bottom = config.currentSubtitleBottomPadding)
-                    .clip(MaterialTheme.shapes.small)
-                    .background(Color.Black.copy(alpha = config.currentSubtitleBackgroundOpacity))
-                    .padding(vertical = 4.dp, horizontal = 12.dp),
-                text = currentText,
-                color = Color.White,
-                fontSize = config.currentSubtitleFontSize,
-                textAlign = TextAlign.Center
-            )
-        }
-    }
-}
-
-// ---------------------------------------------------------------------------------------------
 // 拖动 / 快进时的预览缩略图（第 9.4 节）
 // ---------------------------------------------------------------------------------------------
 
@@ -233,8 +191,35 @@ internal fun SeekPreviewThumbnail(
     position: Long,
     modifier: Modifier = Modifier,
 ) {
+    Box(
+        modifier = modifier
+            .width(SeekPreviewWidth)
+            .aspectRatio(16f / 10f)
+            .border(2.dp, Color.White, PreviewShape)
+            .clip(PreviewShape)
+            .background(Color.Black),
+    ) {
+        SeekPreviewImage(videoShot = videoShot, position = position, modifier = Modifier.fillMaxSize())
+        Text(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 4.dp),
+            text = position.formatHourMinSec(),
+            style = PreviewTimeStyle,
+            color = Color.White,
+        )
+    }
+}
+
+/** 某一刻的预览画面，铺满 [modifier] 给的大小；还没取到时保持上一张。 */
+@Composable
+internal fun SeekPreviewImage(
+    videoShot: VideoShot?,
+    position: Long,
+    modifier: Modifier = Modifier,
+) {
     val view = LocalView.current
-    var bitmap by remember { mutableStateOf<ImageBitmap?>(null) }
+    var bitmap by remember(videoShot) { mutableStateOf<ImageBitmap?>(null) }
     val second = (position / 1000).toInt()
 
     LaunchedEffect(videoShot, second) {
@@ -245,14 +230,7 @@ internal fun SeekPreviewThumbnail(
         if (image != null) bitmap = image
     }
 
-    Box(
-        modifier = modifier
-            .width(SeekPreviewWidth)
-            .aspectRatio(16f / 10f)
-            .border(2.dp, Color.White, PreviewShape)
-            .clip(PreviewShape)
-            .background(Color.Black),
-    ) {
+    Box(modifier = modifier) {
         bitmap?.let {
             Image(
                 modifier = Modifier.fillMaxSize(),
@@ -261,14 +239,6 @@ internal fun SeekPreviewThumbnail(
                 contentScale = ContentScale.Crop,
             )
         }
-        Text(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(bottom = 4.dp),
-            text = position.formatHourMinSec(),
-            style = PreviewTimeStyle,
-            color = Color.White,
-        )
     }
 }
 

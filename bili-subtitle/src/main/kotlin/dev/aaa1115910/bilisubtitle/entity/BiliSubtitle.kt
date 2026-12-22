@@ -30,7 +30,7 @@ data class BiliSubtitleItem(
     val from: Float,
     val to: Float,
     val sid: Int? = null,
-    val location: Int,
+    val location: Int = 2,
     val content: String,
     val music: Float? = null
 )

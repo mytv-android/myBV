@@ -11,7 +11,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Box
@@ -46,6 +46,7 @@ internal val CompactChipText = TextStyle(fontSize = 13.sp, lineHeight = 16.sp, f
  * - 未选中：圆角 10dp，1dp 内描边 outlineVariant，文字 onSurfaceVariant。
  * - 选中：圆角变为全圆（defaultSpatialSpec），背景 secondaryContainer，文字 onSecondaryContainer，无描边。
  * - 方向键操作时：bvFocus()，聚焦时背景 inverseSurface、文字 inverseOnSurface。
+ * - [onLongClick] 不为 null 时长按有单独的动作（弹幕开关长按打开面板）。
  *
  * 播放器画面上的白色描边小标签通过 [unselectedContentColor] / [unselectedBorderColor] / [contentPadding] 定制。
  */
@@ -59,6 +60,8 @@ internal fun PlayerChip(
     textStyle: TextStyle = PlayerType.Small.copy(fontWeight = FontWeight.Medium),
     unselectedContentColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
     unselectedBorderColor: Color = MaterialTheme.colorScheme.outlineVariant,
+    onLongClick: (() -> Unit)? = null,
+    onLongClickLabel: String? = null,
 ) {
     val dpad = LocalPlayerDpad.current
     val interactionSource = remember { MutableInteractionSource() }
@@ -96,9 +99,11 @@ internal fun PlayerChip(
                 if (selected || showFocus) Modifier
                 else Modifier.border(1.dp, unselectedBorderColor, shape)
             )
-            .clickable(
+            .combinedClickable(
                 interactionSource = interactionSource,
                 indication = ripple(),
+                onLongClickLabel = onLongClickLabel,
+                onLongClick = onLongClick,
                 onClick = rememberBvHapticAction { onClick() },
             )
             .padding(contentPadding),

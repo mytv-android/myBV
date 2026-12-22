@@ -9,6 +9,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.github.mytv.bv.appui.R
+import com.github.mytv.bv.player.entity.PlayerSubtitleStyle
+import com.github.mytv.bv.util.PlayerPanelPrefs
 import com.github.mytv.bv.util.Prefs
 import kotlin.math.roundToInt
 
@@ -23,6 +25,7 @@ internal fun SubtitleSettings(container: SettingsContainer) {
             fontSize = Prefs.defaultSubtitleFontSize.value,
             background = Prefs.defaultSubtitleBackgroundOpacity,
             bottom = Prefs.defaultSubtitleBottomPadding.value,
+            style = PlayerPanelPrefs.panel.subtitle,
         )
     } ?: return
     var fontSize by remember { mutableFloatStateOf(initial.fontSize) }
@@ -30,6 +33,7 @@ internal fun SubtitleSettings(container: SettingsContainer) {
     var bottom by remember { mutableFloatStateOf(initial.bottom) }
 
     container {
+        SubtitleStyleSettings(initial.style, fontSize, background)
         PrefSliderGroup(
             label = stringResource(R.string.settings_subtitle_size),
             valueText = stringResource(R.string.settings_subtitle_size_value, fontSize.roundToInt()),
@@ -64,4 +68,5 @@ private data class SubtitlePreferences(
     val fontSize: Float,
     val background: Float,
     val bottom: Float,
+    val style: PlayerSubtitleStyle,
 )

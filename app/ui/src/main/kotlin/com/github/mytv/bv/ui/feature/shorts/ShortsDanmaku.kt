@@ -5,6 +5,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -29,6 +31,8 @@ import com.github.mytv.bv.player.danmaku.DanmakuConfig
 import com.github.mytv.bv.player.danmaku.DanmakuLaneDensity
 import com.github.mytv.bv.player.danmaku.DanmakuView
 import com.github.mytv.bv.player.danmaku.model.Danmaku
+import com.github.mytv.bv.repository.DanmakuRuleStore
+import com.github.mytv.bv.repository.DanmakuRulesState
 import com.github.mytv.bv.repository.loadEngineDanmakus
 import com.github.mytv.bv.player.entity.DanmakuType
 import com.github.mytv.bv.util.Prefs
@@ -59,6 +63,7 @@ import org.koin.compose.koinInject
 internal class ShortsDanmaku(
     private val repository: VideoPlayRepository,
     private val scope: CoroutineScope,
+    private val rules: State<DanmakuRulesState>,
     defaultArea: ShortsDanmakuArea,
 ) {
     companion object {
@@ -161,6 +166,7 @@ internal class ShortsDanmaku(
             allowTop = allowAll || DanmakuType.Top in types,
             allowBottom = allowAll || DanmakuType.Bottom in types,
             minLevel = filterLevel,
+            filter = rules.value.filter,
         )
     }
 
@@ -207,9 +213,10 @@ internal class ShortsDanmaku(
 @Composable
 internal fun rememberShortsDanmaku(isPhone: Boolean): ShortsDanmaku {
     val repository: VideoPlayRepository = koinInject()
+    val rules = koinInject<DanmakuRuleStore>().state.collectAsState()
     val scope = rememberCoroutineScope()
-    return remember(repository, scope) {
-        ShortsDanmaku(repository, scope, if (isPhone) ShortsDanmakuArea.Few else ShortsDanmakuArea.Half)
+    return remember(repository, scope, rules) {
+        ShortsDanmaku(repository, scope, rules, if (isPhone) ShortsDanmakuArea.Few else ShortsDanmakuArea.Half)
     }
 }
 

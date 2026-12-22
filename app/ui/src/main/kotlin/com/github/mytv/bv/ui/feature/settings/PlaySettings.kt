@@ -29,35 +29,45 @@ import com.github.mytv.bv.entity.PlayerType
 import com.github.mytv.bv.network.SponsorBlockConfig
 import com.github.mytv.bv.player.entity.Audio
 import com.github.mytv.bv.player.entity.AudioBalanceLevel
+import com.github.mytv.bv.player.entity.AudioChannelMode
 import com.github.mytv.bv.player.entity.PlayMode
 import com.github.mytv.bv.player.entity.PlaybackBufferProfile
+import com.github.mytv.bv.player.entity.PlaybackSpeed
+import com.github.mytv.bv.player.entity.PlayerAudioEffects
+import com.github.mytv.bv.player.entity.PlayerGestureSettings
 import com.github.mytv.bv.player.entity.PlayerLongPressAction
+import com.github.mytv.bv.player.entity.PlayerPanelSettings
 import com.github.mytv.bv.player.entity.Resolution
+import com.github.mytv.bv.player.entity.SleepTimerAction
 import com.github.mytv.bv.player.entity.VideoCodec
 import com.github.mytv.bv.player.entity.VideoRenderMode
+import com.github.mytv.bv.player.ui.label
+import com.github.mytv.bv.player.ui.R as PlayerUiR
 import com.github.mytv.bv.ui.PreferenceWrites
 import com.github.mytv.bv.ui.designsystem.adaptive.LocalDeviceProfile
 import com.github.mytv.bv.ui.designsystem.component.BvChip
 import com.github.mytv.bv.ui.designsystem.theme.BvType
+import com.github.mytv.bv.util.PlayerPanelPrefs
 import com.github.mytv.bv.util.Prefs
+import com.github.mytv.bv.util.SubtitlePolicy
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-/** 默认倍速可选值（旧电视播放器菜单：0.25–3.0，每档 0.25）。 */
 private val QualityOptions = Resolution.entries.reversed()
 
-private val PlaySpeeds =
-    listOf(0.25f, 0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f, 2.25f, 2.5f, 2.75f, 3f)
+/** 长按倍速的几个快捷值，其余用滑块调 */
+private val LongPressSpeeds = listOf(1.5f, 2f, 2.5f, 3f)
 
-/** 长按确认键加速播放的可选倍速（与旧电视播放器倍速范围一致）。 */
-private val LongPressSpeeds = listOf(1.25f, 1.5f, 1.75f, 2f, 2.25f, 2.5f, 2.75f, 3f)
+private val SeekSpans = listOf(30, 60, 90, 120, 180, 300)
+private val DoubleTapSeconds = listOf(5, 10, 15, 30, 60)
 
 private fun formatSpeed(speed: Float): String =
     if (speed % 1f == 0f) speed.toInt().toString() else speed.toString()
 
 /**
  * 「播放」：默认画质 / 视频编码 / 音质 / 播放器音量 / 倍速 / 播放模式 / 播放器内核 / 渲染方式 /
- * 音频软解 / 跳过静音 / 长按确认键行为与加速倍速。
+ * 音频软解 / 跳过静音 / 长按确认键行为与加速倍速 / 手势 / 声音效果 / 字幕策略 / 睡眠定时的默认值。
+ * 播放面板里的那组偏好（[PlayerPanelPrefs]）整组读写，和播放器里改的是同一份。
  * 照搬旧电视 ResolutionSetting、VideoCodecSetting、AudioSetting、PlayerTypeSetting、OtherSetting（FFmpeg）
  * 与旧手机 PlayContent，单选列表改为 BvChip。
  */
@@ -79,14 +89,11 @@ internal fun PlaySettings(container: SettingsContainer) {
             codec = Prefs.defaultVideoCodec,
             audio = Prefs.defaultAudio,
             volume = Prefs.playerVolume,
-            speed = Prefs.defaultPlaySpeed,
             playMode = Prefs.defaultPlayMode,
             playerType = Prefs.playerType,
             renderMode = Prefs.videoRenderMode,
-            audioBalance = Prefs.playerAudioBalanceLevel,
             bufferProfile = Prefs.playerBufferProfile,
             ffmpegAudio = Prefs.enableFfmpegAudioRenderer,
-            skipSilence = Prefs.playerSkipSilence,
             surfaceRecreateCompat = Prefs.surfaceRecreateCompat,
             skipPgcIntroOutro = Prefs.skipPgcIntroOutro,
             skipSponsorSegments = Prefs.skipSponsorSegments,
@@ -98,21 +105,21 @@ internal fun PlaySettings(container: SettingsContainer) {
             backgroundAudio = backgroundAudio,
             detailAutoFullscreen = Prefs.detailAutoFullscreen,
             longPressAction = Prefs.playerLongPressAction,
-            longPressSpeed = Prefs.playerLongPressSpeed,
+            panel = PlayerPanelPrefs.panel,
+            subtitlePolicy = PlayerPanelPrefs.subtitlePolicy,
+            sleepWaitForEnd = PlayerPanelPrefs.sleepWaitForEnd,
+            sleepAction = PlayerPanelPrefs.sleepAction,
         )
     } ?: return
     var quality by remember { mutableStateOf(initial.quality) }
     var codec by remember { mutableStateOf(initial.codec) }
     var audio by remember { mutableStateOf(initial.audio) }
     var volume by remember { mutableFloatStateOf(initial.volume) }
-    var speed by remember { mutableFloatStateOf(initial.speed) }
     var playMode by remember { mutableStateOf(initial.playMode) }
     var playerType by remember { mutableStateOf(initial.playerType) }
     var renderMode by remember { mutableStateOf(initial.renderMode) }
-    var audioBalance by remember { mutableStateOf(initial.audioBalance) }
     var bufferProfile by remember { mutableStateOf(initial.bufferProfile) }
     var ffmpegAudio by remember { mutableStateOf(initial.ffmpegAudio) }
-    var skipSilence by remember { mutableStateOf(initial.skipSilence) }
     var surfaceRecreateCompat by remember { mutableStateOf(initial.surfaceRecreateCompat) }
     var skipPgcIntroOutro by remember { mutableStateOf(initial.skipPgcIntroOutro) }
     var skipSponsorSegments by remember { mutableStateOf(initial.skipSponsorSegments) }
@@ -127,7 +134,14 @@ internal fun PlaySettings(container: SettingsContainer) {
         ActivityResultContracts.RequestPermission()
     ) { }
     var longPressAction by remember { mutableStateOf(initial.longPressAction) }
-    var longPressSpeed by remember { mutableFloatStateOf(initial.longPressSpeed) }
+    var panel by remember { mutableStateOf(initial.panel) }
+    var subtitlePolicy by remember { mutableStateOf(initial.subtitlePolicy) }
+    var sleepWaitForEnd by remember { mutableStateOf(initial.sleepWaitForEnd) }
+    var sleepAction by remember { mutableStateOf(initial.sleepAction) }
+    val updatePanel: (PlayerPanelSettings) -> Unit = { settings ->
+        panel = settings
+        PreferenceWrites.enqueueLatest("player-panel") { PlayerPanelPrefs.panel = settings }
+    }
 
     container {
         SettingChoiceGroup(
@@ -164,12 +178,32 @@ internal fun PlaySettings(container: SettingsContainer) {
         SettingChoiceGroup(
             label = stringResource(R.string.settings_play_audio_balance),
             options = AudioBalanceLevel.entries,
-            isSelected = { it == audioBalance },
+            isSelected = { it == panel.audio.balance },
             optionLabel = { it.getDisplayName(context) },
-            onSelect = {
-                audioBalance = it
-                PreferenceWrites.enqueue { Prefs.playerAudioBalanceLevel = it }
-            },
+            onSelect = { updatePanel(panel.copy(audio = panel.audio.copy(balance = it))) },
+        )
+        SettingGroup(
+            stringResource(PlayerUiR.string.player_ui_audio_gain),
+            stringResource(R.string.settings_percent, panel.audio.gainPercent),
+        ) {
+            SettingSlider(
+                value = panel.audio.gainPercent.toFloat(),
+                onValueChange = {
+                    val gain = (it / PlayerAudioEffects.GAIN_STEP).roundToInt() * PlayerAudioEffects.GAIN_STEP
+                    updatePanel(panel.copy(audio = panel.audio.copy(gainPercent = gain)))
+                },
+                valueRange = 100f..PlayerAudioEffects.MAX_GAIN.toFloat(),
+                steps = (PlayerAudioEffects.MAX_GAIN - 100) / PlayerAudioEffects.GAIN_STEP - 1,
+            )
+            SettingNote(stringResource(R.string.settings_play_gain_desc))
+        }
+        SettingChoiceGroup(
+            label = stringResource(PlayerUiR.string.player_ui_section_channel),
+            options = AudioChannelMode.entries,
+            isSelected = { it == panel.audio.channelMode },
+            optionLabel = { it.label(context) },
+            onSelect = { updatePanel(panel.copy(audio = panel.audio.copy(channelMode = it))) },
+            description = stringResource(R.string.settings_play_channel_desc),
         )
         SettingChoiceGroup(
             label = stringResource(R.string.settings_play_buffer_profile),
@@ -193,15 +227,18 @@ internal fun PlaySettings(container: SettingsContainer) {
             steps = 19,
             description = stringResource(R.string.settings_play_volume_desc),
         )
-        SettingChoiceGroup(
+        SpeedGroup(
             label = stringResource(R.string.settings_play_speed),
-            options = PlaySpeeds,
-            isSelected = { abs(it - speed) < 0.01f },
-            optionLabel = { stringResource(R.string.settings_play_speed_value, formatSpeed(it)) },
-            onSelect = {
-                speed = it
-                PreferenceWrites.enqueue { Prefs.defaultPlaySpeed = it }
-            },
+            speed = panel.defaultSpeed,
+            shortcuts = panel.speedPresets,
+            onChange = { updatePanel(panel.copy(defaultSpeed = it)) },
+            description = stringResource(R.string.settings_play_speed_desc),
+        )
+        SettingSwitchRow(
+            title = stringResource(R.string.settings_play_speed_session),
+            subtitle = stringResource(R.string.settings_play_speed_session_desc),
+            checked = panel.speedSessionOnly,
+            onCheckedChange = { updatePanel(panel.copy(speedSessionOnly = it)) },
         )
         SettingChoiceGroup(
             label = stringResource(R.string.settings_play_mode),
@@ -264,11 +301,8 @@ internal fun PlaySettings(container: SettingsContainer) {
         SettingSwitchRow(
             title = stringResource(R.string.settings_play_skip_silence),
             subtitle = stringResource(R.string.settings_play_skip_silence_desc),
-            checked = skipSilence,
-            onCheckedChange = {
-                skipSilence = it
-                PreferenceWrites.enqueue { Prefs.playerSkipSilence = it }
-            },
+            checked = panel.audio.skipSilence,
+            onCheckedChange = { updatePanel(panel.copy(audio = panel.audio.copy(skipSilence = it))) },
         )
         SettingSwitchRow(
             title = stringResource(R.string.settings_play_surface_recreate_compat),
@@ -399,19 +433,194 @@ internal fun PlaySettings(container: SettingsContainer) {
                 PreferenceWrites.enqueue { Prefs.playerLongPressAction = it }
             },
         )
-        if (longPressAction == PlayerLongPressAction.SpeedUp) {
-            SettingChoiceGroup(
+        // 触屏长按画面总是加速；电视要看长按确认键选的是什么
+        if (!isTv || longPressAction == PlayerLongPressAction.SpeedUp) {
+            SpeedGroup(
                 label = stringResource(R.string.settings_play_long_press_speed),
-                options = LongPressSpeeds,
-                isSelected = { abs(it - longPressSpeed) < 0.01f },
-                optionLabel = { stringResource(R.string.settings_play_speed_value, formatSpeed(it)) },
-                onSelect = {
-                    longPressSpeed = it
-                    PreferenceWrites.enqueue { Prefs.playerLongPressSpeed = it }
-                },
+                speed = panel.longPressSpeed,
+                shortcuts = LongPressSpeeds,
+                onChange = { updatePanel(panel.copy(longPressSpeed = it)) },
+                description = stringResource(R.string.settings_play_long_press_speed_desc),
             )
         }
+        if (!isTv) GestureSettings(panel.gestures) { updatePanel(panel.copy(gestures = it)) }
+        SettingChoiceGroup(
+            label = stringResource(R.string.settings_play_subtitle_policy),
+            options = SubtitlePolicy.entries,
+            isSelected = { it == subtitlePolicy },
+            optionLabel = {
+                stringResource(
+                    when (it) {
+                        SubtitlePolicy.Off -> R.string.settings_play_subtitle_off
+                        SubtitlePolicy.PreferManual -> R.string.settings_play_subtitle_manual
+                        SubtitlePolicy.NoAi -> R.string.settings_play_subtitle_no_ai
+                        SubtitlePolicy.AiWhenMuted -> R.string.settings_play_subtitle_muted
+                    }
+                )
+            },
+            onSelect = {
+                subtitlePolicy = it
+                PreferenceWrites.enqueue { PlayerPanelPrefs.subtitlePolicy = it }
+            },
+        )
+        SettingSwitchRow(
+            title = stringResource(PlayerUiR.string.player_ui_danmaku_advanced),
+            subtitle = stringResource(PlayerUiR.string.player_ui_danmaku_advanced_note),
+            checked = panel.danmaku.showAdvanced,
+            onCheckedChange = { updatePanel(panel.copy(danmaku = panel.danmaku.copy(showAdvanced = it))) },
+        )
+        SettingChoiceGroup(
+            label = stringResource(PlayerUiR.string.player_ui_section_sleep_timer),
+            options = SleepTimerAction.entries,
+            isSelected = { it == sleepAction },
+            optionLabel = { it.label(context) },
+            onSelect = {
+                sleepAction = it
+                PreferenceWrites.enqueue { PlayerPanelPrefs.sleepAction = it }
+            },
+        )
+        SettingSwitchRow(
+            title = stringResource(PlayerUiR.string.player_ui_sleep_wait_end),
+            subtitle = stringResource(R.string.settings_play_sleep_wait_desc),
+            checked = sleepWaitForEnd,
+            onCheckedChange = {
+                sleepWaitForEnd = it
+                PreferenceWrites.enqueue { PlayerPanelPrefs.sleepWaitForEnd = it }
+            },
+        )
     }
+}
+
+@Composable
+private fun SettingNote(text: String) {
+    Text(text, style = BvType.Meta, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+/** 倍速：常用值直接点，其余用滑块按 0.05 微调。 */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SpeedGroup(
+    label: String,
+    speed: Float,
+    shortcuts: List<Float>,
+    onChange: (Float) -> Unit,
+    description: String,
+) {
+    SettingGroup(label, stringResource(R.string.settings_play_speed_value, formatSpeed(speed))) {
+        FlowRow(
+            Modifier
+                .fillMaxWidth()
+                .focusRestorer()
+                .focusGroup(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            shortcuts.forEach { option ->
+                BvChip(
+                    text = stringResource(R.string.settings_play_speed_value, formatSpeed(option)),
+                    selected = abs(option - speed) < 0.01f,
+                    onClick = { onChange(option) },
+                )
+            }
+        }
+        SettingSlider(
+            value = speed,
+            onValueChange = { onChange(PlaybackSpeed.snap(it)) },
+            valueRange = PlaybackSpeed.MIN..PlaybackSpeed.MAX,
+            steps = ((PlaybackSpeed.MAX - PlaybackSpeed.MIN) / PlaybackSpeed.STEP).roundToInt() - 1,
+        )
+        SettingNote(description)
+    }
+}
+
+/** 触屏手势的默认值，名字和播放器「更多」里的一样。 */
+@Composable
+private fun GestureSettings(gestures: PlayerGestureSettings, onChange: (PlayerGestureSettings) -> Unit) {
+    SettingSwitchRow(
+        title = stringResource(PlayerUiR.string.player_ui_gesture_long_press_follow),
+        subtitle = stringResource(R.string.settings_play_long_press_follow_desc),
+        checked = gestures.longPressFollowSpeed,
+        onCheckedChange = { onChange(gestures.copy(longPressFollowSpeed = it)) },
+    )
+    SettingLabel(stringResource(R.string.settings_play_gestures))
+    SettingSwitchRow(
+        title = stringResource(PlayerUiR.string.player_ui_gesture_double_tap),
+        subtitle = if (gestures.doubleTapSeek) {
+            stringResource(PlayerUiR.string.player_ui_gesture_double_tap_note, gestures.doubleTapSeconds)
+        } else {
+            stringResource(R.string.settings_play_gesture_double_tap_off)
+        },
+        checked = gestures.doubleTapSeek,
+        onCheckedChange = { onChange(gestures.copy(doubleTapSeek = it)) },
+    )
+    if (gestures.doubleTapSeek) {
+        SettingChoiceGroup(
+            label = stringResource(PlayerUiR.string.player_ui_gesture_double_tap_step),
+            options = (DoubleTapSeconds + gestures.doubleTapSeconds).distinct().sorted(),
+            isSelected = { it == gestures.doubleTapSeconds },
+            optionLabel = { stringResource(R.string.settings_play_gesture_seconds, it) },
+            onSelect = { onChange(gestures.copy(doubleTapSeconds = it)) },
+        )
+    }
+    SettingSwitchRow(
+        title = stringResource(PlayerUiR.string.player_ui_gesture_seek),
+        subtitle = null,
+        checked = gestures.seek,
+        onCheckedChange = { onChange(gestures.copy(seek = it)) },
+    )
+    if (gestures.seek) {
+        SettingSwitchRow(
+            title = stringResource(PlayerUiR.string.player_ui_gesture_seek_by_duration),
+            subtitle = stringResource(PlayerUiR.string.player_ui_gesture_seek_by_duration_note),
+            checked = gestures.seekByDuration,
+            onCheckedChange = { onChange(gestures.copy(seekByDuration = it)) },
+        )
+        if (!gestures.seekByDuration) {
+            SettingChoiceGroup(
+                label = stringResource(PlayerUiR.string.player_ui_gesture_seek_span),
+                options = (SeekSpans + gestures.seekSpanSeconds).distinct().sorted(),
+                isSelected = { it == gestures.seekSpanSeconds },
+                optionLabel = { stringResource(R.string.settings_play_gesture_seconds, it) },
+                onSelect = { onChange(gestures.copy(seekSpanSeconds = it)) },
+            )
+        }
+        SettingSwitchRow(
+            title = stringResource(PlayerUiR.string.player_ui_gesture_seek_reverse),
+            subtitle = null,
+            checked = gestures.reverseSeek,
+            onCheckedChange = { onChange(gestures.copy(reverseSeek = it)) },
+        )
+    }
+    SettingSwitchRow(
+        title = stringResource(R.string.settings_play_gesture_brightness),
+        subtitle = null,
+        checked = gestures.brightness,
+        onCheckedChange = { onChange(gestures.copy(brightness = it)) },
+    )
+    SettingSwitchRow(
+        title = stringResource(R.string.settings_play_gesture_volume),
+        subtitle = null,
+        checked = gestures.volume,
+        onCheckedChange = { onChange(gestures.copy(volume = it)) },
+    )
+    SettingSwitchRow(
+        title = stringResource(PlayerUiR.string.player_ui_gesture_swap_sides),
+        subtitle = stringResource(R.string.settings_play_gesture_swap_desc),
+        checked = gestures.swapSides,
+        onCheckedChange = { onChange(gestures.copy(swapSides = it)) },
+    )
+    SettingSwitchRow(
+        title = stringResource(PlayerUiR.string.player_ui_gesture_center_swipe),
+        subtitle = null,
+        checked = gestures.centerSwipeFullscreen,
+        onCheckedChange = { onChange(gestures.copy(centerSwipeFullscreen = it)) },
+    )
+    SettingSwitchRow(
+        title = stringResource(PlayerUiR.string.player_ui_gesture_pinch),
+        subtitle = null,
+        checked = gestures.pinchZoom,
+        onCheckedChange = { onChange(gestures.copy(pinchZoom = it)) },
+    )
 }
 
 private data class PlayPreferences(
@@ -419,13 +628,10 @@ private data class PlayPreferences(
     val codec: VideoCodec,
     val audio: Audio,
     val volume: Float,
-    val speed: Float,
     val playMode: PlayMode,
     val playerType: PlayerType,
-    val audioBalance: AudioBalanceLevel,
     val bufferProfile: PlaybackBufferProfile,
     val ffmpegAudio: Boolean,
-    val skipSilence: Boolean,
     val surfaceRecreateCompat: Boolean,
     val skipPgcIntroOutro: Boolean,
     val skipSponsorSegments: Boolean,
@@ -437,6 +643,9 @@ private data class PlayPreferences(
     val backgroundAudio: Boolean,
     val detailAutoFullscreen: Boolean,
     val longPressAction: PlayerLongPressAction,
-    val longPressSpeed: Float,
+    val panel: PlayerPanelSettings,
+    val subtitlePolicy: SubtitlePolicy,
+    val sleepWaitForEnd: Boolean,
+    val sleepAction: SleepTimerAction,
     val renderMode: VideoRenderMode,
 )

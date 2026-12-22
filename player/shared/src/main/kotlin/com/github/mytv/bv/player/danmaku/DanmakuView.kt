@@ -19,7 +19,6 @@ import dev.aaa1115910.biliapi.entity.danmaku.DanmakuMaskFrame
 import dev.aaa1115910.biliapi.entity.danmaku.DanmakuMaskSegment
 import dev.aaa1115910.biliapi.entity.danmaku.DanmakuMobMaskFrame
 import dev.aaa1115910.biliapi.entity.danmaku.DanmakuWebMaskFrame
-import com.github.mytv.bv.player.entity.VideoAspectRatio
 import com.github.mytv.bv.player.danmaku.model.Danmaku
 import com.github.mytv.bv.player.util.DanmakuMaskFinder
 
@@ -62,9 +61,10 @@ class DanmakuView @JvmOverloads constructor(
     private val maskDecodeThread = HandlerThread("DanmakuMask-Decode").apply { start() }
     private val maskDecodeHandler = Handler(maskDecodeThread.looper)
 
-    @Volatile private var videoAspectRatio: Float = 0f
-    @Volatile private var videoAspectRatioType: VideoAspectRatio = VideoAspectRatio.Default
-    @Volatile private var videoRotationDegrees: Float = 0f
+    private var videoWidthPx: Int = 0
+    private var videoHeightPx: Int = 0
+    private var videoRotation: Int = 0
+    private var videoMirrored: Boolean = false
 
     private val maskPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
         xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN)
@@ -110,6 +110,20 @@ class DanmakuView @JvmOverloads constructor(
         postInvalidate()
     }
 
+    /**
+     * 点中 ([x], [y]) 处的弹幕并让它停住，其余继续飘；没点中返回 null。
+     * 用完调用 [releaseHold]。在主线程调用，坐标是本 View 内的像素。
+     */
+    fun holdAt(x: Float, y: Float): DanmakuHold? {
+        if (!config.enabled) return null
+        return player.holdAt(x, y, dp(8f).toFloat())?.also { postInvalidate() }
+    }
+
+    fun releaseHold() {
+        player.releaseHold()
+        postInvalidate()
+    }
+
     fun play() {
         postInvalidate()
     }
@@ -138,14 +152,16 @@ class DanmakuView @JvmOverloads constructor(
         postInvalidate()
     }
 
-    fun setVideoAspectRatio(ratio: Float) { videoAspectRatio = ratio }
-    fun setVideoAspectRatioType(type: VideoAspectRatio) { videoAspectRatioType = type }
-
-    /** 画面旋转角度，蒙版需跟随画面一起旋转（弹幕本身仍保持水平）。 */
-    fun setVideoRotation(degrees: Float) {
-        if (videoRotationDegrees == degrees) return
-        videoRotationDegrees = degrees
-        postInvalidate()
+    /**
+     * 画面实际显示的位置，蒙版要和它对齐（弹幕本身仍保持水平）。
+     *
+     * @param width 旋转、镜像之前画面的宽（px），画面始终在本 View 正中
+     */
+    fun setVideoLayout(width: Int, height: Int, rotation: Int, mirrored: Boolean) {
+        videoWidthPx = width
+        videoHeightPx = height
+        videoRotation = rotation
+        videoMirrored = mirrored
     }
 
     // ---- Mask 内部逻辑 ----
@@ -294,80 +310,19 @@ class DanmakuView @JvmOverloads constructor(
         return bitmap
     }
 
-    /**
-     * 将蒙版 Bitmap 以 DstIn 模式绘制到 canvas 上，正确处理视频 letterbox/pillarbox。
-     */
-    private fun drawMaskBitmap(
-        canvas: Canvas,
-        bitmap: Bitmap,
-        videoAspect: Float,
-        aspectType: VideoAspectRatio,
-    ) {
-        val screenW = width.toFloat()
-        val screenH = height.toFloat()
-        if (screenW <= 0f || screenH <= 0f) return
-        val screenAspect = screenW / screenH
-
-        val dstW: Float
-        val dstH: Float
-        val offsetX: Float
-        val offsetY: Float
-
-        val ratio = if (videoAspect > 0f) videoAspect else 16f / 9f
-        when (aspectType) {
-            VideoAspectRatio.Stretch -> {
-                dstW = screenW
-                dstH = screenH
-                offsetX = 0f
-                offsetY = 0f
-            }
-
-            VideoAspectRatio.EqualWidth -> {
-                dstW = screenW
-                dstH = dstW / ratio
-                offsetX = 0f
-                offsetY = (screenH - dstH) / 2f
-            }
-
-            VideoAspectRatio.EqualHeight -> {
-                dstH = screenH
-                dstW = dstH * ratio
-                offsetY = 0f
-                offsetX = (screenW - dstW) / 2f
-            }
-
-            else -> {
-                if (ratio > screenAspect) {
-                    dstW = screenW
-                    dstH = dstW / ratio
-                    offsetX = 0f
-                    offsetY = (screenH - dstH) / 2f
-                } else {
-                    dstH = screenH
-                    dstW = dstH * ratio
-                    offsetY = 0f
-                    offsetX = (screenW - dstW) / 2f
-                }
-            }
-        }
-
-        maskDstRect.set(offsetX.toInt(), offsetY.toInt(), (offsetX + dstW).toInt(), (offsetY + dstH).toInt())
-
-        val rotation = videoRotationDegrees
-        if (rotation == 0f) {
-            canvas.drawBitmap(bitmap, null, maskDstRect, maskPaint)
-            return
-        }
-
-        // 与 BvVideoPlayer 中 TextureView 的矩阵保持一致：±90° 时按同一比例缩放后，再绕视频中心旋转
-        val centerX = screenW / 2f
-        val centerY = screenH / 2f
+    /** 将蒙版 Bitmap 以 DstIn 模式画到画面所在的位置，旋转和镜像与画面一致。 */
+    private fun drawMaskBitmap(canvas: Canvas, bitmap: Bitmap) {
+        if (width <= 0 || height <= 0) return
+        val videoW = videoWidthPx.takeIf { it > 0 } ?: width
+        val videoH = videoHeightPx.takeIf { it > 0 } ?: height
+        val left = (width - videoW) / 2
+        val top = (height - videoH) / 2
+        maskDstRect.set(left, top, left + videoW, top + videoH)
         canvas.save()
-        canvas.rotate(rotation, centerX, centerY)
-        if (rotation == 90f || rotation == -90f) {
-            val scale = minOf(screenH / dstW, screenW / dstH)
-            canvas.scale(scale, scale, centerX, centerY)
-        }
+        val centerX = width / 2f
+        val centerY = height / 2f
+        if (videoRotation != 0) canvas.rotate(videoRotation.toFloat(), centerX, centerY)
+        if (videoMirrored) canvas.scale(-1f, 1f, centerX, centerY)
         canvas.drawBitmap(bitmap, null, maskDstRect, maskPaint)
         canvas.restore()
     }
@@ -437,7 +392,7 @@ class DanmakuView @JvmOverloads constructor(
         if (mask != null) {
             val maskBitmap = getCachedMaskBitmap(mask)
             if (maskBitmap != null) {
-                drawMaskBitmap(canvas, maskBitmap, videoAspectRatio, videoAspectRatioType)
+                drawMaskBitmap(canvas, maskBitmap)
             }
         }
     }

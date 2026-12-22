@@ -26,126 +26,77 @@ import androidx.compose.ui.node.DelegatingNode
 import androidx.compose.ui.node.LayoutAwareModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import com.github.mytv.bv.player.entity.PlayerGestureSettings
 import kotlin.math.absoluteValue
 
+internal enum class PlayerDrag { Seek, Brightness, Volume, Fullscreen }
+
+/** 双击落在哪：左右各四分之一宽，其余算中间。 */
+internal enum class TapZone { Left, Center, Right }
+
 /**
- * 播放器手势，照搬旧 player/mobile BvPlayerController 的 detectPlayerGestures：
- * 单击、双击、长按（松手结束）、横滑快进、左半竖滑亮度、右半竖滑音量。
- *
- * 手势状态全部放在 Modifier.Node 的普通字段里，不再用 composed + remember 状态。
+ * 手势层和控制层之间的约定。[TouchController] 每次重组更新这些字段，手势节点触发时读最新值，
+ * 所以不会因为回调变化重建手势检测。
  */
-internal fun Modifier.detectPlayerGestures(
-    enableSafetyArea: Boolean,
-    currentSpeed: Float,
-    onTap: () -> Unit,
-    onLongPress: () -> Unit,
-    onLongPressEnd: (speed: Float) -> Unit,
-    onDoubleTap: () -> Unit,
-    onVolumeDrag: (move: Float) -> Unit,
-    onBrightnessDrag: (move: Float) -> Unit,
-    onSeekDrag: (move: Float) -> Unit,
-    onDragEnd: (volumeMove: Float, brightnessMove: Float, seekMove: Float) -> Unit,
-    zoomState: VideoZoomState? = null,
-): Modifier = this then PlayerGesturesElement(
-    enableSafetyArea = enableSafetyArea,
-    currentSpeed = currentSpeed,
-    onTap = onTap,
-    onLongPress = onLongPress,
-    onLongPressEnd = onLongPressEnd,
-    onDoubleTap = onDoubleTap,
-    onVolumeDrag = onVolumeDrag,
-    onBrightnessDrag = onBrightnessDrag,
-    onSeekDrag = onSeekDrag,
-    onDragEnd = onDragEnd,
-    zoomState = zoomState,
-)
+internal class PlayerGestureHandler {
+    var fullScreen: Boolean = false
+    var settings: PlayerGestureSettings = PlayerGestureSettings()
+    var zoomState: VideoZoomState? = null
+    var onTap: (Offset) -> Unit = {}
+    var onDoubleTap: (TapZone) -> Unit = {}
+    var onLongPress: () -> Unit = {}
+    var onLongPressEnd: () -> Unit = {}
+
+    /** 划过的距离占画面宽 / 高的比例，向右和向上为正；[cancelling] 表示已经拖到顶部取消区 */
+    var onDrag: (kind: PlayerDrag, fraction: Float, cancelling: Boolean) -> Unit = { _, _, _ -> }
+    var onDragEnd: (kind: PlayerDrag, fraction: Float, cancelled: Boolean) -> Unit = { _, _, _ -> }
+}
+
+/**
+ * 播放器手势：单击、双击（区分左右两侧）、长按（松手结束）、横滑进退、左右两侧竖滑调亮度和音量、
+ * 中间竖滑进出全屏、双指缩放。哪些打开由 [PlayerGestureSettings] 决定。
+ */
+internal fun Modifier.playerGestures(handler: PlayerGestureHandler): Modifier =
+    this then PlayerGesturesElement(handler)
 
 private data class PlayerGesturesElement(
-    val enableSafetyArea: Boolean,
-    val currentSpeed: Float,
-    val onTap: () -> Unit,
-    val onLongPress: () -> Unit,
-    val onLongPressEnd: (Float) -> Unit,
-    val onDoubleTap: () -> Unit,
-    val onVolumeDrag: (Float) -> Unit,
-    val onBrightnessDrag: (Float) -> Unit,
-    val onSeekDrag: (Float) -> Unit,
-    val onDragEnd: (Float, Float, Float) -> Unit,
-    val zoomState: VideoZoomState?,
+    val handler: PlayerGestureHandler,
 ) : ModifierNodeElement<PlayerGesturesNode>() {
-    override fun create() = PlayerGesturesNode(
-        enableSafetyArea = enableSafetyArea,
-        currentSpeed = currentSpeed,
-        onTap = onTap,
-        onLongPress = onLongPress,
-        onLongPressEnd = onLongPressEnd,
-        onDoubleTap = onDoubleTap,
-        onVolumeDrag = onVolumeDrag,
-        onBrightnessDrag = onBrightnessDrag,
-        onSeekDrag = onSeekDrag,
-        onDragEnd = onDragEnd,
-        zoomState = zoomState,
-    )
+    override fun create() = PlayerGesturesNode(handler)
 
-    override fun update(node: PlayerGesturesNode) = node.update(
-        enableSafetyArea = enableSafetyArea,
-        currentSpeed = currentSpeed,
-        onTap = onTap,
-        onLongPress = onLongPress,
-        onLongPressEnd = onLongPressEnd,
-        onDoubleTap = onDoubleTap,
-        onVolumeDrag = onVolumeDrag,
-        onBrightnessDrag = onBrightnessDrag,
-        onSeekDrag = onSeekDrag,
-        onDragEnd = onDragEnd,
-        zoomState = zoomState,
-    )
+    override fun update(node: PlayerGesturesNode) {
+        node.handler = handler
+    }
 }
 
 private class PlayerGesturesNode(
-    private var enableSafetyArea: Boolean,
-    private var currentSpeed: Float,
-    private var onTap: () -> Unit,
-    private var onLongPress: () -> Unit,
-    private var onLongPressEnd: (Float) -> Unit,
-    private var onDoubleTap: () -> Unit,
-    private var onVolumeDrag: (Float) -> Unit,
-    private var onBrightnessDrag: (Float) -> Unit,
-    private var onSeekDrag: (Float) -> Unit,
-    private var onDragEnd: (Float, Float, Float) -> Unit,
-    private var zoomState: VideoZoomState?,
+    var handler: PlayerGestureHandler,
 ) : DelegatingNode(), LayoutAwareModifierNode {
 
     private var componentWidth = 0
     private var componentHeight = 0
-    private var oldPlaySpeed = 1f
-    private var determinedDirection = false
-    private var isHorizontal = false
-    private var horizontalPointMove = 0f
-    private var verticalPointMove = 0f
-    private var inSafetyArea = false
     private var longPressing = false
-    private var isMovingVolume = false
-    private var isMovingBrightness = false
+
+    private var dragAllowed = false
     private var isPanning = false
+    private var dragStart = Offset.Zero
+    private var dragMove = Offset.Zero
+    private var dragDecided = false
+    private var dragKind: PlayerDrag? = null
 
     private val tapNode = delegate(
         SuspendingPointerInputModifierNode {
             detectTapGestures(
-                onTap = {
-                    if (!longPressing) onTap()
-                },
+                onTap = { if (!longPressing) handler.onTap(it) },
                 onLongPress = {
-                    onLongPress()
-                    oldPlaySpeed = currentSpeed
                     longPressing = true
+                    handler.onLongPress()
                 },
-                onDoubleTap = {
-                    if (!longPressing) onDoubleTap()
-                },
+                onDoubleTap = { if (!longPressing) handler.onDoubleTap(zoneOf(it.x)) },
                 onPress = {
                     tryAwaitRelease()
-                    if (longPressing) onLongPressEnd(oldPlaySpeed)
+                    if (longPressing) handler.onLongPressEnd()
                     longPressing = false
                 },
             )
@@ -155,92 +106,43 @@ private class PlayerGesturesNode(
     private val dragNode = delegate(
         SuspendingPointerInputModifierNode {
             detectDragGestures(
-                onDragStart = {
-                    isPanning = false
-                    if (zoomState?.isZoomed == true) {
+                onDragStart = { start ->
+                    resetDrag()
+                    if (handler.zoomState?.isZoomed == true) {
                         isPanning = true
                         return@detectDragGestures
                     }
+                    // 长按加速期间手指移动不算横滑
                     if (longPressing) return@detectDragGestures
-
-                    val horizontalSafetyArea = 0.1f
-                    val verticalSafetyArea = 0.2f
-                    val inHorizontalSafetyArea =
-                        it.x > componentWidth * horizontalSafetyArea * 0.5f &&
-                            it.x < componentWidth * (1 - horizontalSafetyArea * 0.5f)
-                    val inVerticalSafetyArea =
-                        it.y > componentHeight * verticalSafetyArea * 0.5f &&
-                            it.y < componentHeight * (1 - verticalSafetyArea * 0.5f)
-                    inSafetyArea =
-                        inHorizontalSafetyArea && inVerticalSafetyArea || !enableSafetyArea
-                    if (!inSafetyArea) return@detectDragGestures
-
-                    if (it.x < componentWidth * 0.5f) {
-                        isMovingBrightness = true
-                    } else {
-                        isMovingVolume = true
-                    }
+                    dragStart = start
+                    dragAllowed = !handler.fullScreen || inSafetyArea(start)
                 },
-                onDragEnd = {
-                    if (isPanning) {
-                        isPanning = false
-                        return@detectDragGestures
-                    }
-                    if (!inSafetyArea) return@detectDragGestures
-
-                    if (isHorizontal) {
-                        onDragEnd(0f, 0f, horizontalPointMove)
-                    } else {
-                        if (isMovingVolume) {
-                            onDragEnd(verticalPointMove, 0f, 0f)
-                        } else if (isMovingBrightness) {
-                            onDragEnd(0f, verticalPointMove, 0f)
-                        }
-                    }
-
-                    horizontalPointMove = 0f
-                    verticalPointMove = 0f
-                    determinedDirection = false
-                    isMovingVolume = false
-                    isMovingBrightness = false
-                },
-                onDragCancel = {
-                    isPanning = false
-                    horizontalPointMove = 0f
-                    verticalPointMove = 0f
-                    determinedDirection = false
-                    isMovingVolume = false
-                    isMovingBrightness = false
-                    inSafetyArea = false
-                },
+                onDragEnd = { finishDrag(cancelled = false) },
+                onDragCancel = { finishDrag(cancelled = true) },
             ) { change, dragAmount ->
                 if (isPanning) {
-                    zoomState?.onPan(dragAmount)
+                    handler.zoomState?.onPan(dragAmount)
                     change.consume()
                     return@detectDragGestures
                 }
-                if (!inSafetyArea) return@detectDragGestures
-                horizontalPointMove += dragAmount.x
-                verticalPointMove += dragAmount.y
-                if (!determinedDirection) {
-                    if (horizontalPointMove.absoluteValue > 20f) {
-                        determinedDirection = true
-                        isHorizontal = true
-                    } else if (verticalPointMove.absoluteValue > 20f) {
-                        determinedDirection = true
-                        isHorizontal = false
-                    }
-                }
-                if (determinedDirection) {
-                    if (isHorizontal) {
-                        onSeekDrag(horizontalPointMove)
-                    } else {
-                        if (isMovingVolume) {
-                            onVolumeDrag(verticalPointMove)
-                        } else if (isMovingBrightness) {
-                            onBrightnessDrag(verticalPointMove)
+                if (!dragAllowed) return@detectDragGestures
+                dragMove += dragAmount
+                if (!dragDecided) {
+                    when {
+                        dragMove.x.absoluteValue > DirectionSlop -> {
+                            dragDecided = true
+                            dragKind = PlayerDrag.Seek.takeIf { handler.settings.seek }
+                        }
+
+                        dragMove.y.absoluteValue > DirectionSlop -> {
+                            dragDecided = true
+                            dragKind = verticalKind(dragStart.x)
                         }
                     }
+                }
+                dragKind?.let { kind ->
+                    val cancelling = kind == PlayerDrag.Seek && inCancelArea(CancelTravel.toPx())
+                    handler.onDrag(kind, dragFraction(kind), cancelling)
                 }
             }
         }
@@ -249,7 +151,7 @@ private class PlayerGesturesNode(
     private val pinchNode = delegate(
         SuspendingPointerInputModifierNode {
             detectPinchGestures(
-                zoomState = { zoomState },
+                zoomState = { handler.zoomState },
                 onStart = { state ->
                     state.viewportSize = IntSize(componentWidth, componentHeight)
                     state.gestureCenter = Offset(componentWidth / 2f, componentHeight / 2f)
@@ -265,32 +167,61 @@ private class PlayerGesturesNode(
         componentHeight = size.height
     }
 
-    fun update(
-        enableSafetyArea: Boolean,
-        currentSpeed: Float,
-        onTap: () -> Unit,
-        onLongPress: () -> Unit,
-        onLongPressEnd: (Float) -> Unit,
-        onDoubleTap: () -> Unit,
-        onVolumeDrag: (Float) -> Unit,
-        onBrightnessDrag: (Float) -> Unit,
-        onSeekDrag: (Float) -> Unit,
-        onDragEnd: (Float, Float, Float) -> Unit,
-        zoomState: VideoZoomState?,
-    ) {
-        this.enableSafetyArea = enableSafetyArea
-        this.currentSpeed = currentSpeed
-        this.onTap = onTap
-        this.onLongPress = onLongPress
-        this.onLongPressEnd = onLongPressEnd
-        this.onDoubleTap = onDoubleTap
-        this.onVolumeDrag = onVolumeDrag
-        this.onBrightnessDrag = onBrightnessDrag
-        this.onSeekDrag = onSeekDrag
-        this.onDragEnd = onDragEnd
-        this.zoomState = zoomState
+    private fun zoneOf(x: Float): TapZone = when {
+        x < componentWidth * 0.25f -> TapZone.Left
+        x > componentWidth * 0.75f -> TapZone.Right
+        else -> TapZone.Center
+    }
+
+    private fun inSafetyArea(position: Offset): Boolean =
+        position.x in componentWidth * 0.05f..componentWidth * 0.95f &&
+            position.y in componentHeight * 0.1f..componentHeight * 0.9f
+
+    private fun verticalKind(startX: Float): PlayerDrag? {
+        val settings = handler.settings
+        val third = componentWidth / 3f
+        if (settings.centerSwipeFullscreen && startX > third && startX < third * 2) {
+            return PlayerDrag.Fullscreen
+        }
+        val onLeft = startX < componentWidth * 0.5f
+        return if (onLeft != settings.swapSides) {
+            PlayerDrag.Brightness.takeIf { settings.brightness }
+        } else {
+            PlayerDrag.Volume.takeIf { settings.volume }
+        }
+    }
+
+    /** 从下面拖到顶部才算取消，在顶部附近起手的横滑不受影响 */
+    private fun inCancelArea(minTravel: Float): Boolean {
+        val y = dragStart.y + dragMove.y
+        return handler.fullScreen && y < componentHeight * 0.18f && dragStart.y - y > minTravel
+    }
+
+    private fun dragFraction(kind: PlayerDrag): Float = if (kind == PlayerDrag.Seek) {
+        dragMove.x / componentWidth.coerceAtLeast(1)
+    } else {
+        -dragMove.y / componentHeight.coerceAtLeast(1)
+    }
+
+    private fun PointerInputScope.finishDrag(cancelled: Boolean) {
+        dragKind?.let { kind ->
+            val inCancel = kind == PlayerDrag.Seek && inCancelArea(CancelTravel.toPx())
+            handler.onDragEnd(kind, dragFraction(kind), cancelled || inCancel)
+        }
+        resetDrag()
+    }
+
+    private fun resetDrag() {
+        isPanning = false
+        dragAllowed = false
+        dragDecided = false
+        dragKind = null
+        dragMove = Offset.Zero
     }
 }
+
+private const val DirectionSlop = 20f
+private val CancelTravel = 24.dp
 
 /**
  * 双指捏合 + 平移。只有第二根手指落下后才消费事件，

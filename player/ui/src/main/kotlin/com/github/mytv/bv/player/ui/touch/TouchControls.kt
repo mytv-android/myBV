@@ -59,6 +59,7 @@ import com.github.mytv.bv.player.ui.design.DraggableWavyProgress
 import com.github.mytv.bv.player.ui.design.LocalPlayerDpad
 import com.github.mytv.bv.player.ui.design.PlainIconButton
 import com.github.mytv.bv.player.ui.design.PlayerChip
+import com.github.mytv.bv.player.ui.design.PlayerRoundButton
 import com.github.mytv.bv.player.ui.design.PlayerType
 import com.github.mytv.bv.player.ui.design.animatedPillShape
 import com.github.mytv.bv.player.ui.design.bvFocus
@@ -99,7 +100,11 @@ private val PreviewGap = 24.dp
 /**
  * 全屏控制层（第 9.4 节 手机 780×360 / 平板）：
  * CinemaScrim + 顶栏 + 中央 72dp 播放按钮 + 底部（可拖动 WavyProgress + 按钮行）。
- * 侧边面板打开时隐藏顶栏和中央按钮（原型 playerTablet）。
+ * 侧边面板盖在画面上时隐藏顶栏和中央按钮（原型 playerTablet），底部让出 [endInset]。
+ *
+ * @param onDanmakuLongPress 长按弹幕开关打开弹幕面板
+ * @param onCompose 「发弹幕」；为 null 时不显示
+ * @param sleepText 睡眠定时的剩余时间；没开时为 null
  */
 @Composable
 internal fun FullscreenControls(
@@ -128,7 +133,12 @@ internal fun FullscreenControls(
     onOpenQuality: () -> Unit,
     onExitFullScreen: () -> Unit,
     onSeek: (Long) -> Unit,
+    onDanmakuLongPress: () -> Unit,
+    onCompose: (() -> Unit)?,
+    onLock: () -> Unit,
+    sleepText: String?,
     modifier: Modifier = Modifier,
+    endInset: Dp = 0.dp,
 ) {
     val metrics = if (isTablet) TabletMetrics else PhoneMetrics
     val safeDuration = duration.coerceAtLeast(1L)
@@ -163,25 +173,41 @@ internal fun FullscreenControls(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
+                    if (sleepText != null) {
+                        Text(text = sleepText, style = TabularTime.copy(fontSize = 12.sp), maxLines = 1)
+                    }
                     PlainIconButton(
                         icon = painterResource(R.drawable.ic_subtitles_24),
                         contentDescription = stringResource(R.string.player_ui_cd_subtitle),
                         onClick = onOpenSubtitle,
                     )
+                    if (onCompose != null) {
+                        VideoOutlineChip(
+                            text = stringResource(R.string.player_ui_danmaku_compose),
+                            onClick = onCompose,
+                        )
+                    }
                     PlayerChip(
                         text = stringResource(
                             if (danmakuEnabled) R.string.player_ui_danmaku_on else R.string.player_ui_danmaku_off
                         ),
                         selected = danmakuEnabled,
                         onClick = onToggleDanmaku,
+                        onLongClick = onDanmakuLongPress,
+                        onLongClickLabel = stringResource(R.string.player_ui_panel_danmaku),
                         contentPadding = CompactChipPadding,
                         textStyle = CompactChipText.copy(fontSize = 12.sp),
                         unselectedContentColor = Color.White,
                         unselectedBorderColor = Color.White.copy(alpha = 0.4f),
                     )
                     PlainIconButton(
-                        icon = painterResource(R.drawable.ic_more_vert_24),
-                        contentDescription = stringResource(R.string.player_ui_cd_more),
+                        icon = painterResource(R.drawable.ic_lock_open_24),
+                        contentDescription = stringResource(R.string.player_ui_cd_lock),
+                        onClick = onLock,
+                    )
+                    PlainIconButton(
+                        icon = painterResource(R.drawable.ic_tune_24),
+                        contentDescription = stringResource(R.string.player_ui_cd_settings),
                         onClick = onOpenMore,
                     )
                 }
@@ -200,7 +226,11 @@ internal fun FullscreenControls(
             Column(
                 modifier = Modifier
                     .align(Alignment.BottomStart)
-                    .padding(start = metrics.bottomStart, end = metrics.bottomEnd, bottom = metrics.bottomPadding)
+                    .padding(
+                        start = metrics.bottomStart,
+                        end = metrics.bottomEnd + endInset,
+                        bottom = metrics.bottomPadding,
+                    )
                     .widthIn(max = metrics.maxBottomWidth)
                     .fillMaxWidth()
                     .consumeTaps(),
@@ -269,6 +299,20 @@ internal fun FullscreenControls(
             }
         }
     }
+}
+
+/** 锁定后唯一能按的东西：左侧中间的解锁按钮。 */
+@Composable
+internal fun UnlockButton(onUnlock: () -> Unit, modifier: Modifier = Modifier) {
+    PlayerRoundButton(
+        modifier = modifier,
+        icon = painterResource(R.drawable.ic_lock_24),
+        contentDescription = stringResource(R.string.player_ui_cd_unlock),
+        size = 52.dp,
+        container = Color.Black.copy(alpha = 0.55f),
+        content = Color.White,
+        onClick = onUnlock,
+    )
 }
 
 /** 画面上的描边小标签：白字 + 白 α0.4 描边（原型「选集」「1.0×」）。 */

@@ -60,6 +60,8 @@
     <string name="video_aspect_ratio_equal_width">等宽</string>
     <string name="video_aspect_ratio_equal_height">等高</string>
     <string name="video_aspect_ratio_stretch">拉伸</string>
+    <string name="video_aspect_ratio_crop">裁剪铺满</string>
+    <string name="video_aspect_ratio_original">原始大小</string>
     <string name="video_codec_av1" tools:ignore="Typos">AV1</string>
     <string name="video_codec_avc">H.264</string>
     <string name="video_codec_dvh1" tools:ignore="Typos">Dolby Vision (DVH1)</string>

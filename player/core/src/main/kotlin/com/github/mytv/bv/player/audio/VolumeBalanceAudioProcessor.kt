@@ -5,21 +5,26 @@ import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.common.audio.BaseAudioProcessor
 import androidx.media3.common.util.UnstableApi
 import com.github.mytv.bv.player.entity.AudioBalanceLevel
+import com.github.mytv.bv.player.entity.AudioChannelMode
 import com.github.mytv.bv.player.entity.AudioLoudness
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import kotlin.math.abs
 import kotlin.math.pow
+import kotlin.math.sign
+import kotlin.math.tanh
 
 /**
- * 音量均衡处理器。
+ * 音量均衡、增益和声道处理器。
  *
- * 只做一件事：把 [AudioBalanceGain] 算出的那个静态增益乘到每个采样上。没有响度测量、
- * 没有统计窗口、没有限制器——因此不会产生抽吸感，也不改变音调与音色。
+ * 把 [AudioBalanceGain] 算出的静态增益和用户设的增益乘到每个采样上。没有响度测量、
+ * 没有统计窗口——因此不会产生抽吸感，也不改变音调与音色。用户增益超过 100% 时，
+ * 接近满幅的部分用平滑曲线压住（[softClip]），不硬切。
  *
  * 增益是静态的、与播放位置无关，所以 seek/变速（[onFlush]）不需要重置它；只有换挡或换集
- * （[setLevel] / [setLoudness]）才用 [RAMP_SECONDS] 的线性斜坡过去，避免爆音。
+ * （[setLevel] / [setLoudness] / [setBoost]）才用 [RAMP_SECONDS] 的线性斜坡过去，避免爆音。
  *
- * 旁路（关闭挡位或无元数据）时走整块搬运，不做任何逐采样运算。
+ * 旁路（挡位关闭或无元数据、增益 100%、立体声）时走整块搬运，不做任何逐采样运算。
  */
 @UnstableApi
 internal class VolumeBalanceAudioProcessor(
@@ -31,6 +36,12 @@ internal class VolumeBalanceAudioProcessor(
 
     @Volatile
     private var loudness: AudioLoudness? = null
+
+    @Volatile
+    private var boost: Double = 1.0
+
+    @Volatile
+    private var channelMode: AudioChannelMode = AudioChannelMode.Stereo
 
     private var sampleRateHz: Int = DEFAULT_SAMPLE_RATE
     private var channelCount: Int = DEFAULT_CHANNEL_COUNT
@@ -59,9 +70,20 @@ internal class VolumeBalanceAudioProcessor(
         recompute()
     }
 
+    /** 用户设的增益倍数，1.0 是原声 */
+    fun setBoost(boost: Double) {
+        if (this.boost == boost) return
+        this.boost = boost
+        recompute()
+    }
+
+    fun setChannelMode(mode: AudioChannelMode) {
+        channelMode = mode
+    }
+
     private fun recompute() {
         val gainDb = loudness?.let { AudioBalanceGain.gainDb(level, it) }
-        targetGain = if (gainDb == null) 1.0 else 10.0.pow(gainDb / 20.0)
+        targetGain = (if (gainDb == null) 1.0 else 10.0.pow(gainDb / 20.0)) * boost
         updateStep()
     }
 
@@ -73,7 +95,8 @@ internal class VolumeBalanceAudioProcessor(
         if (!inputBuffer.hasRemaining()) return
 
         // 旁路：整块搬运，不碰采样
-        if (targetGain == 1.0 && currentGain == 1.0) {
+        val mode = if (channelCount == 2) channelMode else AudioChannelMode.Stereo
+        if (targetGain == 1.0 && currentGain == 1.0 && mode == AudioChannelMode.Stereo) {
             val out = replaceOutputBuffer(inputBuffer.remaining())
             out.put(inputBuffer)
             out.flip()
@@ -90,20 +113,31 @@ internal class VolumeBalanceAudioProcessor(
         val frameBytes = bytesPerSample * channelCount
         val frameCount = (inputLimit - input.position()) / frameBytes
 
+        val limit = boost > 1.0
+        // 统一换算到 -1..1 处理
+        fun read(): Double = if (isFloat) input.getFloat().toDouble() else input.getShort() / 32768.0
+        fun write(sample: Double) {
+            val value = if (limit) softClip(sample) else sample
+            if (isFloat) {
+                out.putFloat(value.coerceIn(-1.0, 1.0).toFloat())
+            } else {
+                out.putShort((value * 32768.0).coerceIn(-32768.0, 32767.0).toInt().toShort())
+            }
+        }
+
         for (frame in 0 until frameCount) {
             advanceGain()
             val gain = currentGain
-            for (channel in 0 until channelCount) {
-                if (isFloat) {
-                    out.putFloat((input.getFloat() * gain).coerceIn(-1.0, 1.0).toFloat())
-                } else {
-                    val sample = input.getShort().toDouble()
-                    out.putShort(
-                        (sample * gain)
-                            .coerceIn(Short.MIN_VALUE.toDouble(), Short.MAX_VALUE.toDouble())
-                            .toInt()
-                            .toShort()
-                    )
+            if (mode == AudioChannelMode.Stereo) {
+                for (channel in 0 until channelCount) write(read() * gain)
+            } else {
+                val left = read() * gain
+                val right = read() * gain
+                when (mode) {
+                    AudioChannelMode.Mono -> ((left + right) / 2).let { write(it); write(it) }
+                    AudioChannelMode.Left -> { write(left); write(left) }
+                    AudioChannelMode.Right -> { write(right); write(right) }
+                    else -> { write(right); write(left) }
                 }
             }
         }
@@ -115,6 +149,14 @@ internal class VolumeBalanceAudioProcessor(
 
         inputBuffer.position(inputLimit)
         out.flip()
+    }
+
+    /** 0.8 以下不变，以上平滑压到 1 以内 */
+    private fun softClip(sample: Double): Double {
+        val magnitude = abs(sample)
+        if (magnitude <= CLIP_KNEE) return sample
+        val room = 1.0 - CLIP_KNEE
+        return sign(sample) * (CLIP_KNEE + room * tanh((magnitude - CLIP_KNEE) / room))
     }
 
     private fun advanceGain() {
@@ -160,5 +202,8 @@ internal class VolumeBalanceAudioProcessor(
 
         /** 换挡/换集时的线性斜坡时长 */
         const val RAMP_SECONDS = 0.05
+
+        /** 开始压幅的位置 */
+        const val CLIP_KNEE = 0.8
     }
 }

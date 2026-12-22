@@ -57,6 +57,7 @@ import com.github.mytv.bv.ui.designsystem.focus.BvKey
 import com.github.mytv.bv.ui.designsystem.focus.onBvKey
 import com.github.mytv.bv.ui.designsystem.theme.BvType
 import com.github.mytv.bv.ui.navigation.AccountsRoute
+import com.github.mytv.bv.ui.navigation.DanmakuRulesRoute
 import com.github.mytv.bv.ui.navigation.LicensesRoute
 import com.github.mytv.bv.ui.navigation.LogsRoute
 import com.github.mytv.bv.ui.navigation.MediaCodecRoute
@@ -124,7 +125,10 @@ internal fun SettingsCategoryContent(
     when (category) {
         SettingsCategory.Appearance -> container { AppearanceSettings(gapColor = paneColor) }
         SettingsCategory.Play -> PlaySettings(container)
-        SettingsCategory.Danmaku -> DanmakuSettings(container)
+        SettingsCategory.Danmaku -> DanmakuSettings(
+            onRules = { nav.navigate(DanmakuRulesRoute) },
+            container = container,
+        )
         SettingsCategory.Subtitle -> SubtitleSettings(container)
         SettingsCategory.Network -> NetworkSettings(onSpeedTest = { nav.navigate(SpeedTestRoute) }, container = container)
         SettingsCategory.Account -> AccountSettings(

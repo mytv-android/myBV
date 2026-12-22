@@ -50,7 +50,7 @@ private fun resolveDanmakuTypes(current: List<DanmakuType>, selected: List<Danma
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun DanmakuSettings(container: SettingsContainer) {
+internal fun DanmakuSettings(onRules: () -> Unit, container: SettingsContainer) {
     val context = LocalContext.current
     val initial = rememberPreferenceSnapshot {
         DanmakuPreferences(
@@ -85,6 +85,8 @@ internal fun DanmakuSettings(container: SettingsContainer) {
                 PreferenceWrites.enqueue { Prefs.defaultDanmakuEnabled = it }
             },
         )
+
+        SettingNavRow(title = stringResource(R.string.dm_rules_title), onClick = onRules)
 
         SettingGroup(stringResource(R.string.settings_danmaku_types)) {
             FlowRow(

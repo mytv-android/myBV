@@ -2,6 +2,7 @@ package com.github.mytv.bv.player
 
 import android.view.Surface
 import com.github.mytv.bv.player.entity.AudioLoudness
+import com.github.mytv.bv.player.entity.PlayerAudioEffects
 
 abstract class AbstractVideoPlayer {
     /** 播放器事件回调 */
@@ -122,6 +123,9 @@ abstract class AbstractVideoPlayer {
      * 不推会沿用上一集的值。
      */
     open fun setAudioLoudness(loudness: AudioLoudness?) {}
+
+    /** 音量均衡、增益、声道、跳过静音，播放中随时可改；默认实现忽略 */
+    open fun setAudioEffects(effects: PlayerAudioEffects) {}
 
     /** 当前媒体是否为直播流（HLS 直播窗口等场景需要区分点播/直播行为） */
     open val isLive: Boolean

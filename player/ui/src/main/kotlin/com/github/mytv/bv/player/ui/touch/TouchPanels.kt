@@ -8,292 +8,743 @@
 package com.github.mytv.bv.player.ui.touch
 
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.Icon
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.painter.Painter
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.github.mytv.bv.player.danmaku.DanmakuLaneDensity
-import com.github.mytv.bv.player.entity.DanmakuType
+import com.github.mytv.bv.player.entity.AudioBalanceLevel
+import com.github.mytv.bv.player.entity.AudioChannelMode
 import com.github.mytv.bv.player.entity.PlayMode
+import com.github.mytv.bv.player.entity.PlaybackSpeed
+import com.github.mytv.bv.player.entity.PlayerAudioEffects
+import com.github.mytv.bv.player.entity.PlayerGestureSettings
+import com.github.mytv.bv.player.entity.SleepTimerAction
+import com.github.mytv.bv.player.entity.SleepTimerState
 import com.github.mytv.bv.player.entity.VideoAspectRatio
 import com.github.mytv.bv.player.entity.VideoListItem
 import com.github.mytv.bv.player.entity.VideoListItemData
 import com.github.mytv.bv.player.entity.VideoListUgcEpisode
 import com.github.mytv.bv.player.entity.VideoListUgcEpisodeTitle
+import com.github.mytv.bv.player.ui.DanmakuComposerState
+import com.github.mytv.bv.player.ui.DanmakuLikes
+import com.github.mytv.bv.player.ui.PlayerExtraActions
 import com.github.mytv.bv.player.ui.PlayerMenuState
+import com.github.mytv.bv.player.ui.PlayerPanelTab
 import com.github.mytv.bv.player.ui.R
+import com.github.mytv.bv.player.ui.SleepTimerMinutes
 import com.github.mytv.bv.player.ui.design.ExpressiveSlider
+import com.github.mytv.bv.player.ui.design.PlayerButton
+import com.github.mytv.bv.player.ui.design.PlayerButtonStyle
 import com.github.mytv.bv.player.ui.design.PlayerChip
 import com.github.mytv.bv.player.ui.design.PlayerListItem
+import com.github.mytv.bv.player.ui.design.PlayerRoundButton
 import com.github.mytv.bv.player.ui.design.PlayerType
 import com.github.mytv.bv.player.ui.displayTitle
-import com.github.mytv.bv.player.ui.formatDanmakuArea
 import com.github.mytv.bv.player.ui.formatPercent
 import com.github.mytv.bv.player.ui.formatSpeed
 import com.github.mytv.bv.player.ui.indexOfCid
+import com.github.mytv.bv.player.ui.label
 import com.github.mytv.bv.player.ui.lazyContentType
+import com.github.mytv.bv.player.ui.rememberSleepTimerText
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-/** 触摸端菜单（第 9.4 节）：画质 / 倍速 / 选集 / 弹幕 / 字幕 / 更多，一律从右侧滑出侧边面板。 */
-internal enum class TouchPanel { None, Quality, Speed, Episodes, Danmaku, Subtitle, More }
+internal enum class TouchPanel { None, Settings, Episodes }
 
-private val PanelShape = RoundedCornerShape(28.dp)
-private val ValueStyle = TextStyle(fontSize = 13.sp, lineHeight = 18.sp, fontFeatureSettings = PlayerType.TabularNum)
-private val NameStyle = TextStyle(fontSize = 13.sp, lineHeight = 18.sp)
+/** 面板所在的位置，决定弹幕页放不放输入框、内容排几栏。 */
+internal enum class PanelForm {
+    /** 手机右侧 320dp */
+    Phone,
 
-/**
- * 侧边面板外壳：at (top 16, end 16, bottom 16) width 340，圆角 28，surfaceContainer，padding 22，Column(spacedBy 20)。
- */
+    /** 平板右侧 380dp */
+    Side,
+
+    /** 双面屏、展开的书本姿态：占满右屏 */
+    Screen,
+
+    /** 桌面半开：占满下半屏，左右两栏 */
+    Bottom,
+}
+
+/** 面板里会离开面板或离开播放器的动作。为 null 的入口不显示。 */
+internal class TouchPanelCallbacks(
+    val onPlayNewVideo: (VideoListItem) -> Unit,
+    val onShare: (() -> Unit)?,
+    val onDownload: (() -> Unit)?,
+    val onSubmitSponsorSegment: (() -> Unit)?,
+    val onEnterPictureInPicture: (() -> Unit)?,
+    val onSeek: (Long) -> Unit,
+    val onOpenComposer: () -> Unit,
+    /** 返回上一级：从选集回到设置，或收起面板 */
+    val onBack: () -> Unit,
+    /** 分享、下载、画中画会拉起别的界面，先把面板收掉 */
+    val onLeavePanel: () -> Unit,
+)
+
+/** 面板内容。外壳（圆角、宽度、背景）由 [TouchController] 按位置给。 */
 @Composable
-internal fun TouchSidePanel(
+internal fun TouchPanelContent(
     panel: TouchPanel,
+    tab: PlayerPanelTab,
+    onTabChange: (PlayerPanelTab) -> Unit,
+    form: PanelForm,
     menuState: PlayerMenuState,
-    onPlayNewVideo: (VideoListItem) -> Unit,
-    onShare: (() -> Unit)? = null,
-    onDownload: (() -> Unit)? = null,
-    onSubmitSponsorSegment: (() -> Unit)? = null,
-    /** 「画中画」入口；为 null 时不显示 */
-    onEnterPictureInPicture: (() -> Unit)? = null,
-    /** 点击分享 / 下载后收起面板；由 [TouchController] 提供 */
-    onLeavePanel: () -> Unit = {},
+    actions: PlayerExtraActions,
+    likes: DanmakuLikes,
+    composer: DanmakuComposerState,
+    callbacks: TouchPanelCallbacks,
     modifier: Modifier = Modifier,
 ) {
-    CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
-        Box(
-            modifier = modifier
-                .padding(top = 16.dp, end = 16.dp, bottom = 16.dp)
-                .width(340.dp)
-                .fillMaxHeight()
-                .clip(PanelShape)
-                .background(MaterialTheme.colorScheme.surfaceContainer, PanelShape)
-                // 面板内的空白处点击不穿透到画面手势层
-                .pointerInput(Unit) { detectTapGestures { } }
-        ) {
-            when (panel) {
-                TouchPanel.Episodes -> EpisodesPanel(menuState = menuState, onPlayNewVideo = onPlayNewVideo)
-                TouchPanel.None -> {}
-                else -> Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .verticalScroll(rememberScrollState())
-                        .padding(22.dp),
-                    verticalArrangement = Arrangement.spacedBy(20.dp),
-                ) {
-                    when (panel) {
-                        TouchPanel.Quality -> QualityPanel(menuState)
-                        TouchPanel.Speed -> SpeedPanel(menuState)
-                        TouchPanel.Danmaku -> DanmakuPanel(menuState)
-                        TouchPanel.Subtitle -> SubtitlePanel(menuState)
-                        TouchPanel.More -> MorePanel(
-                            menuState = menuState,
-                            onShare = onShare,
-                            onDownload = onDownload,
-                            onSubmitSponsorSegment = onSubmitSponsorSegment,
-                            onEnterPictureInPicture = onEnterPictureInPicture,
-                            onLeavePanel = onLeavePanel,
-                        )
-                        else -> {}
-                    }
-                }
+    if (panel == TouchPanel.Episodes) {
+        EpisodesPanel(menuState = menuState, callbacks = callbacks, modifier = modifier)
+        return
+    }
+    Column(modifier = modifier.fillMaxSize()) {
+        PanelTabRow(
+            modifier = Modifier.padding(top = 10.dp, bottom = 6.dp),
+            selected = tab,
+            onSelect = onTabChange,
+        )
+        // 换分类时滚动位置从头开始
+        key(tab) {
+            when (tab) {
+                PlayerPanelTab.Picture -> PicturePanel(form, menuState)
+                PlayerPanelTab.Speed -> SpeedPanel(form, menuState)
+                PlayerPanelTab.Audio -> AudioPanel(form, menuState, actions)
+                PlayerPanelTab.Danmaku -> DanmakuPanel(form, menuState, actions, likes, composer, callbacks)
+                PlayerPanelTab.Subtitle -> SubtitlePanel(form, menuState, actions)
+                PlayerPanelTab.Others -> OthersPanel(form, menuState, callbacks)
             }
         }
     }
 }
 
+/** 一栏或左右两栏；每栏各自滚动。 */
 @Composable
-private fun PanelTitle(text: String, modifier: Modifier = Modifier) {
-    Text(modifier = modifier, text = text, style = PlayerType.HeroPhone)
-}
-
-/** 小节：Eyebrow 标题 + 内容。 */
-@Composable
-private fun PanelSection(title: String, content: @Composable ColumnScope.() -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(
-            text = title.uppercase(),
-            style = PlayerType.Eyebrow,
-            color = MaterialTheme.colorScheme.primary,
-        )
-        content()
-    }
-}
-
-/** 滑块：Column(spacedBy 8)：Row(SpaceBetween)(名称 13sp + 数值 13sp onSurfaceVariant 等宽) + Slider。 */
-@Composable
-private fun SliderBlock(
-    name: String,
-    value: String,
-    content: @Composable () -> Unit,
+internal fun PanelColumns(
+    form: PanelForm,
+    first: @Composable ColumnScope.() -> Unit,
+    second: @Composable ColumnScope.() -> Unit,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    if (form == PanelForm.Bottom) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 22.dp),
+            horizontalArrangement = Arrangement.spacedBy(28.dp),
         ) {
-            Text(text = name, style = NameStyle)
-            Text(text = value, style = ValueStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            HalfColumn(first)
+            HalfColumn(second)
         }
-        content()
+    } else {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(start = 22.dp, end = 22.dp, bottom = 22.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            first()
+            second()
+        }
     }
 }
 
 @Composable
-private fun SwitchRow(text: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+private fun RowScope.HalfColumn(content: @Composable ColumnScope.() -> Unit) {
+    Column(
+        modifier = Modifier
+            .weight(1f)
+            .fillMaxHeight()
+            .verticalScroll(rememberScrollState())
+            .padding(bottom = 18.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+        content = content,
+    )
+}
+
+// ------------------------------------------------------------------ 画面
+
+@Composable
+private fun PicturePanel(form: PanelForm, menuState: PlayerMenuState) {
+    val context = LocalContext.current
+    PanelColumns(
+        form = form,
+        first = {
+            AspectRatioSection(menuState)
+            PanelSection(stringResource(R.string.player_ui_section_orientation)) {
+                ChipFlow {
+                    PlayerButton(
+                        text = stringResource(R.string.player_ui_rotate, menuState.orientation.rotation),
+                        icon = painterResource(R.drawable.ic_rotate_right_24),
+                        onClick = menuState::rotate,
+                    )
+                    PlayerButton(
+                        text = stringResource(R.string.player_ui_mirror),
+                        icon = painterResource(R.drawable.ic_flip_24),
+                        style = if (menuState.orientation.mirrored) {
+                            PlayerButtonStyle.Filled
+                        } else {
+                            PlayerButtonStyle.Tonal
+                        },
+                        onClick = menuState::toggleMirror,
+                    )
+                }
+                PanelNote(stringResource(R.string.player_ui_orientation_note))
+            }
+        },
+        second = {
+            if (menuState.availableResolutions.isNotEmpty()) {
+                PanelSection(stringResource(R.string.player_ui_panel_quality)) {
+                    ChoiceChips(
+                        options = menuState.availableResolutions,
+                        label = { it.getDisplayName(context) },
+                        isSelected = { it == menuState.resolution },
+                        onSelect = menuState::selectResolution,
+                    )
+                }
+            }
+            if (menuState.availableVideoCodecs.isNotEmpty()) {
+                PanelSection(stringResource(R.string.player_ui_section_codec)) {
+                    ChoiceChips(
+                        options = menuState.availableVideoCodecs,
+                        label = { it.getDisplayName(context) },
+                        isSelected = { it == menuState.videoCodec },
+                        onSelect = menuState::selectVideoCodec,
+                    )
+                }
+            }
+        },
+    )
+}
+
+@Composable
+private fun AspectRatioSection(menuState: PlayerMenuState) {
+    val context = LocalContext.current
+    PanelSection(stringResource(R.string.player_ui_section_aspect_ratio)) {
+        ChoiceChips(
+            options = AspectRatioOptions,
+            label = { it.getDisplayName(context) },
+            isSelected = { it == menuState.aspectRatio },
+            onSelect = menuState::setAspectRatio,
+        )
+    }
+}
+
+/** 画幅按设计稿的顺序排，不跟枚举的声明顺序（那是保存时用的）。 */
+internal val AspectRatioOptions = listOf(
+    VideoAspectRatio.Default,
+    VideoAspectRatio.Crop,
+    VideoAspectRatio.Stretch,
+    VideoAspectRatio.EqualWidth,
+    VideoAspectRatio.EqualHeight,
+    VideoAspectRatio.SixteenToNine,
+    VideoAspectRatio.FourToThree,
+    VideoAspectRatio.NineToSixteen,
+    VideoAspectRatio.Original,
+)
+
+// ------------------------------------------------------------------ 倍速
+
+private val BigValueStyle = TextStyle(
+    fontSize = 22.sp,
+    lineHeight = 28.sp,
+    fontWeight = FontWeight.ExtraBold,
+    fontFeatureSettings = PlayerType.TabularNum,
+)
+
+@Composable
+private fun SpeedPanel(form: PanelForm, menuState: PlayerMenuState) {
+    PanelColumns(
+        form = form,
+        first = {
+            SpeedAdjuster(menuState)
+            SpeedPresets(menuState)
+            PanelDivider()
+            PanelSwitch(
+                title = stringResource(R.string.player_ui_speed_session_only),
+                subtitle = stringResource(
+                    R.string.player_ui_speed_session_only_note,
+                    formatSpeed(LocalContext.current, menuState.speed),
+                ),
+                checked = menuState.panel.speedSessionOnly,
+                onCheckedChange = { only ->
+                    menuState.updatePanel {
+                        it.copy(
+                            speedSessionOnly = only,
+                            defaultSpeed = if (only) it.defaultSpeed else menuState.speed,
+                        )
+                    }
+                },
+            )
+        },
+        second = {
+            if (form == PanelForm.Bottom) {
+                // 下半屏左右两栏：把最常一起调的画幅、配音和增益放在倍速旁边
+                AspectRatioSection(menuState)
+                AudioLanguageSection(menuState)
+                GainSlider(menuState)
+            }
+            PanelDivider()
+            GestureSection(menuState)
+        },
+    )
+}
+
+@Composable
+private fun SpeedAdjuster(menuState: PlayerMenuState) {
+    val context = LocalContext.current
+    Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
             modifier = Modifier.weight(1f),
-            text = text,
-            style = PlayerType.Body,
+            text = stringResource(R.string.player_ui_section_speed),
+            style = PlayerType.HeroPhone,
         )
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
+        Text(
+            text = formatSpeed(context, menuState.speed),
+            style = BigValueStyle,
+            color = MaterialTheme.colorScheme.primary,
+        )
     }
-}
-
-@Composable
-private fun ChipFlow(content: @Composable () -> Unit) {
-    FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        content()
-    }
-}
-
-@Composable
-private fun RadioListItem(text: String, selected: Boolean, onClick: () -> Unit) {
-    PlayerListItem(
-        modifier = Modifier.fillMaxWidth(),
-        onClick = onClick,
-        selected = selected,
-    ) {
-        Text(text = text, style = PlayerType.BodyBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
-}
-
-// ------------------------------------------------------------------ 画质（旧 DashMenu）
-
-@Composable
-private fun QualityPanel(menuState: PlayerMenuState) {
-    val context = LocalContext.current
-    PanelTitle(stringResource(R.string.player_ui_panel_quality))
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        menuState.availableResolutions.forEach { resolution ->
-            RadioListItem(
-                text = resolution.getDisplayName(context),
-                selected = menuState.resolution == resolution,
-                onClick = { menuState.selectResolution(resolution) },
-            )
-        }
-    }
-    if (menuState.availableVideoCodecs.isNotEmpty()) {
-        PanelSection(stringResource(R.string.player_ui_section_codec)) {
-            ChipFlow {
-                menuState.availableVideoCodecs.forEach { codec ->
-                    PlayerChip(
-                        text = codec.getDisplayName(context),
-                        selected = menuState.videoCodec == codec,
-                        onClick = { menuState.selectVideoCodec(codec) },
-                    )
-                }
-            }
-        }
-    }
-    if (menuState.availableAudios.isNotEmpty()) {
-        PanelSection(stringResource(R.string.player_ui_section_audio)) {
-            ChipFlow {
-                menuState.availableAudios.forEach { audio ->
-                    PlayerChip(
-                        text = audio.getDisplayName(context),
-                        selected = menuState.audio == audio,
-                        onClick = { menuState.selectAudio(audio) },
-                    )
-                }
-            }
-        }
-    }
-}
-
-// ------------------------------------------------------------------ 倍速（旧 SpeedMenu）
-
-@Composable
-private fun SpeedPanel(menuState: PlayerMenuState) {
-    val context = LocalContext.current
-    val range = PlayerMenuState.SpeedRange
-    SliderBlock(
-        name = stringResource(R.string.player_ui_panel_speed),
-        value = formatSpeed(context, menuState.speed),
-    ) {
+        PlayerRoundButton(
+            icon = painterResource(R.drawable.ic_remove_24),
+            contentDescription = stringResource(R.string.player_ui_cd_slower),
+            onClick = { menuState.setSpeed(menuState.speed - PlaybackSpeed.STEP) },
+        )
         ExpressiveSlider(
+            modifier = Modifier.weight(1f),
             value = menuState.speed,
-            onValueChange = { menuState.setSpeed((it * 100).roundToInt() / 100f) },
-            valueRange = range,
-            // 0.25 一档
-            steps = ((range.endInclusive - range.start) / 0.25f).roundToInt() - 1,
+            onValueChange = { menuState.setSpeed(it) },
+            valueRange = PlaybackSpeed.MIN..PlaybackSpeed.MAX,
         )
+        PlayerRoundButton(
+            icon = painterResource(R.drawable.ic_add_24),
+            contentDescription = stringResource(R.string.player_ui_cd_faster),
+            onClick = { menuState.setSpeed(menuState.speed + PlaybackSpeed.STEP) },
+        )
+    }
+    PanelNote(stringResource(R.string.player_ui_speed_range_note))
+}
+
+@Composable
+private fun SpeedPresets(menuState: PlayerMenuState) {
+    val context = LocalContext.current
+    var managing by rememberSaveable { mutableStateOf(false) }
+    val presets = menuState.panel.speedPresets
+    ChipFlow {
+        presets.forEach { speed ->
+            val text = formatSpeed(context, speed)
+            if (managing) {
+                val removable = menuState.isSpeedPresetRemovable(speed)
+                PlayerButton(
+                    text = text,
+                    icon = if (removable) painterResource(R.drawable.ic_close_24) else null,
+                    style = PlayerButtonStyle.Outlined,
+                    enabled = removable,
+                    onClick = { menuState.updatePanel { it.copy(speedPresets = it.speedPresets - speed) } },
+                )
+            } else {
+                PlayerChip(
+                    text = text,
+                    selected = abs(menuState.speed - speed) < 0.001f,
+                    onClick = { menuState.setSpeed(speed) },
+                )
+            }
+        }
     }
     ChipFlow {
-        PlayerMenuState.SpeedPresets.forEach { speed ->
-            PlayerChip(
-                text = formatSpeed(context, speed),
-                selected = abs(menuState.speed - speed) < 0.001f,
-                onClick = { menuState.setSpeed(speed) },
+        if (managing) {
+            PlayerButton(
+                text = stringResource(R.string.player_ui_done),
+                icon = painterResource(R.drawable.ic_check_24),
+                onClick = { managing = false },
+            )
+            PlayerButton(
+                text = stringResource(R.string.player_ui_speed_preset_reset),
+                style = PlayerButtonStyle.Outlined,
+                onClick = { menuState.updatePanel { it.copy(speedPresets = PlaybackSpeed.DefaultPresets) } },
+            )
+        } else {
+            PlayerButton(
+                text = stringResource(R.string.player_ui_speed_preset_add),
+                icon = painterResource(R.drawable.ic_add_24),
+                enabled = presets.none { abs(it - menuState.speed) < 0.001f },
+                onClick = {
+                    val speed = menuState.speed
+                    menuState.updatePanel { it.copy(speedPresets = (it.speedPresets + speed).sorted()) }
+                },
+            )
+            PlayerButton(
+                text = stringResource(R.string.player_ui_speed_preset_manage),
+                style = PlayerButtonStyle.Outlined,
+                onClick = { managing = true },
             )
         }
     }
+    if (managing) PanelNote(stringResource(R.string.player_ui_speed_preset_note))
 }
 
-// ------------------------------------------------------------------ 选集（旧 VideoListMenu）
+@Composable
+private fun GestureSection(menuState: PlayerMenuState) {
+    val context = LocalContext.current
+    val gestures = menuState.panel.gestures
+    val update: ((PlayerGestureSettings) -> PlayerGestureSettings) -> Unit = { change ->
+        menuState.updatePanel { it.copy(gestures = change(it.gestures)) }
+    }
+    PanelSection(stringResource(R.string.player_ui_section_gesture)) {
+        PanelSwitch(
+            title = stringResource(R.string.player_ui_gesture_double_tap),
+            subtitle = stringResource(R.string.player_ui_gesture_double_tap_note, gestures.doubleTapSeconds),
+            checked = gestures.doubleTapSeek,
+            onCheckedChange = { on -> update { it.copy(doubleTapSeek = on) } },
+        )
+        if (gestures.doubleTapSeek) {
+            PanelSlider(
+                name = stringResource(R.string.player_ui_gesture_double_tap_step),
+                valueText = stringResource(R.string.player_ui_unit_seconds, gestures.doubleTapSeconds),
+                value = gestures.doubleTapSeconds.toFloat(),
+                range = 1f..180f,
+                step = 1f,
+                onValueChange = { value -> update { it.copy(doubleTapSeconds = value.roundToInt()) } },
+            )
+        }
+        PanelSwitch(
+            title = stringResource(R.string.player_ui_gesture_center_swipe),
+            checked = gestures.centerSwipeFullscreen,
+            onCheckedChange = { on -> update { it.copy(centerSwipeFullscreen = on) } },
+        )
+        PanelSwitch(
+            title = stringResource(R.string.player_ui_gesture_long_press_follow),
+            checked = gestures.longPressFollowSpeed,
+            onCheckedChange = { on -> update { it.copy(longPressFollowSpeed = on) } },
+        )
+        if (!gestures.longPressFollowSpeed) {
+            PanelSlider(
+                name = stringResource(R.string.player_ui_gesture_long_press_speed),
+                valueText = formatSpeed(context, menuState.panel.longPressSpeed),
+                value = menuState.panel.longPressSpeed,
+                range = PlaybackSpeed.MIN..PlaybackSpeed.MAX,
+                onValueChange = { value ->
+                    menuState.updatePanel { it.copy(longPressSpeed = PlaybackSpeed.snap(value)) }
+                },
+            )
+        }
+        PanelSwitch(
+            title = stringResource(R.string.player_ui_gesture_seek),
+            checked = gestures.seek,
+            onCheckedChange = { on -> update { it.copy(seek = on) } },
+        )
+        if (gestures.seek) {
+            PanelSwitch(
+                title = stringResource(R.string.player_ui_gesture_seek_by_duration),
+                subtitle = stringResource(R.string.player_ui_gesture_seek_by_duration_note),
+                checked = gestures.seekByDuration,
+                onCheckedChange = { on -> update { it.copy(seekByDuration = on) } },
+            )
+            if (!gestures.seekByDuration) {
+                PanelSlider(
+                    name = stringResource(R.string.player_ui_gesture_seek_span),
+                    valueText = stringResource(R.string.player_ui_unit_seconds, gestures.seekSpanSeconds),
+                    value = gestures.seekSpanSeconds.toFloat(),
+                    range = 1f..600f,
+                    step = 1f,
+                    onValueChange = { value -> update { it.copy(seekSpanSeconds = value.roundToInt()) } },
+                )
+            }
+            PanelSwitch(
+                title = stringResource(R.string.player_ui_gesture_seek_reverse),
+                checked = gestures.reverseSeek,
+                onCheckedChange = { on -> update { it.copy(reverseSeek = on) } },
+            )
+        }
+        PanelSwitch(
+            title = stringResource(
+                if (gestures.swapSides) {
+                    R.string.player_ui_gesture_brightness_right
+                } else {
+                    R.string.player_ui_gesture_brightness_left
+                }
+            ),
+            checked = gestures.brightness,
+            onCheckedChange = { on -> update { it.copy(brightness = on) } },
+        )
+        PanelSwitch(
+            title = stringResource(
+                if (gestures.swapSides) {
+                    R.string.player_ui_gesture_volume_left
+                } else {
+                    R.string.player_ui_gesture_volume_right
+                }
+            ),
+            checked = gestures.volume,
+            onCheckedChange = { on -> update { it.copy(volume = on) } },
+        )
+        PanelSwitch(
+            title = stringResource(R.string.player_ui_gesture_swap_sides),
+            checked = gestures.swapSides,
+            onCheckedChange = { on -> update { it.copy(swapSides = on) } },
+        )
+        PanelSwitch(
+            title = stringResource(R.string.player_ui_gesture_pinch),
+            checked = gestures.pinchZoom,
+            onCheckedChange = { on -> update { it.copy(pinchZoom = on) } },
+        )
+    }
+}
+
+// ------------------------------------------------------------------ 声音
+
+@Composable
+private fun AudioPanel(form: PanelForm, menuState: PlayerMenuState, actions: PlayerExtraActions) {
+    val context = LocalContext.current
+    val audio = menuState.panel.audio
+    PanelColumns(
+        form = form,
+        first = {
+            if (menuState.availableAudios.isNotEmpty()) {
+                PanelSection(stringResource(R.string.player_ui_section_audio)) {
+                    ChoiceChips(
+                        options = menuState.availableAudios,
+                        label = { it.getDisplayName(context) },
+                        isSelected = { it == menuState.audio },
+                        onSelect = menuState::selectAudio,
+                    )
+                }
+            }
+            AudioLanguageSection(menuState)
+            PanelSection(stringResource(R.string.player_ui_section_balance)) {
+                ChoiceChips(
+                    options = AudioBalanceLevel.entries,
+                    label = { it.getDisplayName(context) },
+                    isSelected = { it == audio.balance },
+                    onSelect = { level -> menuState.updateAudio { it.copy(balance = level) } },
+                )
+            }
+            GainSlider(menuState)
+            PanelSlider(
+                name = stringResource(R.string.player_ui_panel_volume),
+                valueText = formatPercent(menuState.volume),
+                value = menuState.volume,
+                range = 0f..1f,
+                step = 0.05f,
+                onValueChange = menuState::setVolume,
+            )
+        },
+        second = {
+            PanelSection(stringResource(R.string.player_ui_section_channel)) {
+                ChoiceChips(
+                    options = AudioChannelMode.entries,
+                    label = { it.label(context) },
+                    isSelected = { it == audio.channelMode },
+                    onSelect = { mode -> menuState.updateAudio { it.copy(channelMode = mode) } },
+                )
+            }
+            PanelSwitch(
+                title = stringResource(R.string.player_ui_skip_silence),
+                subtitle = stringResource(R.string.player_ui_skip_silence_note),
+                checked = audio.skipSilence,
+                onCheckedChange = { on -> menuState.updateAudio { it.copy(skipSilence = on) } },
+            )
+            actions.sleepTimer?.let {
+                PanelDivider()
+                SleepTimerSection(timer = it, actions = actions)
+            }
+        },
+    )
+}
+
+internal fun PlayerMenuState.updateAudio(change: (PlayerAudioEffects) -> PlayerAudioEffects) {
+    updatePanel { it.copy(audio = change(it.audio)) }
+}
+
+@Composable
+private fun AudioLanguageSection(menuState: PlayerMenuState) {
+    if (menuState.audioLanguages.size < 2) return
+    val context = LocalContext.current
+    PanelSection(stringResource(R.string.player_ui_section_audio_language)) {
+        ChoiceChips(
+            options = menuState.audioLanguages,
+            label = { it.label(context) },
+            isSelected = { it.code == menuState.audioLanguage },
+            onSelect = menuState::selectAudioLanguage,
+        )
+    }
+}
+
+@Composable
+private fun GainSlider(menuState: PlayerMenuState) {
+    val gain = menuState.panel.audio.gainPercent
+    PanelSlider(
+        name = stringResource(R.string.player_ui_audio_gain),
+        valueText = formatPercent(gain / 100f),
+        value = gain.toFloat(),
+        range = 100f..PlayerAudioEffects.MAX_GAIN.toFloat(),
+        step = PlayerAudioEffects.GAIN_STEP.toFloat(),
+        onValueChange = { value -> menuState.updateAudio { it.copy(gainPercent = value.roundToInt()) } },
+    )
+}
+
+@Composable
+private fun SleepTimerSection(timer: SleepTimerState, actions: PlayerExtraActions) {
+    val context = LocalContext.current
+    var custom by rememberSaveable { mutableStateOf(false) }
+    val isPreset = timer.minutes == 0 || timer.minutes in SleepTimerMinutes
+    val setTimer: (Int, Boolean, SleepTimerAction) -> Unit = actions::setSleepTimer
+    PanelSection(stringResource(R.string.player_ui_section_sleep_timer)) {
+        ChipFlow {
+            PlayerChip(
+                text = stringResource(R.string.player_ui_off),
+                selected = !timer.isRunning,
+                onClick = { custom = false; setTimer(0, timer.waitForEnd, timer.action) },
+            )
+            SleepTimerMinutes.forEach { minutes ->
+                PlayerChip(
+                    text = stringResource(R.string.player_ui_unit_minutes, minutes),
+                    selected = timer.minutes == minutes && !custom,
+                    onClick = { custom = false; setTimer(minutes, timer.waitForEnd, timer.action) },
+                )
+            }
+            PlayerChip(
+                text = stringResource(R.string.player_ui_sleep_custom),
+                selected = custom || !isPreset,
+                onClick = {
+                    custom = true
+                    if (!timer.isRunning) setTimer(DefaultCustomMinutes, timer.waitForEnd, timer.action)
+                },
+            )
+        }
+        if (custom || !isPreset) {
+            // 拖动时只改数字，松手才重新计时
+            var minutes by rememberSaveable(timer.minutes) { mutableStateOf(timer.minutes) }
+            Column {
+                Row(modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        modifier = Modifier.weight(1f),
+                        text = stringResource(R.string.player_ui_sleep_custom),
+                        style = PlayerType.Small,
+                    )
+                    Text(text = stringResource(R.string.player_ui_unit_minutes, minutes), style = PlayerType.Small)
+                }
+                ExpressiveSlider(
+                    value = minutes.toFloat(),
+                    onValueChange = { minutes = (it / 5).roundToInt() * 5 },
+                    valueRange = 5f..240f,
+                    onValueChangeFinished = { setTimer(minutes, timer.waitForEnd, timer.action) },
+                )
+            }
+        }
+        rememberSleepTimerText(timer)?.let { PanelNote(it) }
+        PanelSwitch(
+            title = stringResource(R.string.player_ui_sleep_wait_end),
+            checked = timer.waitForEnd,
+            onCheckedChange = { setTimer(timer.minutes, it, timer.action) },
+        )
+        PanelNote(stringResource(R.string.player_ui_sleep_action))
+        ChoiceChips(
+            options = SleepTimerAction.entries,
+            label = { it.label(context) },
+            isSelected = { it == timer.action },
+            onSelect = { setTimer(timer.minutes, timer.waitForEnd, it) },
+        )
+    }
+}
+
+private const val DefaultCustomMinutes = 90
+
+// ------------------------------------------------------------------ 其他
+
+@Composable
+private fun OthersPanel(form: PanelForm, menuState: PlayerMenuState, callbacks: TouchPanelCallbacks) {
+    val context = LocalContext.current
+    PanelColumns(
+        form = form,
+        first = {
+            PanelSection(stringResource(R.string.player_ui_section_play_mode)) {
+                ChoiceChips(
+                    options = PlayMode.entries,
+                    label = { it.getDisplayName(context) },
+                    isSelected = { it == menuState.playMode },
+                    onSelect = menuState::setPlayMode,
+                )
+            }
+            PanelSwitch(
+                title = stringResource(R.string.player_ui_section_debug_info),
+                checked = menuState.showDebugInfo,
+                onCheckedChange = menuState::setShowDebugInfo,
+            )
+        },
+        second = {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                callbacks.onEnterPictureInPicture?.let {
+                    LeaveRow(R.drawable.ic_picture_in_picture_alt_24, R.string.player_ui_action_picture_in_picture, callbacks, it)
+                }
+                callbacks.onShare?.let {
+                    LeaveRow(R.drawable.ic_share_24, R.string.player_ui_action_share, callbacks, it)
+                }
+                callbacks.onDownload?.let {
+                    LeaveRow(R.drawable.ic_download_24, R.string.player_ui_action_download, callbacks, it)
+                }
+                callbacks.onSubmitSponsorSegment?.let {
+                    LeaveRow(R.drawable.ic_flag_24, R.string.player_ui_action_submit_sponsor_segment, callbacks, it)
+                }
+            }
+        },
+    )
+}
+
+@Composable
+private fun LeaveRow(iconRes: Int, labelRes: Int, callbacks: TouchPanelCallbacks, onClick: () -> Unit) {
+    PanelActionRow(
+        icon = painterResource(iconRes),
+        title = stringResource(labelRes),
+        onClick = { callbacks.onLeavePanel(); onClick() },
+    )
+}
+
+// ------------------------------------------------------------------ 选集
 
 @Composable
 private fun EpisodesPanel(
     menuState: PlayerMenuState,
-    onPlayNewVideo: (VideoListItem) -> Unit,
+    callbacks: TouchPanelCallbacks,
+    modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
     val list = menuState.videoList
@@ -307,16 +758,31 @@ private fun EpisodesPanel(
     }
 
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
+        modifier = modifier.fillMaxSize(),
         state = listState,
         contentPadding = PaddingValues(22.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         item(key = "title", contentType = "title") {
-            PanelTitle(
-                modifier = Modifier.padding(bottom = 18.dp),
-                text = stringResource(R.string.player_ui_episodes),
-            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    modifier = Modifier.weight(1f),
+                    text = stringResource(R.string.player_ui_episodes),
+                    style = PlayerType.HeroPhone,
+                )
+                PlayerRoundButton(
+                    icon = painterResource(R.drawable.ic_close_24),
+                    contentDescription = stringResource(R.string.player_ui_cd_back),
+                    size = 36.dp,
+                    onClick = callbacks.onBack,
+                )
+            }
         }
         items(items = list, key = { it.lazyKey }, contentType = { it.lazyContentType() }) { item ->
             if (item is VideoListUgcEpisodeTitle) {
@@ -330,7 +796,7 @@ private fun EpisodesPanel(
                 val selected = item is VideoListItemData && item.cid == menuState.currentVideoCid
                 PlayerListItem(
                     modifier = Modifier.fillMaxWidth(),
-                    onClick = { if (!selected) onPlayNewVideo(item) },
+                    onClick = { if (!selected) callbacks.onPlayNewVideo(item) },
                     selected = selected,
                 ) {
                     Text(
@@ -340,281 +806,6 @@ private fun EpisodesPanel(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-            }
-        }
-    }
-}
-
-// ------------------------------------------------------------------ 弹幕（旧 DanmakuMenu）
-
-private val TouchDanmakuTypes = listOf(DanmakuType.Rolling, DanmakuType.Top, DanmakuType.Bottom)
-
-@Composable
-private fun DanmakuPanel(menuState: PlayerMenuState) {
-    val context = LocalContext.current
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        PanelTitle(stringResource(R.string.player_ui_panel_danmaku))
-        Switch(checked = menuState.danmakuEnabled, onCheckedChange = { menuState.setDanmakuEnabled(it) })
-    }
-    ChipFlow {
-        TouchDanmakuTypes.forEach { type ->
-            PlayerChip(
-                text = stringResource(
-                    when (type) {
-                        DanmakuType.Top -> R.string.player_ui_danmaku_type_top
-                        DanmakuType.Bottom -> R.string.player_ui_danmaku_type_bottom
-                        else -> R.string.player_ui_danmaku_type_rolling
-                    }
-                ),
-                selected = menuState.isDanmakuTypeShown(type),
-                onClick = { menuState.toggleDanmakuType(type) },
-            )
-        }
-    }
-    ChipFlow {
-        DanmakuLaneDensity.entries.forEach { density ->
-            PlayerChip(
-                text = stringResource(
-                    when (density) {
-                        DanmakuLaneDensity.Sparse -> R.string.player_ui_danmaku_density_sparse
-                        DanmakuLaneDensity.Standard -> R.string.player_ui_danmaku_density_standard
-                        DanmakuLaneDensity.Dense -> R.string.player_ui_danmaku_density_dense
-                    }
-                ),
-                selected = menuState.danmakuLaneDensity == density,
-                onClick = { menuState.setDanmakuLaneDensity(density) },
-            )
-        }
-    }
-    SliderBlock(
-        name = stringResource(R.string.player_ui_danmaku_opacity),
-        value = formatPercent(menuState.danmakuOpacity),
-    ) {
-        ExpressiveSlider(
-            value = menuState.danmakuOpacity,
-            onValueChange = { menuState.setDanmakuOpacity(it) },
-            valueRange = 0f..1f,
-        )
-    }
-    SliderBlock(
-        name = stringResource(R.string.player_ui_danmaku_area),
-        value = formatDanmakuArea(context, menuState.danmakuArea),
-    ) {
-        // 1/4 屏、1/2 屏、3/4 屏、全屏
-        ExpressiveSlider(
-            value = menuState.danmakuArea,
-            onValueChange = { menuState.setDanmakuArea(it) },
-            valueRange = 0.25f..1f,
-            steps = 2,
-        )
-    }
-    SliderBlock(
-        name = stringResource(R.string.player_ui_danmaku_size),
-        value = formatPercent(menuState.danmakuScale),
-    ) {
-        ExpressiveSlider(
-            value = menuState.danmakuScale,
-            onValueChange = { menuState.setDanmakuScale((it * 100).roundToInt() / 100f) },
-            valueRange = 0.5f..2f,
-        )
-    }
-    SwitchRow(
-        text = stringResource(R.string.player_ui_danmaku_mask),
-        checked = menuState.danmakuMask,
-        onCheckedChange = { menuState.setDanmakuMask(it) },
-    )
-    SliderBlock(
-        name = stringResource(R.string.player_ui_danmaku_filter_level),
-        value = stringResource(R.string.player_ui_danmaku_filter_level_value, menuState.danmakuFilterLevel),
-    ) {
-        ExpressiveSlider(
-            value = menuState.danmakuFilterLevel.toFloat(),
-            onValueChange = { menuState.setDanmakuFilterLevel(it.roundToInt()) },
-            valueRange = 0f..10f,
-        )
-    }
-}
-
-// ------------------------------------------------------------------ 字幕（来自电视 ClosedCaptionMenu）
-
-@Composable
-private fun SubtitlePanel(menuState: PlayerMenuState) {
-    PanelTitle(stringResource(R.string.player_ui_panel_subtitle))
-    if (menuState.subtitleTracks.isEmpty()) {
-        Text(
-            text = stringResource(R.string.player_ui_subtitle_empty),
-            style = PlayerType.Body,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    } else {
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            menuState.subtitleTracks.forEach { subtitle ->
-                RadioListItem(
-                    text = subtitle.langDoc,
-                    selected = subtitle.id == menuState.subtitleId,
-                    onClick = { menuState.selectSubtitle(subtitle) },
-                )
-            }
-        }
-    }
-    val fontSize = menuState.subtitleFontSize.value.roundToInt()
-    SliderBlock(
-        name = stringResource(R.string.player_ui_subtitle_size),
-        value = stringResource(R.string.player_ui_unit_sp, fontSize),
-    ) {
-        ExpressiveSlider(
-            value = fontSize.toFloat(),
-            onValueChange = { menuState.setSubtitleFontSize(it.roundToInt().sp) },
-            valueRange = 12f..48f,
-        )
-    }
-    SliderBlock(
-        name = stringResource(R.string.player_ui_subtitle_background),
-        value = formatPercent(menuState.subtitleBackgroundOpacity),
-    ) {
-        ExpressiveSlider(
-            value = menuState.subtitleBackgroundOpacity,
-            onValueChange = { menuState.setSubtitleBackgroundOpacity(it) },
-            valueRange = 0f..1f,
-        )
-    }
-    val padding = menuState.subtitleBottomPadding.value.roundToInt()
-    SliderBlock(
-        name = stringResource(R.string.player_ui_subtitle_padding),
-        value = stringResource(R.string.player_ui_unit_dp, padding),
-    ) {
-        ExpressiveSlider(
-            value = padding.toFloat(),
-            onValueChange = { menuState.setSubtitleBottomPadding(it.roundToInt().dp) },
-            valueRange = 0f..48f,
-        )
-    }
-}
-
-// ------------------------------------------------------------------ 更多（旧 MoreMenu + 画面比例）
-
-/** 更多面板里的动作行（分享 / 下载）：图标 + 名称，整行可点。 */
-@Composable
-private fun MoreActionRow(
-    icon: Painter,
-    text: String,
-    onClick: () -> Unit,
-) {
-    PlayerListItem(modifier = Modifier.fillMaxWidth(), onClick = onClick) {
-        // 行内已经有文字标签，图标不再单独描述一遍
-        Icon(
-            painter = icon,
-            contentDescription = null,
-            modifier = Modifier.size(20.dp),
-        )
-        Text(text = text, style = PlayerType.BodyBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
-}
-
-@Composable
-private fun MorePanel(
-    menuState: PlayerMenuState,
-    onShare: (() -> Unit)?,
-    onDownload: (() -> Unit)?,
-    onSubmitSponsorSegment: (() -> Unit)?,
-    onEnterPictureInPicture: (() -> Unit)?,
-    /** 点击会离开播放器的动作后先收起面板，避免系统选择器 / 下载弹窗盖在开着侧的面板上 */
-    onLeavePanel: () -> Unit,
-) {
-    val context = LocalContext.current
-    PanelTitle(stringResource(R.string.player_ui_panel_more))
-    // 会离开全屏播放器的动作放在面板最上面
-    if (onEnterPictureInPicture != null) {
-        PanelSection(stringResource(R.string.player_ui_section_playback)) {
-            MoreActionRow(
-                icon = painterResource(R.drawable.ic_picture_in_picture_alt_24),
-                text = stringResource(R.string.player_ui_action_picture_in_picture),
-                onClick = {
-                    onLeavePanel()
-                    onEnterPictureInPicture()
-                },
-            )
-        }
-    }
-    // 分享 / 下载会拉起系统界面，同样放在面板上半部分
-    if (onShare != null || onDownload != null) {
-        PanelSection(stringResource(R.string.player_ui_section_share_download)) {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                if (onShare != null) {
-                    MoreActionRow(
-                        icon = painterResource(R.drawable.ic_share_24),
-                        text = stringResource(R.string.player_ui_action_share),
-                        onClick = { onLeavePanel(); onShare() },
-                    )
-                }
-                if (onDownload != null) {
-                    MoreActionRow(
-                        icon = painterResource(R.drawable.ic_download_24),
-                        text = stringResource(R.string.player_ui_action_download),
-                        onClick = { onLeavePanel(); onDownload() },
-                    )
-                }
-            }
-        }
-    }
-    if (onSubmitSponsorSegment != null) {
-        PanelSection(stringResource(R.string.player_ui_section_sponsor_block)) {
-            MoreActionRow(
-                icon = painterResource(R.drawable.ic_flag_24),
-                text = stringResource(R.string.player_ui_action_submit_sponsor_segment),
-                onClick = { onLeavePanel(); onSubmitSponsorSegment() },
-            )
-        }
-    }
-    PanelSection(stringResource(R.string.player_ui_section_play_mode)) {
-        ChipFlow {
-            PlayMode.entries.forEach { mode ->
-                PlayerChip(
-                    text = mode.getDisplayName(context),
-                    selected = menuState.playMode == mode,
-                    onClick = { menuState.setPlayMode(mode) },
-                )
-            }
-        }
-    }
-    // 播放器自身的音量：与系统音量（右半屏竖滑、侧键）互不影响
-    PanelSection(stringResource(R.string.player_ui_section_volume)) {
-        SliderBlock(
-            name = stringResource(R.string.player_ui_panel_volume),
-            value = formatPercent(menuState.volume),
-        ) {
-            ExpressiveSlider(
-                value = menuState.volume,
-                onValueChange = { menuState.setVolume((it * 20).roundToInt() / 20f) },
-                valueRange = 0f..1f,
-                // 5% 一档
-                steps = 19,
-            )
-        }
-    }
-    PanelSection(stringResource(R.string.player_ui_section_aspect_ratio)) {
-        ChipFlow {
-            VideoAspectRatio.entries.forEach { ratio ->
-                PlayerChip(
-                    text = ratio.getDisplayName(context),
-                    selected = menuState.aspectRatio == ratio,
-                    onClick = { menuState.setAspectRatio(ratio) },
-                )
-            }
-        }
-    }
-    PanelSection(stringResource(R.string.player_ui_section_debug_info)) {
-        ChipFlow {
-            listOf(true, false).forEach { show ->
-                PlayerChip(
-                    text = stringResource(if (show) R.string.player_ui_on else R.string.player_ui_off),
-                    selected = menuState.showDebugInfo == show,
-                    onClick = { menuState.setShowDebugInfo(show) },
-                )
             }
         }
     }

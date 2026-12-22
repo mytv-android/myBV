@@ -22,13 +22,18 @@ import androidx.compose.ui.unit.TextUnit
 import dev.aaa1115910.biliapi.entity.video.Subtitle
 import com.github.mytv.bv.player.danmaku.DanmakuLaneDensity
 import com.github.mytv.bv.player.entity.Audio
+import com.github.mytv.bv.player.entity.AudioLanguage
 import com.github.mytv.bv.player.entity.DanmakuType
 import com.github.mytv.bv.player.entity.PlayMode
+import com.github.mytv.bv.player.entity.PlaybackSpeed
+import com.github.mytv.bv.player.entity.PlayerPanelSettings
 import com.github.mytv.bv.player.entity.Resolution
 import com.github.mytv.bv.player.entity.VideoAspectRatio
 import com.github.mytv.bv.player.entity.VideoCodec
 import com.github.mytv.bv.player.entity.VideoListItem
+import com.github.mytv.bv.player.entity.VideoOrientation
 import com.github.mytv.bv.player.entity.VideoPlayerConfigData
+import kotlin.math.abs
 
 /**
  * 播放器菜单的统一状态（第 11 节第 5 条）：分辨率、编码、音质、倍速、画面比例、
@@ -47,6 +52,14 @@ class PlayerMenuState internal constructor() {
     internal var config: VideoPlayerConfigData by mutableStateOf(VideoPlayerConfigData())
     internal var handlers: PlayerMenuHandlers? = null
 
+    /** 面板里新增的一组偏好。改动当场生效，同时交给调用方保存。 */
+    var panel: PlayerPanelSettings by mutableStateOf(PlayerPanelSettings())
+        internal set
+
+    /** 旋转和镜像，只管这次播放 */
+    var orientation: VideoOrientation by mutableStateOf(VideoOrientation())
+        internal set
+
     // ---------- 画面 / 音频 ----------
     /** 可选分辨率，从高到低。 */
     val availableResolutions: List<Resolution> get() = config.availableResolutions.sortedByDescending { it.code }
@@ -58,6 +71,16 @@ class PlayerMenuState internal constructor() {
     val availableAudios: List<Audio> get() = config.availableAudio.sortedByDescending { it.ordinal }
     val audio: Audio get() = config.currentAudio
     val speed: Float get() = config.currentVideoSpeed
+
+    /** 长按时用的倍速 */
+    val longPressSpeed: Float
+        get() = if (panel.gestures.longPressFollowSpeed) {
+            (speed * 2).coerceAtMost(PlaybackSpeed.MAX)
+        } else {
+            panel.longPressSpeed
+        }
+    val audioLanguages: List<AudioLanguage> get() = config.availableAudioLanguages
+    val audioLanguage: String get() = config.currentAudioLanguage
     /** 播放器自身的音量（0..1），与系统音量独立 */
     val volume: Float get() = config.currentVideoVolume
     val aspectRatio: VideoAspectRatio get() = config.currentVideoAspectRatio
@@ -72,9 +95,15 @@ class PlayerMenuState internal constructor() {
     val danmakuLaneDensity: DanmakuLaneDensity get() = config.currentDanmakuLaneDensity
     val danmakuFilterLevel: Int get() = config.currentDanmakuFilterLevel
 
+    /** 滚动弹幕飘过一屏的时长倍数，越大越慢 */
+    val danmakuDuration: Float get() = config.currentDanmakuRollingDurationFactor
+
     // ---------- 字幕 ----------
     val subtitleTracks: List<Subtitle> get() = config.availableSubtitleTracks
     val subtitleId: Long get() = config.currentSubtitleId
+    val secondarySubtitleId: Long get() = config.currentSecondarySubtitleId
+    val subtitleOffsetMs: Long get() = config.subtitleOffsetMs
+    val subtitleError: String? get() = config.subtitleError
     val subtitleFontSize: TextUnit get() = config.currentSubtitleFontSize
     val subtitleBackgroundOpacity: Float get() = config.currentSubtitleBackgroundOpacity
     val subtitleBottomPadding: Dp get() = config.currentSubtitleBottomPadding
@@ -102,7 +131,36 @@ class PlayerMenuState internal constructor() {
     }
 
     fun setSpeed(speed: Float) {
-        handlers?.onPlaySpeedChange?.invoke(speed)
+        val target = PlaybackSpeed.snap(speed)
+        handlers?.onPlaySpeedChange?.invoke(target)
+        if (!panel.speedSessionOnly) updatePanel { it.copy(defaultSpeed = target) }
+    }
+
+    /** 1 倍、默认倍速和长按倍速不能从常用里删掉 */
+    internal fun isSpeedPresetRemovable(speed: Float): Boolean =
+        listOf(1f, panel.defaultSpeed, panel.longPressSpeed).none { abs(it - speed) < 0.001f }
+
+    fun updatePanel(transform: (PlayerPanelSettings) -> PlayerPanelSettings) {
+        val next = transform(panel)
+        if (next == panel) return
+        panel = next
+        handlers?.onPanelSettingsChange?.invoke(next)
+    }
+
+    internal fun rotate() {
+        orientation = orientation.copy(rotation = (orientation.rotation + 90) % 360)
+    }
+
+    internal fun toggleMirror() {
+        orientation = orientation.copy(mirrored = !orientation.mirrored)
+    }
+
+    fun selectAudioLanguage(language: AudioLanguage) {
+        handlers?.onAudioLanguageChange?.invoke(language)
+    }
+
+    fun setDanmakuDuration(factor: Float) {
+        handlers?.onDanmakuDurationChange?.invoke(factor)
     }
 
     /** 播放器自身音量（0..1），与系统音量独立 */
@@ -185,15 +243,6 @@ class PlayerMenuState internal constructor() {
     fun setShowDebugInfo(show: Boolean) {
         handlers?.onShowDebugInfoChange?.invoke(show)
     }
-
-    companion object {
-        /** 倍速常用值（触摸端标签、电视端选项）。 */
-        val SpeedPresets: List<Float> =
-            listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f, 2.25f, 2.5f, 2.75f, 3f)
-
-        /** 触摸端倍速滑块范围。 */
-        val SpeedRange: ClosedFloatingPointRange<Float> = 0.5f..3f
-    }
 }
 
 /** 菜单写入时的处理（播放器侧逻辑 + 调用方回调），由 [BvPlayerScreen] 绑定。 */
@@ -219,6 +268,9 @@ internal class PlayerMenuHandlers(
     val onSubtitleBottomPaddingChange: (Dp) -> Unit,
     val onPlayModeChange: (PlayMode) -> Unit,
     val onShowDebugInfoChange: (Boolean) -> Unit,
+    val onPanelSettingsChange: (PlayerPanelSettings) -> Unit,
+    val onAudioLanguageChange: (AudioLanguage) -> Unit,
+    val onDanmakuDurationChange: (Float) -> Unit,
 )
 
 /** 创建一个 [PlayerMenuState]，传给 [BvPlayerScreen] 的 `menuState` 参数。 */

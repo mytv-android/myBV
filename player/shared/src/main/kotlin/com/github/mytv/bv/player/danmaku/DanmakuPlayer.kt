@@ -131,6 +131,11 @@ internal class DanmakuPlayer(private val view: DanmakuView) {
         actionHandler.obtainMessage(MSG_OP_SEEK, positionMs.toDouble()).sendToTarget()
     }
 
+    /** 主线程调用 */
+    fun holdAt(x: Float, y: Float, slop: Float): DanmakuHold? = engine.holdAt(x, y, slop)
+
+    fun releaseHold() = engine.releaseHold()
+
     fun draw(canvas: Canvas, rawPositionMs: Long, isPlaying: Boolean, playbackSpeed: Float, config: DanmakuConfig) {
         if (released) return
         if (!config.enabled) {
@@ -290,7 +295,10 @@ internal class DanmakuPlayer(private val view: DanmakuView) {
                             oldCfg.allowScroll != newCfg.allowScroll ||
                             oldCfg.allowTop != newCfg.allowTop ||
                             oldCfg.allowBottom != newCfg.allowBottom ||
-                            oldCfg.minLevel != newCfg.minLevel
+                            oldCfg.minLevel != newCfg.minLevel ||
+                            oldCfg.lineHeight != newCfg.lineHeight ||
+                            oldCfg.mergeDuplicates != newCfg.mergeDuplicates ||
+                            oldCfg.filter != newCfg.filter
                         if (layoutChanged) {
                             engine.seekTo(engine.currentPositionMs())
                         }

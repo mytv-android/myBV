@@ -12,6 +12,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSource
+import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
@@ -38,8 +39,8 @@ import com.github.mytv.bv.player.PlayerHttpClient
 import com.github.mytv.bv.player.VideoPlayerOptions
 import com.github.mytv.bv.player.audio.VolumeBalanceAudioProcessor
 import com.github.mytv.bv.player.cdn.FrequentBufferingDetector
-import com.github.mytv.bv.player.entity.AudioBalanceLevel
 import com.github.mytv.bv.player.entity.AudioLoudness
+import com.github.mytv.bv.player.entity.PlayerAudioEffects
 import com.github.mytv.bv.player.impl.exo.hevc.HevcInitGuardDataSource
 import com.github.mytv.bv.player.impl.exo.prefetch.SponsorLandingCache
 import com.github.mytv.bv.player.playback.SurfaceRecreateCompatHolder
@@ -146,15 +147,10 @@ class ExoMediaPlayer(
     private var skipSilenceEnabled = options.enableSkipSilence
 
     /**
-     * 音量均衡处理器：只有开启挡位时才创建并插入音频渲染链，关闭时整条链路与原来完全一致。
-     * 没有元数据时处理器内部旁路（整块搬运），不会改变音量。
+     * 音量均衡、增益和声道处理器。播放中随时能开，所以始终在音频渲染链里；
+     * 全部关闭时处理器内部旁路（整块搬运），不会改变声音。
      */
-    private val volumeBalanceProcessor: VolumeBalanceAudioProcessor? =
-        if (options.audioBalanceLevel != AudioBalanceLevel.Off) {
-            VolumeBalanceAudioProcessor(options.audioBalanceLevel)
-        } else {
-            null
-        }
+    private val volumeBalanceProcessor = VolumeBalanceAudioProcessor(options.audioBalanceLevel)
 
     init {
         initPlayer()
@@ -256,7 +252,10 @@ class ExoMediaPlayer(
         val video = videoCandidates.candidateAt(candidateIndex)
         val audio = audioCandidates.candidateAt(candidateIndex)
         if (video == null && audio == null) return null
-        val progressiveFactory = if (video?.isHlsUrl() == false || audio?.isHlsUrl() == false) {
+        val progressiveFactory = if ((video ?: audio)?.isLocalUrl() == true) {
+            // 离线缓存的本地文件：不走网络，也不需要提前缓存跳转落点
+            DefaultDataSource.Factory(context)
+        } else if (video?.isHlsUrl() == false || audio?.isHlsUrl() == false) {
             val cache = SponsorLandingCache(playbackHttpClient, landingRequestHeaders)
             sponsorLandingCache = cache
             cache.wrap(dataSourceFactory)
@@ -273,6 +272,9 @@ class ExoMediaPlayer(
         getOrNull(index) ?: lastOrNull()
 
     private fun String.isHlsUrl() = substringBefore('?').trim().endsWith(".m3u8", ignoreCase = true)
+
+    private fun String.isLocalUrl() =
+        startsWith("/") || startsWith("file:", ignoreCase = true) || startsWith("content:", ignoreCase = true)
 
     private fun createMediaSource(url: String, progressiveFactory: DataSource.Factory): MediaSource {
         return if (url.isHlsUrl()) {
@@ -428,7 +430,14 @@ class ExoMediaPlayer(
     }
 
     override fun setAudioLoudness(loudness: AudioLoudness?) {
-        volumeBalanceProcessor?.setLoudness(loudness)
+        volumeBalanceProcessor.setLoudness(loudness)
+    }
+
+    override fun setAudioEffects(effects: PlayerAudioEffects) {
+        volumeBalanceProcessor.setLevel(effects.balance)
+        volumeBalanceProcessor.setBoost(effects.gainPercent / 100.0)
+        volumeBalanceProcessor.setChannelMode(effects.channelMode)
+        setSkipSilenceEnabled(effects.skipSilence)
     }
 
     override val isLive: Boolean
@@ -727,23 +736,22 @@ class ExoMediaPlayer(
  * media3 的 `DefaultRenderersFactory.createRenderers` 只调用一次 [buildAudioSink]，
  * 并把同一个 sink 同时交给 `MediaCodecAudioRenderer` 和扩展的 `FfmpegAudioRenderer`，
  * 所以这个覆盖对硬解与 FFmpeg 音频软解两条分支都生效。
- * 处理器为 null（关闭挡位）时不设置 audio processors，链路与原来一致。
  */
 @OptIn(UnstableApi::class)
 private class BvRenderersFactory(
     context: Context,
-    private val volumeBalanceProcessor: VolumeBalanceAudioProcessor?
+    private val volumeBalanceProcessor: VolumeBalanceAudioProcessor
 ) : DefaultRenderersFactory(context) {
     override fun buildAudioSink(
         context: Context,
         enableFloatOutput: Boolean,
         enableAudioTrackPlaybackParams: Boolean
     ): AudioSink {
-        val builder = DefaultAudioSink.Builder(context)
+        return DefaultAudioSink.Builder(context)
             .setEnableFloatOutput(enableFloatOutput)
             .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
-        volumeBalanceProcessor?.let { builder.setAudioProcessors(arrayOf(it)) }
-        return builder.build()
+            .setAudioProcessors(arrayOf(volumeBalanceProcessor))
+            .build()
     }
 
     /**

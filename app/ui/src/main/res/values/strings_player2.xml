@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="player2_danmaku_closed">UP 主已关闭弹幕</string>
+    <string name="player2_danmaku_send">发弹幕</string>
+    <string name="player2_danmaku_send_at">发在 %1$s</string>
+    <string name="player2_danmaku_time_likes">%1$s · %2$d 赞</string>
+    <string name="player2_danmaku_seek">跳到这里</string>
+    <string name="player2_danmaku_like">点赞</string>
+    <string name="player2_danmaku_unlike">取消点赞</string>
+    <string name="player2_danmaku_block">屏蔽</string>
+    <string name="player2_danmaku_blocked">已屏蔽</string>
+    <string name="player2_danmaku_report">举报</string>
+    <string name="player2_danmaku_reported">已提交举报</string>
+    <string name="player2_danmaku_recall">撤回</string>
+    <string name="player2_danmaku_recall_title">撤回这条弹幕</string>
+    <string name="player2_danmaku_recalled">已撤回</string>
+    <string name="player2_danmaku_no_id">这条弹幕刚发出去，还没拿到编号，重新打开视频后再撤回</string>
+    <string name="player2_subtitle_open">打开本地字幕</string>
+    <string name="player2_subtitle_save">把字幕存成文件</string>
+    <string name="player2_subtitle_nothing">先打开一条字幕，再存成文件</string>
+    <string name="player2_sleep_paused">睡眠定时到了，已暂停</string>
+
+    <string name="files_read_failed">文件读不出来</string>
+    <string name="files_too_large">文件超过 %1$d MB，打不开</string>
+    <string name="files_no_picker">这台设备没有文件选择器</string>
+    <string name="files_saved">已保存</string>
+    <string name="files_saved_to">已存到 %1$s</string>
+    <string name="files_save_failed">没存上，换个位置再试</string>
+    <string name="files_pick_storage">选一个存储</string>
+    <string name="files_internal">本机</string>
+    <string name="files_system_picker">用系统的文件选择器</string>
+    <string name="files_up">上一级</string>
+    <string name="files_empty">这里没有能打开的文件，支持 %1$s</string>
+
+    <string name="settings_play_speed_desc">点常用倍速，或者拖动微调。常用倍速在播放器的倍速面板里增删</string>
+    <string name="settings_play_speed_session">倍速只用于这次播放</string>
+    <string name="settings_play_speed_session_desc">关掉后，在播放器里改倍速会同时改默认倍速</string>
+    <string name="settings_play_long_press_speed_desc">触屏长按画面、电视长按确认键都用它</string>
+    <string name="settings_play_long_press_follow_desc">开着时不用上面的长按倍速</string>
+    <string name="settings_play_gain_desc" formatted="false">原声是 100%，调太高会破音</string>
+    <string name="settings_play_channel_desc">只对双声道的声音起作用</string>
+    <string name="settings_play_gestures">触屏手势</string>
+    <string name="settings_play_gesture_swap_desc">默认左边亮度，右边音量</string>
+    <string name="settings_play_gesture_brightness">上下滑调亮度</string>
+    <string name="settings_play_gesture_volume">上下滑调音量</string>
+    <string name="settings_play_gesture_seconds">%1$d 秒</string>
+    <string name="settings_play_gesture_double_tap_off">关着时，双击哪里都是暂停</string>
+    <string name="settings_play_subtitle_policy">打开视频时的字幕</string>
+    <string name="settings_play_subtitle_off">关闭字幕</string>
+    <string name="settings_play_subtitle_manual">优先人工字幕</string>
+    <string name="settings_play_subtitle_no_ai">不用 AI 字幕</string>
+    <string name="settings_play_subtitle_muted">静音时才用 AI 字幕</string>
+    <string name="settings_subtitle_preview">下潜到四十米，光就只剩蓝色了</string>
+    <string name="settings_play_sleep_wait_desc">睡眠定时到点后，先放完正在看的</string>
+</resources>

@@ -2,7 +2,6 @@ package dev.aaa1115910.bilisubtitle
 
 import dev.aaa1115910.bilisubtitle.entity.BiliSubtitle
 import dev.aaa1115910.bilisubtitle.entity.BiliSubtitleItem
-import dev.aaa1115910.bilisubtitle.entity.SrtSubtitleItem
 import dev.aaa1115910.bilisubtitle.entity.SubtitleItem
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -31,18 +30,13 @@ object SubtitleEncoder {
         return Json.encodeToString(bccSubtitle)
     }
 
-    fun encodeToSrt(subtitles: List<SubtitleItem>): String {
-        var result = ""
-        subtitles.forEachIndexed { index, data ->
-            val srtSubtitleItem = SrtSubtitleItem(
-                index = index + 1,
-                from = data.from.getSrtTime(),
-                to = data.to.getSrtTime(),
-                content = data.content.replace("\n","\\n")
-            )
-            if (index != 0) result += "\n"
-            result += srtSubtitleItem.toRaw()
+    fun encodeToSrt(subtitles: List<SubtitleItem>): String = buildString {
+        subtitles.forEachIndexed { index, item ->
+            append(index + 1).append('\n')
+            append(item.from.getSrtTime()).append(" --> ").append(item.to.getSrtTime()).append('\n')
+            // 空行是 SRT 的分段符，内容里的空行要去掉
+            item.content.lines().filter { it.isNotBlank() }.forEach { append(it).append('\n') }
+            append('\n')
         }
-        return result
     }
 }

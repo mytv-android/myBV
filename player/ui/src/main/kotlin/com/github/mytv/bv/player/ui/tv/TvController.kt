@@ -86,17 +86,19 @@ import com.github.mytv.bv.player.entity.LocalVideoPlayerStateData
 import com.github.mytv.bv.player.entity.LocalVideoPlayerVideoInfoData
 import com.github.mytv.bv.player.entity.LocalVideoPlayerVideoShotData
 import com.github.mytv.bv.player.entity.PlayerLongPressAction
-import com.github.mytv.bv.player.ui.BottomSubtitle
 import com.github.mytv.bv.player.ui.BufferingTip
 import com.github.mytv.bv.player.ui.KeyedSideEffect
 import com.github.mytv.bv.player.ui.PaidRequireTip
 import com.github.mytv.bv.player.ui.PlayErrorTip
 import com.github.mytv.bv.player.ui.PlayerController
 import com.github.mytv.bv.player.ui.PlayerDebugInfoText
+import com.github.mytv.bv.player.ui.PlayerExtraActions
+import com.github.mytv.bv.player.ui.PlayerPanelTab
 import com.github.mytv.bv.player.ui.PreviewTip
 import com.github.mytv.bv.player.ui.R
 import com.github.mytv.bv.player.ui.WatchingCountBadge
 import com.github.mytv.bv.player.ui.SeekPreviewRow
+import com.github.mytv.bv.player.ui.SubtitleLayer
 import com.github.mytv.bv.player.ui.design.BottomProgressBar
 import com.github.mytv.bv.player.ui.design.BvKey
 import com.github.mytv.bv.player.ui.design.CinemaScrim
@@ -109,7 +111,9 @@ import com.github.mytv.bv.player.ui.design.onBvKeyUp
 import com.github.mytv.bv.player.ui.design.rememberSponsorProgressRanges
 import com.github.mytv.bv.player.ui.formatSpeed
 import com.github.mytv.bv.player.ui.nextAfter
+import com.github.mytv.bv.player.ui.rememberDanmakuLikes
 import com.github.mytv.bv.player.ui.rememberPartLabel
+import com.github.mytv.bv.player.ui.rememberSleepTimerText
 import com.github.mytv.bv.util.fInfo
 import com.github.mytv.bv.util.formatHourMinSec
 import com.github.mytv.bv.util.requestFocus
@@ -134,9 +138,12 @@ private val SubtitleLineStyle = TextStyle(fontSize = 12.sp, lineHeight = 16.sp)
 /** 电视远看，高能曲线比触屏略高。 */
 private val TvHighEnergyHeight = 16.dp
 
-/** 菜单 / 选集面板打开时，控制层右边让出的宽度（第 9.4 节：end 340）。 */
-private val ControlsEndWithPanel = 340.dp
+/** 菜单 / 选集面板打开时，控制层右边让出的宽度。 */
+private val ControlsEndWithPanel = 420.dp
 private val ControlsEnd = 48.dp
+
+/** 控制层出现时字幕抬到时间行上面 */
+private val ControlsHeight = 124.dp
 
 /** 调试信息上边距：标题块从 top 27dp 起（标题 26sp + 副标题 16sp，底边约 69dp），再留 11dp。 */
 private val DebugInfoTop = 80.dp
@@ -174,6 +181,8 @@ internal fun TvController(
     content: @Composable BoxScope.() -> Unit,
     /** 「画中画」入口；为 null 时不显示 */
     onEnterPictureInPicture: (() -> Unit)? = null,
+    /** 要靠调用方完成的动作（发弹幕、第二字幕、睡眠定时……） */
+    actions: PlayerExtraActions = remember { PlayerExtraActions() },
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -198,10 +207,13 @@ internal fun TvController(
     var buttonsFocused by remember { mutableStateOf(false) }
 
     var menuOpen by remember { mutableStateOf(false) }
-    var menuCategory by remember { mutableStateOf(TvMenuCategory.Picture) }
+    var menuCategory by remember { mutableStateOf(PlayerPanelTab.Picture) }
     // 从控制栏「倍速」打开时焦点直接落在当前倍速上，按 ↑↓ 就能换
     var menuFocusOption by remember { mutableStateOf(false) }
     var listOpen by remember { mutableStateOf(false) }
+    // 正在调字幕样式：菜单缩在右下角，控制层让开
+    var menuCompact by remember { mutableStateOf(false) }
+    val likes = rememberDanmakuLikes(actions, configData.currentVideoCid)
     var panelOpenedFromButtons by remember { mutableStateOf(false) }
 
     var seeking by remember { mutableStateOf(false) }
@@ -243,7 +255,7 @@ internal fun TvController(
         }
     }
 
-    val openMenu: (TvMenuCategory) -> Unit = { category ->
+    val openMenu: (PlayerPanelTab) -> Unit = { category ->
         panelOpenedFromButtons = buttonsFocused
         listOpen = false
         menuCategory = category
@@ -253,7 +265,7 @@ internal fun TvController(
     }
 
     val openSpeedMenu: () -> Unit = {
-        openMenu(TvMenuCategory.Speed)
+        openMenu(PlayerPanelTab.Speed)
         menuFocusOption = true
     }
 
@@ -267,6 +279,7 @@ internal fun TvController(
     val closePanels: () -> Unit = {
         logger.fInfo { "hide all panels" }
         menuOpen = false
+        menuCompact = false
         listOpen = false
         seeking = false
         if (panelOpenedFromButtons && controlsVisible) {
@@ -357,8 +370,8 @@ internal fun TvController(
     val startLongPressSpeedUp: () -> Unit = {
         if (!longPressSpeedUp) {
             longPressSpeedUp = true
-            controller.setTemporarySpeed(configData.longPressSpeed)
-            logger.fInfo { "Long press speed up: ${configData.longPressSpeed}x" }
+            controller.setTemporarySpeed(menuState.longPressSpeed)
+            logger.fInfo { "Long press speed up: ${menuState.longPressSpeed}x" }
         }
     }
 
@@ -424,7 +437,7 @@ internal fun TvController(
                     if (configData.longPressAction == PlayerLongPressAction.SpeedUp) {
                         startLongPressSpeedUp()
                     } else {
-                        openMenu(TvMenuCategory.Picture)
+                        openMenu(PlayerPanelTab.Picture)
                     }
                 }
                 true
@@ -494,7 +507,7 @@ internal fun TvController(
                 }
 
                 BvKey.Menu -> {
-                    openMenu(TvMenuCategory.Picture)
+                    openMenu(PlayerPanelTab.Picture)
                     true
                 }
 
@@ -551,7 +564,7 @@ internal fun TvController(
             }
 
             BvKey.Menu -> {
-                if (menuOpen) closePanels() else openMenu(TvMenuCategory.Picture)
+                if (menuOpen) closePanels() else openMenu(PlayerPanelTab.Picture)
                 true
             }
 
@@ -642,7 +655,11 @@ internal fun TvController(
                 }
             }
 
-            BottomSubtitle()
+            SubtitleLayer(
+                style = menuState.panel.subtitle,
+                minBottom = if (controlsVisible && !menuCompact) ControlsHeight else 0.dp,
+                endInset = if (panelOpen) TvPanelWidth else 0.dp,
+            )
 
             // 常驻「N人正在看」：控制层淡出后也留着，续播提示出现时先让位
             if (watchingCountText.isNotBlank() && !stateData.showBackToHistory) {
@@ -654,13 +671,26 @@ internal fun TvController(
                 )
             }
 
+            // 睡眠定时：控制层在时显示剩余时间
+            if (controlsVisible && !menuCompact) {
+                rememberSleepTimerText(actions.sleepTimer)?.let {
+                    Text(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(top = 30.dp, end = if (panelOpen) ControlsEndWithPanel else ControlsEnd),
+                        text = it,
+                        style = TimeStyle,
+                    )
+                }
+            }
+
             // 长按确认键加速中的提示
             if (longPressSpeedUp) {
                 TvLongPressSpeedTip(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .padding(bottom = 8.dp),
-                    speed = configData.longPressSpeed,
+                    speed = menuState.longPressSpeed,
                 )
             }
 
@@ -695,7 +725,7 @@ internal fun TvController(
 
             // 控制层
             AnimatedVisibility(
-                visible = controlsVisible,
+                visible = controlsVisible && !menuCompact,
                 enter = fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()),
                 exit = fadeOut(MaterialTheme.motionScheme.defaultEffectsSpec()),
             ) {
@@ -729,7 +759,7 @@ internal fun TvController(
                         }
                     }
 
-                    // 底部 at (start 48, end 340 / 48, bottom 27)
+                    // 底部 at (start 48, end 420 / 48, bottom 27)
                     Column(
                         modifier = Modifier
                             .align(Alignment.BottomStart)
@@ -817,7 +847,7 @@ internal fun TvController(
                             TvControlButton(
                                 icon = painterResource(R.drawable.ic_subtitles_24),
                                 contentDescription = stringResource(R.string.player_ui_cd_subtitle),
-                                onClick = { openMenu(TvMenuCategory.Subtitle) },
+                                onClick = { openMenu(PlayerPanelTab.Subtitle) },
                             )
                             if (onEnterPictureInPicture != null) {
                                 TvControlButton(
@@ -829,7 +859,7 @@ internal fun TvController(
                             TvControlButton(
                                 icon = painterResource(R.drawable.ic_tune_24),
                                 contentDescription = stringResource(R.string.player_ui_cd_settings),
-                                onClick = { openMenu(TvMenuCategory.Picture) },
+                                onClick = { openMenu(PlayerPanelTab.Picture) },
                             )
                         }
                     }
@@ -861,6 +891,14 @@ internal fun TvController(
             ) {
                 TvMenuPanel(
                     menuState = menuState,
+                    actions = actions,
+                    likes = likes,
+                    positionMs = { seekData.position },
+                    onSeek = { position ->
+                        closePanels()
+                        controller.seekTo(position)
+                    },
+                    onCompactChange = { menuCompact = it },
                     category = menuCategory,
                     onCategoryChange = { menuCategory = it },
                     focusOption = menuFocusOption,

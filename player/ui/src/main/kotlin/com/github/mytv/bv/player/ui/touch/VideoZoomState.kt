@@ -49,7 +49,7 @@ internal class VideoZoomState {
     }
 
     fun onGestureEnd() {
-        if (scale < SettleThreshold) {
+        if (scale > SettleMin && scale < SettleMax) {
             reset()
         } else {
             offset = clamp(offset, scale)
@@ -72,8 +72,11 @@ internal class VideoZoomState {
     }
 
     private companion object {
-        const val MinScale = 1f
+        const val MinScale = 0.75f
         const val MaxScale = 3f
-        const val SettleThreshold = 1.05f
+
+        /** 松手时离原始大小很近就吸附回去 */
+        const val SettleMin = 0.95f
+        const val SettleMax = 1.05f
     }
 }

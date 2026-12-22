@@ -15,6 +15,8 @@ import dev.aaa1115910.biliapi.entity.video.Subtitle
 import dev.aaa1115910.biliapi.http.entity.video.ClipInfo
 import dev.aaa1115910.biliapi.entity.video.VideoShot
 import dev.aaa1115910.bilisubtitle.entity.SubtitleItem
+import com.github.mytv.bv.player.danmaku.DanmakuFilter
+import com.github.mytv.bv.player.danmaku.model.Danmaku
 import com.github.mytv.bv.player.danmaku.DanmakuLaneDensity
 
 /**
@@ -162,6 +164,22 @@ data class VideoPlayerConfigData(
      * 由调用方进播放页时读一次 Prefs 后传入；播放菜单里调节后同步更新这里。
      */
     val currentVideoVolume: Float = 1f,
+    /** 播放面板里的一组偏好；播放器内改动通过 onPanelSettingsChange 交给调用方保存 */
+    val panel: PlayerPanelSettings = PlayerPanelSettings(),
+    /** 能选的配音，第一项是原声；不到两项时不显示 */
+    val availableAudioLanguages: List<AudioLanguage> = emptyList(),
+    val currentAudioLanguage: String = "",
+    /** 已经合并好的屏蔽规则 */
+    val danmakuFilter: DanmakuFilter = DanmakuFilter(),
+    /** 当前视频的弹幕，按时间排好序，给弹幕列表用 */
+    val danmakuList: List<Danmaku> = emptyList(),
+    /** 第二字幕，-1 表示不显示 */
+    val currentSecondarySubtitleId: Long = -1L,
+    val currentSecondarySubtitleData: List<SubtitleItem> = emptyList(),
+    /** 字幕时间偏移（毫秒），正数表示字幕晚出现；只管这个视频 */
+    val subtitleOffsetMs: Long = 0L,
+    /** 字幕加载失败的原因；不影响播放，在字幕面板里重试 */
+    val subtitleError: String? = null,
 )
 
 data class VideoPlayerDanmakuMasksData(

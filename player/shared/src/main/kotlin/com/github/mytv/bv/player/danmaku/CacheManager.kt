@@ -52,6 +52,11 @@ internal class CacheManager(
         style = Paint.Style.STROKE
         isSubpixelText = true
     }
+    /** 自己发的弹幕外面画一个框 */
+    private val selfFrame = Paint().apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 2f
+    }
     private val fontMetrics = Paint.FontMetrics()
     private var cachedFontMetricsTextSize: Float = Float.NaN
     private var cachedPaintTextSize: Float = Float.NaN
@@ -188,10 +193,14 @@ internal class CacheManager(
         fill.color = (0xFF shl 24) or rgb
 
         val baseline = outlinePad - fontMetrics.ascent
-        val text = item.data.text
+        val text = item.displayText
         if (text.isNotBlank()) {
             if (strokeWidth > 0.01f) canvas.drawText(text, outlinePad, baseline, stroke)
             canvas.drawText(text, outlinePad, baseline, fill)
+        }
+        if (item.data.isSelf) {
+            selfFrame.color = fill.color
+            canvas.drawRect(1f, 1f, boxWidth - 1f, boxHeight - 1f, selfFrame)
         }
 
         val old = item.cacheBitmap

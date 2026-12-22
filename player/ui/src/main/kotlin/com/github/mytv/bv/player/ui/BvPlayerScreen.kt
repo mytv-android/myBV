@@ -53,6 +53,7 @@ import com.github.mytv.bv.player.BvDanmakuPlayer
 import com.github.mytv.bv.player.BvVideoPlayer
 import com.github.mytv.bv.player.VideoPlayerListener
 import com.github.mytv.bv.player.danmaku.DanmakuConfig
+import com.github.mytv.bv.player.danmaku.DanmakuFontWeight
 import com.github.mytv.bv.player.danmaku.DanmakuLaneDensity
 import com.github.mytv.bv.player.danmaku.DanmakuView
 import com.github.mytv.bv.player.entity.Audio
@@ -66,6 +67,9 @@ import com.github.mytv.bv.player.entity.LocalVideoPlayerSeekData
 import com.github.mytv.bv.player.entity.LocalVideoPlayerStateData
 import com.github.mytv.bv.player.entity.LocalVideoPlayerVideoInfoData
 import com.github.mytv.bv.player.entity.PlayMode
+import com.github.mytv.bv.player.entity.PlayerAudioEffects
+import com.github.mytv.bv.player.entity.PlayerDanmakuStyle
+import com.github.mytv.bv.player.entity.PlayerPanelSettings
 import com.github.mytv.bv.player.entity.RequestState
 import com.github.mytv.bv.player.entity.Resolution
 import com.github.mytv.bv.player.entity.VideoAspectRatio
@@ -190,6 +194,14 @@ fun BvPlayerScreen(
     onEnterPictureInPicture: (() -> Unit)? = null,
     /** 播放状态变化，供调用方维护画中画小窗参数 */
     onPlaybackStateChange: ((Boolean) -> Unit)? = null,
+    /** 面板里新增的偏好被改动（常用倍速、手势、声音、弹幕和字幕外观），由调用方保存 */
+    onPanelSettingsChange: (PlayerPanelSettings) -> Unit = {},
+    /** 滚动弹幕的时长倍数，越大越慢 */
+    onDanmakuDurationChange: (Float) -> Unit = {},
+    /** 发弹幕、第二字幕、配音、睡眠定时这类要靠调用方完成的动作 */
+    extraActions: PlayerExtraActions = remember { PlayerExtraActions() },
+    /** 触摸端全屏时画面和面板怎么摆（折叠屏、双面屏） */
+    panelPlacement: PlayerPanelPlacement = PlayerPanelPlacement.Overlay,
 ) {
     val logger = remember { KotlinLogging.logger("BvPlayerScreen") }
     // 心跳不跟随组合的生命周期：退出播放器时最后一次上报不能因为 scope 取消而丢失
@@ -205,7 +217,7 @@ fun BvPlayerScreen(
 
     // 双指缩放只用于触摸端全屏：SurfaceView 放大会超出内嵌容器
     val videoZoomState = remember { VideoZoomState() }
-    val zoomEnabled = !isTv && isFullScreen
+    val zoomEnabled = !isTv && isFullScreen && menuState.panel.gestures.pinchZoom
 
     val latestVideoInfo by rememberUpdatedState(videoInfoData)
     val latestIsTv by rememberUpdatedState(isTv)
@@ -241,8 +253,14 @@ fun BvPlayerScreen(
         label = "aspectRatio",
     )
 
-    // 换集、切画幅比例、全屏状态变化后回到 1x
-    KeyedSideEffect(configData.currentVideoCid, aspectRatioSetting, isFullScreen) {
+    // 换集、切画幅比例、旋转、全屏状态变化后回到 1x
+    KeyedSideEffect(
+        configData.currentVideoCid,
+        aspectRatioSetting,
+        isFullScreen,
+        menuState.orientation,
+        menuState.panel.gestures.pinchZoom,
+    ) {
         videoZoomState.reset()
     }
 
@@ -316,6 +334,25 @@ fun BvPlayerScreen(
         onDispose { sponsorAutoSkip.dispose() }
     }
 
+    // 没传 panel 的调用方（离线播放页）仍按旧字段给的长按倍速来
+    KeyedSideEffect(configData.panel, configData.longPressSpeed) {
+        menuState.panel = if (configData.panel == PlayerPanelSettings()) {
+            configData.panel.copy(longPressSpeed = configData.longPressSpeed)
+        } else {
+            configData.panel
+        }
+    }
+
+    // 播放内核创建时已经按设置带了一份声音效果，只在值真的变了时才推过去
+    val appliedAudioEffects = remember(videoPlayer) { arrayOf(PlayerAudioEffects()) }
+    KeyedSideEffect(videoPlayer, menuState.panel.audio) {
+        val effects = menuState.panel.audio
+        if (effects != appliedAudioEffects[0]) {
+            appliedAudioEffects[0] = effects
+            videoPlayer.setAudioEffects(effects)
+        }
+    }
+
     var danmakuConfig by remember { mutableStateOf(DanmakuConfig()) }
 
     // ---------------------------------------------------------------- 弹幕配置
@@ -350,7 +387,8 @@ fun BvPlayerScreen(
             laneDensity = config.currentDanmakuLaneDensity,
             durationMultiplier = config.currentDanmakuRollingDurationFactor,
             minLevel = config.currentDanmakuFilterLevel,
-        )
+            filter = config.danmakuFilter,
+        ).withStyle(menuState.panel.danmaku)
         applyDanmakuScale(config.currentDanmakuScale)
         applyDanmakuTypeFilter(config.currentDanmakuEnabledList, config.currentDanmakuEnabled)
         logger.info { "Init danmaku config: $danmakuConfig" }
@@ -481,6 +519,12 @@ fun BvPlayerScreen(
         aspectRatioSetting = configData.currentVideoAspectRatio
     }
 
+    KeyedSideEffect(menuState.panel.danmaku, configData.danmakuFilter) {
+        danmakuConfig = danmakuConfig.copy(filter = configData.danmakuFilter)
+            .withStyle(menuState.panel.danmaku)
+        mDanmakuView?.setConfig(danmakuConfig)
+    }
+
     KeyedSideEffect(danmakuView) {
         // View 实例可能晚于配置就绪（或换页面重建），挂上后立即同步一次。
         danmakuView?.setConfig(danmakuConfig)
@@ -569,12 +613,6 @@ fun BvPlayerScreen(
     LaunchedEffect(mDanmakuView) {
         snapshotFlow { latestDanmakuMasks.toList() }
             .collect { mDanmakuView?.setMaskSegments(it) }
-    }
-
-    LaunchedEffect(mDanmakuView, aspectRatioSetting) {
-        val target = mDanmakuView ?: return@LaunchedEffect
-        target.setVideoAspectRatioType(aspectRatioSetting)
-        snapshotFlow { aspectRatio }.collect { target.setVideoAspectRatio(it) }
     }
 
     KeyedSideEffect(danmakuView, videoPlayer) {
@@ -673,6 +711,22 @@ fun BvPlayerScreen(
         onSubtitleBottomPaddingChange = onSubtitleBottomPadding,
         onPlayModeChange = onPlayModeChange,
         onShowDebugInfoChange = onShowDebugInfoChange,
+        onPanelSettingsChange = onPanelSettingsChange,
+        onAudioLanguageChange = { language ->
+            videoPlayer.pause()
+            val current = videoPlayer.currentPosition
+            extraActions.selectAudioLanguage(language) {
+                withContext(Dispatchers.Main) {
+                    videoPlayer.seekTo(current)
+                    videoPlayer.start()
+                }
+            }
+        },
+        onDanmakuDurationChange = { factor ->
+            onDanmakuDurationChange(factor)
+            danmakuConfig = danmakuConfig.copy(durationMultiplier = factor)
+            mDanmakuView?.setConfig(danmakuConfig)
+        },
     )
     SideEffect {
         menuState.config = configData
@@ -747,11 +801,17 @@ fun BvPlayerScreen(
             BvVideoPlayer(
                 modifier = Modifier
                     .layout { measurable, constraints ->
+                        val orientation = menuState.orientation
+                        val turned = orientation.isQuarterTurn
+                        val pixelWidth = (videoInfoData.width.takeIf { it > 0 } ?: videoPlayer.videoWidth).toFloat()
+                        val pixelHeight = (videoInfoData.height.takeIf { it > 0 } ?: videoPlayer.videoHeight).toFloat()
                         val baseSize = resolveVideoBaseSize(
                             maxWidth = constraints.maxWidth.toFloat(),
                             maxHeight = constraints.maxHeight.toFloat(),
-                            aspectRatio = aspectRatio,
+                            // 转 90 度后看到的是竖过来的画面
+                            aspectRatio = if (turned && aspectRatio > 0f) 1f / aspectRatio else aspectRatio,
                             setting = aspectRatioSetting,
+                            videoPixels = if (turned) Size(pixelHeight, pixelWidth) else Size(pixelWidth, pixelHeight),
                         )
                         // 普通字段，仅供手势回调使用，不向 Composition 回写快照状态。
                         videoZoomState.contentSize = IntSize(
@@ -761,8 +821,25 @@ fun BvPlayerScreen(
                         val scale = if (zoomEnabled) videoZoomState.scale else 1f
                         val width = (baseSize.width * scale).roundToInt().coerceAtLeast(1)
                         val height = (baseSize.height * scale).roundToInt().coerceAtLeast(1)
-                        val placeable = measurable.measure(Constraints.fixed(width, height))
-                        layout(width, height) { placeable.place(0, 0) }
+                        val placeable = measurable.measure(
+                            if (turned) Constraints.fixed(height, width) else Constraints.fixed(width, height)
+                        )
+                        mDanmakuView?.setVideoLayout(
+                            placeable.width, placeable.height, orientation.rotation, orientation.mirrored,
+                        )
+                        layout(width, height) {
+                            if (orientation.isIdentity) {
+                                placeable.place(0, 0)
+                            } else {
+                                placeable.placeWithLayer(
+                                    (width - placeable.width) / 2,
+                                    (height - placeable.height) / 2,
+                                ) {
+                                    rotationZ = orientation.rotation.toFloat()
+                                    scaleX = if (orientation.mirrored) -1f else 1f
+                                }
+                            }
+                        }
                     }
                     .offset {
                         val offset = if (zoomEnabled) videoZoomState.offset else Offset.Zero
@@ -770,8 +847,9 @@ fun BvPlayerScreen(
                     },
                 videoPlayer = videoPlayer,
                 playerListener = videoPlayerListener,
-                // 小窗期间改用 TextureView：部分机型 SurfaceView 在画中画里会黑屏
-                renderMode = if (isInPictureInPictureMode) {
+                // 小窗期间改用 TextureView：部分机型 SurfaceView 在画中画里会黑屏。
+                // 旋转和镜像也只有 TextureView 能跟着图层变换。
+                renderMode = if (isInPictureInPictureMode || !menuState.orientation.isIdentity) {
                     VideoRenderMode.TextureView
                 } else {
                     configData.currentVideoRenderMode
@@ -832,6 +910,7 @@ fun BvPlayerScreen(
                     showRemoteControlHint = showRemoteControlHint,
                     onRemoteControlHintDismiss = onRemoteControlHintDismiss,
                     onEnterPictureInPicture = onEnterPictureInPicture,
+                    actions = extraActions,
                     content = videoSurface,
                 )
 
@@ -850,6 +929,9 @@ fun BvPlayerScreen(
                     onEnterPictureInPicture = onEnterPictureInPicture,
                     content = videoSurface,
                     zoomState = if (zoomEnabled) videoZoomState else null,
+                    actions = extraActions,
+                    placement = panelPlacement,
+                    danmakuView = danmakuView,
                 )
             }
         }
@@ -966,26 +1048,46 @@ internal class PlayerController(
     val playNewVideo: (VideoListItem) -> Unit,
     /** 上报心跳后退出播放器。 */
     val exit: () -> Unit,
-    /** 临时倍速（触摸端长按 2×、电视端长按确认键用设置值）；null 恢复为当前设置的倍速。不写入设置。 */
+    /** 临时倍速（长按画面 / 长按确认键）；null 恢复为当前倍速。不写入设置。 */
     val setTemporarySpeed: (Float?) -> Unit,
 )
 
-/** 在测量阶段计算视频基础尺寸，等宽 / 等高模式允许画面超出容器。 */
+private fun DanmakuConfig.withStyle(style: PlayerDanmakuStyle): DanmakuConfig = copy(
+    fontWeight = if (style.bold) DanmakuFontWeight.Bold else DanmakuFontWeight.Normal,
+    strokeWidthPx = style.strokeWidth,
+    lineHeight = style.lineHeight,
+    mergeDuplicates = style.mergeDuplicates,
+    showAdvanced = style.showAdvanced,
+)
+
+/** 在测量阶段计算视频基础尺寸，等宽 / 等高 / 裁剪铺满允许画面超出容器。 */
 private fun resolveVideoBaseSize(
     maxWidth: Float,
     maxHeight: Float,
     aspectRatio: Float,
     setting: VideoAspectRatio,
+    videoPixels: Size,
 ): Size {
     val ratio = aspectRatio.takeIf { it > 0f && it.isFinite() } ?: (16f / 9f)
+    val fit = if (maxWidth / maxHeight > ratio) {
+        Size(maxHeight * ratio, maxHeight)
+    } else {
+        Size(maxWidth, maxWidth / ratio)
+    }
     return when (setting) {
         VideoAspectRatio.EqualWidth -> Size(maxWidth, maxWidth / ratio)
         VideoAspectRatio.EqualHeight -> Size(maxHeight * ratio, maxHeight)
         VideoAspectRatio.Stretch -> Size(maxWidth, maxHeight)
-        else -> if (maxWidth / maxHeight > ratio) {
-            Size(maxHeight * ratio, maxHeight)
-        } else {
+        VideoAspectRatio.Crop -> if (maxWidth / maxHeight > ratio) {
             Size(maxWidth, maxWidth / ratio)
+        } else {
+            Size(maxHeight * ratio, maxHeight)
         }
+
+        VideoAspectRatio.Original -> videoPixels.takeIf {
+            it.width > 0f && it.height > 0f && it.width <= maxWidth && it.height <= maxHeight
+        } ?: fit
+
+        else -> fit
     }
 }

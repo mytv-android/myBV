@@ -10,8 +10,6 @@
     <string name="player_ui_area_full">全屏</string>
     <string name="player_ui_area_fraction">%1$s 屏</string>
     <string name="player_ui_time_progress">%1$s / %2$s</string>
-    <string name="player_ui_unit_sp">%1$d SP</string>
-    <string name="player_ui_unit_dp">%1$d DP</string>
     <string name="player_ui_on">开启</string>
     <string name="player_ui_off">关闭</string>
 
@@ -36,7 +34,6 @@
     <string name="player_ui_panel_quality">画质</string>
     <string name="player_ui_section_codec">编码</string>
     <string name="player_ui_section_audio">音质</string>
-    <string name="player_ui_panel_speed">播放速度</string>
     <string name="player_ui_panel_danmaku">弹幕设置</string>
     <string name="player_ui_danmaku_type_rolling">滚动</string>
     <string name="player_ui_danmaku_type_top">顶部</string>
@@ -51,24 +48,18 @@
     <string name="player_ui_danmaku_mask">智能防挡（人像蒙版）</string>
     <string name="player_ui_danmaku_filter_level">按等级过滤弹幕</string>
     <string name="player_ui_danmaku_filter_level_value">过滤低于 %1$d 级</string>
-    <string name="player_ui_panel_subtitle">字幕设置</string>
     <string name="player_ui_subtitle_empty">暂无字幕</string>
     <string name="player_ui_subtitle_size">字号</string>
     <string name="player_ui_subtitle_background">背景不透明度</string>
-    <string name="player_ui_subtitle_padding">底部边距</string>
-    <string name="player_ui_panel_more">更多设置</string>
-    <string name="player_ui_section_playback">播放</string>
+    <string name="player_ui_subtitle_padding">离底部</string>
     <string name="player_ui_action_picture_in_picture">画中画</string>
-    <string name="player_ui_section_share_download">分享与下载</string>
-    <string name="player_ui_section_sponsor_block">空降助手</string>
     <string name="player_ui_action_share">分享</string>
-    <string name="player_ui_action_download">下载</string>
+    <string name="player_ui_action_download">缓存</string>
     <string name="player_ui_action_submit_sponsor_segment">提交空降片段</string>
     <string name="player_ui_section_play_mode">播放模式</string>
     <string name="player_ui_section_aspect_ratio">画面比例</string>
     <!-- 播放器自身的音量，与系统音量（侧键 / 遥控音量键）互不影响 -->
     <string name="player_ui_panel_volume">播放器音量</string>
-    <string name="player_ui_section_volume">音量</string>
 
     <!-- 电视端菜单 -->
     <string name="player_ui_menu_picture">画面</string>
@@ -77,15 +68,10 @@
     <string name="player_ui_menu_others">其他</string>
     <string name="player_ui_section_resolution">分辨率</string>
     <string name="player_ui_section_speed">倍速</string>
-    <string name="player_ui_section_speed_session">倍速 · 仅本次播放</string>
-    <string name="player_ui_section_danmaku_switch">弹幕</string>
     <string name="player_ui_section_danmaku_type">类型</string>
-    <string name="player_ui_section_danmaku_mask">防遮挡</string>
-    <string name="player_ui_section_subtitle_track">字幕</string>
     <string name="player_ui_section_debug_info">调试信息</string>
 
     <!-- 提示 -->
-    <string name="player_ui_double_speed_tip">x2 倍速播放中</string>
     <string name="player_ui_long_press_speed_tip">%1$s 加速播放中</string>
     <string name="player_ui_error_title">播放器正在抽风</string>
     <string name="player_ui_error_face">_(:з」∠)_</string>
@@ -103,4 +89,164 @@
     <string name="player_ui_remote_tip_down">视频播放信息</string>
     <string name="player_ui_remote_tip_lr">后退/前进</string>
     <string name="player_ui_remote_tip_up">剧集/合集/分 P 列表</string>
+
+    <!-- 播放面板：通用 -->
+    <string name="player_ui_ai_name">%1$s（AI）</string>
+    <string name="player_ui_done">完成</string>
+    <string name="player_ui_none">无</string>
+    <string name="player_ui_retry">重试</string>
+    <string name="player_ui_unit_degree">%1$d°</string>
+    <string name="player_ui_unit_minutes">%1$d 分钟</string>
+    <string name="player_ui_unit_px">%1$d px</string>
+    <string name="player_ui_unit_seconds">%1$d 秒</string>
+    <string name="player_ui_cd_color">颜色 %1$s</string>
+    <string name="player_ui_cd_faster">加快</string>
+    <string name="player_ui_cd_slower">减慢</string>
+    <string name="player_ui_cd_lock">锁定</string>
+    <string name="player_ui_cd_unlock">解锁</string>
+    <string name="player_ui_tv_adjust_note">左右键调整，确认键复原</string>
+
+    <!-- 播放面板：画面 -->
+    <string name="player_ui_section_orientation">方向</string>
+    <string name="player_ui_rotate">旋转 %1$d°</string>
+    <string name="player_ui_rotate_title">旋转</string>
+    <string name="player_ui_mirror">镜像翻转</string>
+    <string name="player_ui_orientation_note">旋转和镜像只用于这次播放</string>
+
+    <!-- 播放面板：倍速 -->
+    <string name="player_ui_speed_range_note">每格 0.05，范围 0.25–5</string>
+    <string name="player_ui_speed_presets">常用倍速</string>
+    <string name="player_ui_speed_preset_add">加入常用</string>
+    <string name="player_ui_speed_preset_remove">从常用移除</string>
+    <string name="player_ui_speed_preset_manage">管理</string>
+    <string name="player_ui_speed_preset_reset">恢复默认常用</string>
+    <string name="player_ui_speed_preset_note">1.0×、默认倍速和长按倍速不能删</string>
+    <string name="player_ui_speed_session_only">只用于这次播放</string>
+    <string name="player_ui_speed_session_only_note">关掉后，下个视频也用 %1$s</string>
+    <string name="player_ui_speed_session_only_tv_note">关掉后，下个视频也用现在的倍速</string>
+    <string name="player_ui_speed_fine">微调</string>
+    <string name="player_ui_speed_fine_note">每按一下 0.05，长按连续改；确认键回到 1.0×</string>
+
+    <!-- 播放面板：手势 -->
+    <string name="player_ui_section_gesture">手势</string>
+    <string name="player_ui_gesture_double_tap">双击两侧快退、快进</string>
+    <string name="player_ui_gesture_double_tap_note">每次 %1$d 秒，连续点会累加</string>
+    <string name="player_ui_gesture_double_tap_step">双击一次</string>
+    <string name="player_ui_gesture_center_swipe">中间上下滑进出全屏</string>
+    <string name="player_ui_gesture_long_press_speed">长按加速</string>
+    <string name="player_ui_gesture_long_press_follow">长按时用当前倍速的两倍</string>
+    <string name="player_ui_gesture_seek">横滑调进度</string>
+    <string name="player_ui_gesture_seek_span">划过整屏</string>
+    <string name="player_ui_gesture_seek_by_duration">按视频长度算</string>
+    <string name="player_ui_gesture_seek_by_duration_note">划过整屏就是整个视频</string>
+    <string name="player_ui_gesture_seek_reverse">反转横滑方向</string>
+    <string name="player_ui_gesture_brightness_left">左侧上下滑调亮度</string>
+    <string name="player_ui_gesture_brightness_right">右侧上下滑调亮度</string>
+    <string name="player_ui_gesture_volume_left">左侧上下滑调音量</string>
+    <string name="player_ui_gesture_volume_right">右侧上下滑调音量</string>
+    <string name="player_ui_gesture_swap_sides">亮度和音量左右对调</string>
+    <string name="player_ui_gesture_pinch">双指缩放画面</string>
+    <string name="player_ui_seek_cancel_area">拖到这里松手，取消进退</string>
+    <string name="player_ui_seek_cancel_ready">松手取消</string>
+    <string name="player_ui_seek_delta_minutes">%1$s%2$d 分 %3$d 秒</string>
+    <string name="player_ui_seek_delta_seconds">%1$s%2$d 秒</string>
+
+    <!-- 播放面板：声音 -->
+    <string name="player_ui_menu_audio">声音</string>
+    <string name="player_ui_section_audio_language">配音</string>
+    <string name="player_ui_section_balance">音量均衡</string>
+    <string name="player_ui_audio_gain">音量增益</string>
+    <string name="player_ui_section_channel">声道</string>
+    <string name="player_ui_channel_stereo">立体声</string>
+    <string name="player_ui_channel_mono">单声道</string>
+    <string name="player_ui_channel_left">只听左声道</string>
+    <string name="player_ui_channel_right">只听右声道</string>
+    <string name="player_ui_channel_swap">左右互换</string>
+    <string name="player_ui_skip_silence">跳过静音</string>
+    <string name="player_ui_skip_silence_note">没有声音的段落自动快放</string>
+    <string name="player_ui_section_sleep_timer">睡眠定时</string>
+    <string name="player_ui_sleep_custom">自定义</string>
+    <string name="player_ui_sleep_left">还剩 %1$s</string>
+    <string name="player_ui_sleep_after_end">这个视频播完就停</string>
+    <string name="player_ui_sleep_wait_end">等当前视频播完</string>
+    <string name="player_ui_sleep_action">到时间后</string>
+    <string name="player_ui_sleep_action_pause">暂停</string>
+    <string name="player_ui_sleep_action_home">返回首页</string>
+    <string name="player_ui_sleep_action_exit">退出应用</string>
+
+    <!-- 播放面板：弹幕 -->
+    <string name="player_ui_danmaku_tab_list">列表</string>
+    <string name="player_ui_danmaku_tab_style">样式</string>
+    <string name="player_ui_danmaku_list">弹幕列表</string>
+    <string name="player_ui_danmaku_list_empty">还没有弹幕</string>
+    <string name="player_ui_danmaku_list_tv_note">逐条点赞、屏蔽或举报</string>
+    <string name="player_ui_danmaku_search_hint">在弹幕里搜</string>
+    <string name="player_ui_danmaku_search_empty">没有找到</string>
+    <string name="player_ui_danmaku_count">%1$d 条</string>
+    <string name="player_ui_danmaku_count_wan">%1$s 万条</string>
+    <string name="player_ui_danmaku_like_count">%1$d 赞</string>
+    <string name="player_ui_danmaku_seek">跳到这里</string>
+    <string name="player_ui_danmaku_like">点赞</string>
+    <string name="player_ui_danmaku_copy">复制</string>
+    <string name="player_ui_danmaku_recall">撤回</string>
+    <string name="player_ui_danmaku_block">屏蔽</string>
+    <string name="player_ui_danmaku_report">举报</string>
+    <string name="player_ui_danmaku_compose">发弹幕</string>
+    <string name="player_ui_danmaku_compose_tv_note">用系统输入法或语音输入</string>
+    <string name="player_ui_danmaku_send">发送</string>
+    <string name="player_ui_danmaku_sending">发送中</string>
+    <string name="player_ui_danmaku_login">登录后发弹幕</string>
+    <string name="player_ui_danmaku_input_hint">发一条弹幕</string>
+    <string name="player_ui_danmaku_input_count">%1$d / %2$d</string>
+    <string name="player_ui_danmaku_font_standard">标准</string>
+    <string name="player_ui_danmaku_font_small">小</string>
+    <string name="player_ui_danmaku_show">显示弹幕</string>
+    <string name="player_ui_danmaku_show_note">%1$s · 字号 %2$s</string>
+    <string name="player_ui_danmaku_merge">合并重复弹幕</string>
+    <string name="player_ui_danmaku_merge_note">同样的话只飘一次，后面标次数</string>
+    <string name="player_ui_danmaku_advanced">高级弹幕</string>
+    <string name="player_ui_danmaku_advanced_note">带位置和动画的弹幕；代码弹幕始终不执行</string>
+    <string name="player_ui_danmaku_speed">弹幕速度</string>
+    <string name="player_ui_danmaku_speed_very_slow">很慢</string>
+    <string name="player_ui_danmaku_speed_slow">慢</string>
+    <string name="player_ui_danmaku_speed_normal">标准</string>
+    <string name="player_ui_danmaku_speed_fast">快</string>
+    <string name="player_ui_danmaku_speed_very_fast">很快</string>
+    <string name="player_ui_danmaku_stroke">描边</string>
+    <string name="player_ui_danmaku_bold">粗体</string>
+    <string name="player_ui_danmaku_line_height">行高</string>
+    <string name="player_ui_danmaku_rules">屏蔽规则</string>
+    <string name="player_ui_danmaku_rules_count">%1$d 条</string>
+
+    <!-- 播放面板：字幕 -->
+    <string name="player_ui_subtitle_primary">主字幕</string>
+    <string name="player_ui_subtitle_secondary">第二字幕</string>
+    <string name="player_ui_subtitle_secondary_none">不显示</string>
+    <string name="player_ui_subtitle_style">样式</string>
+    <string name="player_ui_subtitle_style_tv_note">边调边看</string>
+    <string name="player_ui_subtitle_weight">字重</string>
+    <string name="player_ui_subtitle_stroke">描边</string>
+    <string name="player_ui_subtitle_position">位置</string>
+    <string name="player_ui_subtitle_at_top">显示在顶部</string>
+    <string name="player_ui_subtitle_top_padding">离顶部</string>
+    <string name="player_ui_subtitle_margin">左右边距</string>
+    <string name="player_ui_subtitle_color">颜色</string>
+    <string name="player_ui_subtitle_file_style">用文件自带的样式</string>
+    <string name="player_ui_subtitle_file_style_note">只对 ASS 字幕有用</string>
+    <string name="player_ui_color_white">白</string>
+    <string name="player_ui_color_yellow">黄</string>
+    <string name="player_ui_color_green">绿</string>
+    <string name="player_ui_color_blue">蓝</string>
+    <string name="player_ui_color_pink">粉</string>
+    <string name="player_ui_color_orange">橙</string>
+    <string name="player_ui_subtitle_offset">时间偏移</string>
+    <string name="player_ui_subtitle_offset_none">没有偏移</string>
+    <string name="player_ui_subtitle_offset_late">晚 %1$s 秒</string>
+    <string name="player_ui_subtitle_offset_early">早 %1$s 秒</string>
+    <string name="player_ui_subtitle_offset_step">%1$s%2$s 秒</string>
+    <string name="player_ui_subtitle_offset_reset">复原</string>
+    <string name="player_ui_subtitle_open_file">打开本地字幕</string>
+    <string name="player_ui_subtitle_open_file_note">支持 SRT、ASS、VTT、BCC</string>
+    <string name="player_ui_subtitle_save_file">把字幕存成文件</string>
+    <string name="player_ui_subtitle_save_file_note">%1$s · SRT 或 BCC</string>
 </resources>

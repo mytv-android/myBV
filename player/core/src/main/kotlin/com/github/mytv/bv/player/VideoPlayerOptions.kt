@@ -9,7 +9,7 @@ data class VideoPlayerOptions(
     val enableFfmpegAudioRenderer: Boolean = false,
     /** 跳过音频静音段；仅 2.5 倍速及以上真正生效，默认关闭 */
     val enableSkipSilence: Boolean = false,
-    /** 音量均衡挡位；[AudioBalanceLevel.Off] 时不向音频渲染链插入处理器 */
+    /** 音量均衡的初始挡位；播放中改动见 [AbstractVideoPlayer.setAudioEffects] */
     val audioBalanceLevel: AudioBalanceLevel = AudioBalanceLevel.Off,
     /** 起播与恢复缓冲档位；只在新播放器创建时读取，默认均衡 1 秒 */
     val bufferProfile: PlaybackBufferProfile = PlaybackBufferProfile.Balanced,
