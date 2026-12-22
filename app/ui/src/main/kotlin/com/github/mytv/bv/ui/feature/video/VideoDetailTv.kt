@@ -215,11 +215,11 @@ internal fun VideoDetailTv(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(top = if (ui.seasons.size > 1) 340.dp else 300.dp),
-                contentPadding = PaddingValues(start = 48.dp, bottom = 27.dp),
+                contentPadding = PaddingValues(bottom = 27.dp),
             ) {
                 ui.rows.forEach { row ->
                     item(key = "header-${row.key}") {
-                        SectionHeader(title = row.title, modifier = Modifier.padding(end = 48.dp))
+                        SectionHeader(title = row.title, modifier = Modifier.padding(horizontal = 48.dp))
                     }
                     item(key = "row-${row.key}") {
                         TvRowPivot {
@@ -228,7 +228,7 @@ internal fun VideoDetailTv(
                                     .fillMaxWidth()
                                     .focusRestorer()
                                     .focusGroup(),
-                                contentPadding = PaddingValues(start = 4.dp, end = 48.dp, top = 10.dp, bottom = 12.dp),
+                                contentPadding = PaddingValues(start = 48.dp, end = 48.dp, top = 10.dp, bottom = 12.dp),
                                 horizontalArrangement = Arrangement.spacedBy(14.dp),
                             ) {
                                 itemsIndexed(
@@ -250,7 +250,7 @@ internal fun VideoDetailTv(
                     item(key = "related-header") {
                         SectionHeader(
                             title = stringResource(R.string.video_detail_related),
-                            modifier = Modifier.padding(top = 2.dp, end = 48.dp),
+                            modifier = Modifier.padding(start = 48.dp, top = 2.dp, end = 48.dp),
                         )
                     }
                     item(key = "related-row") {
@@ -260,7 +260,7 @@ internal fun VideoDetailTv(
                                     .fillMaxWidth()
                                     .focusRestorer()
                                     .focusGroup(),
-                                contentPadding = PaddingValues(start = 4.dp, end = 48.dp, top = 10.dp, bottom = 12.dp),
+                                contentPadding = PaddingValues(start = 48.dp, end = 48.dp, top = 10.dp, bottom = 12.dp),
                                 horizontalArrangement = Arrangement.spacedBy(14.dp),
                             ) {
                                 itemsIndexed(

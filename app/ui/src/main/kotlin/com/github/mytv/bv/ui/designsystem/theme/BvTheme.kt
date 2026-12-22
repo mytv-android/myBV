@@ -9,16 +9,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MotionScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.DisposableEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Density
-import androidx.core.view.WindowCompat
 import com.materialkolor.DynamicMaterialTheme
 import com.github.mytv.bv.component.FpsMonitor
 import com.github.mytv.bv.entity.LayoutMode
@@ -84,9 +81,16 @@ fun BvRoot(
     }
 }
 
-/** 全局主题。forceDark = true 用于播放器、刷刷（原型里的 .cinema）。电视永远深色。 */
+/**
+ * 全局主题。forceDark = true 用于播放器、刷刷（原型里的 .cinema）。电视永远深色。
+ * [controlSystemBars] = false 用于只占页面一块的内嵌区域（例如详情页里的小播放器）：配色变深，但不改状态栏图标颜色。
+ */
 @Composable
-fun BvTheme(forceDark: Boolean = false, content: @Composable () -> Unit) {
+fun BvTheme(
+    forceDark: Boolean = false,
+    controlSystemBars: Boolean = true,
+    content: @Composable () -> Unit,
+) {
     val prefs = LocalThemePrefs.current
     val profile = LocalDeviceProfile.current
     val systemDark = isSystemInDarkTheme()
@@ -96,7 +100,7 @@ fun BvTheme(forceDark: Boolean = false, content: @Composable () -> Unit) {
         resolveBvSeed(context, prefs)
     }
     val schemeConfig = bvColorSchemeConfig(prefs, dark)
-    if (!profile.isTv) SystemBarsAppearance(dark)
+    if (!profile.isTv && controlSystemBars) SystemBarIcons(lightStatusBar = !dark, lightNavigationBar = !dark)
     val motionScheme = if (prefs.reduceMotion) MotionScheme.standard() else MotionScheme.expressive()
     CompositionLocalProvider(LocalBvDark provides dark) {
         DynamicMaterialTheme(
@@ -124,27 +128,5 @@ fun BvTheme(forceDark: Boolean = false, content: @Composable () -> Unit) {
                 }
             },
         )
-    }
-}
-
-/**
- * 状态栏 / 导航栏图标颜色跟随 App 自己的明暗（enableEdgeToEdge 默认只跟随系统深色模式）。
- * 嵌套的 BvTheme(forceDark = true)（播放器、刷刷）离开时恢复外层的设置。
- */
-@Composable
-private fun SystemBarsAppearance(dark: Boolean) {
-    val view = LocalView.current
-    if (view.isInEditMode) return
-    DisposableEffect(view, dark) {
-        val window = (view.context as? Activity)?.window
-        val controller = window?.let { WindowCompat.getInsetsController(it, view) }
-        val previousStatus = controller?.isAppearanceLightStatusBars
-        val previousNavigation = controller?.isAppearanceLightNavigationBars
-        controller?.isAppearanceLightStatusBars = !dark
-        controller?.isAppearanceLightNavigationBars = !dark
-        onDispose {
-            previousStatus?.let { controller.isAppearanceLightStatusBars = it }
-            previousNavigation?.let { controller.isAppearanceLightNavigationBars = it }
-        }
     }
 }

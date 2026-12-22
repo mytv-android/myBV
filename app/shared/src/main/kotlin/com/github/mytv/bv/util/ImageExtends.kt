@@ -10,5 +10,8 @@ enum class ImageSize(val sizeString: String) {
     Default(""),
     Cover("180h_288w_1c"),
     SmallVideoCardCover("400h_640w_1c"),
-    SeasonCoverThumbnail("466h_622w")
+    SeasonCoverThumbnail("466h_622w"),
+
+    /** 评论、动态九宫格里的小方图；点开大图仍用原图 */
+    PictureThumbnail("400h_400w_1c")
 }

@@ -32,6 +32,7 @@ import com.github.mytv.bv.player.entity.VideoListItemData
 import com.github.mytv.bv.player.entity.VideoListInteractiveNode
 import com.github.mytv.bv.ui.designsystem.adaptive.DeviceLayout
 import com.github.mytv.bv.ui.designsystem.adaptive.FoldPanes
+import com.github.mytv.bv.ui.designsystem.theme.SystemBarIcons
 import com.github.mytv.bv.ui.feature.player.BvPlayerHost
 import com.github.mytv.bv.ui.feature.player.PlayRequest
 import com.github.mytv.bv.ui.feature.player.createVideoPlayer
@@ -190,14 +191,7 @@ internal fun TouchDetailHost(
 
     // 手机布局：视频上方是黑色状态栏区域，状态栏图标用浅色；桌面半开与平板沿用深色图标
     val phoneLayout = !inTabletop && layout != DeviceLayout.Tablet
-    DisposableEffect(phoneLayout, activity) {
-        val controller = activity?.window?.let { WindowCompat.getInsetsController(it, view) }
-        val before = controller?.isAppearanceLightStatusBars
-        if (phoneLayout) controller?.isAppearanceLightStatusBars = false
-        onDispose {
-            if (before != null) controller?.isAppearanceLightStatusBars = before
-        }
-    }
+    SystemBarIcons(lightStatusBar = if (phoneLayout) false else null)
 
     // 离开详情页：退出全屏并恢复屏幕方向
     DisposableEffect(activity) {

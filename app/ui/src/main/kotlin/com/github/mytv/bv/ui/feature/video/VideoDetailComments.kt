@@ -255,7 +255,7 @@ internal fun DetailCommentList(
                     )
                 }
                 if (commentVm.updatingComments) {
-                    item(key = "loading") { LoadMoreIndicator() }
+                    item(contentType = "loading") { LoadMoreIndicator() }
                 } else if (commentVm.commentsLoadFailed) {
                     item(key = "retry") {
                         CommentLoadRetry { scope.launch { commentVm.loadMoreComment() } }
@@ -389,7 +389,7 @@ internal fun RepliesSheet(
                 CommentCard(comment = reply, actions = actions)
             }
             if (commentVm.updatingReplies || commentVm.refreshingReplies) {
-                item(key = "loading") { LoadMoreIndicator() }
+                item(contentType = "loading") { LoadMoreIndicator() }
             } else if (commentVm.repliesLoadFailed) {
                 item(key = "retry") {
                     CommentLoadRetry { scope.launch { commentVm.loadMoreReplies() } }

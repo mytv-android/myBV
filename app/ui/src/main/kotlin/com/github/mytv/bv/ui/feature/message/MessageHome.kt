@@ -310,7 +310,7 @@ private fun MessageHomeList(
                 )
             }
 
-            vm.loading && vm.hasMore -> item(key = "loading") { LoadMoreIndicator() }
+            vm.loading && vm.hasMore -> item(contentType = "loading") { LoadMoreIndicator() }
 
             vm.sessions.isEmpty() -> item(key = "empty") {
                 Text(

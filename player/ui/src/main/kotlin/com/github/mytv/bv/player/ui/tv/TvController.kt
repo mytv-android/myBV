@@ -661,13 +661,13 @@ internal fun TvController(
                 endInset = if (panelOpen) TvPanelWidth else 0.dp,
             )
 
-            // 常驻「N人正在看」：控制层淡出后也留着，续播提示出现时先让位
+            // 常驻「N人正在看」：控制层淡出后也留着，续播提示出现时先让位；控制层在时放到进度条时间的上方
             if (watchingCountText.isNotBlank() && !stateData.showBackToHistory) {
                 WatchingCountBadge(
                     text = watchingCountText,
                     modifier = Modifier
                         .align(Alignment.BottomStart)
-                        .padding(start = 48.dp, bottom = if (controlsVisible) 104.dp else 27.dp),
+                        .padding(start = 48.dp, bottom = if (controlsVisible) 148.dp else 27.dp),
                 )
             }
 

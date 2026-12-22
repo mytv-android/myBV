@@ -196,7 +196,9 @@ private class BvFocusNode(
         // LocalDeviceProfile 是 static local，输入模式变化时这里兜底，避免焦点效果滞留
         val dpadActive = currentValueOf(LocalDeviceProfile).input == BvInputMode.DPad
         val progress = if (dpadActive) scaleProgress.value else 0f
-        val currentScale = 1f + (scale - 1f) * progress
+        // 整行宽的按钮按比例放大会撑出面板两边，所以按“每边最多多出 [MaxGrow]”封顶
+        val limit = if (size.width > 0f) 1f + MaxGrow.toPx() * 2 / size.width else scale
+        val currentScale = 1f + (min(scale, maxOf(limit, 1f)) - 1f) * progress
         val alpha = if (dpadActive) ringAlpha.value else 0f
         val color = currentValueOf(LocalFocusColor)
         val cornerPx = corner.toPx()
@@ -213,6 +215,9 @@ private class BvFocusNode(
         }
     }
 }
+
+/** 聚焦放大时每一边最多多出的宽度 */
+private val MaxGrow = 10.dp
 
 private fun ContentDrawScope.drawFocusRing(color: Color, alpha: Float, cornerPx: Float) {
     val width = 3.dp.toPx()

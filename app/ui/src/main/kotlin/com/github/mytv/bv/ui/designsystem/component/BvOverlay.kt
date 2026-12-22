@@ -286,7 +286,9 @@ fun BvActionMenu(
         Column(
             Modifier
                 .weight(1f, fill = false)
-                .verticalScroll(rememberScrollState()),
+                .verticalScroll(rememberScrollState())
+                // 滚动容器会裁剪，给第一项和最后一项的焦点框留出位置
+                .padding(vertical = if (LocalDeviceProfile.current.isTv) 8.dp else 0.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             actions.forEach { action ->

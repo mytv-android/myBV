@@ -38,8 +38,8 @@ import com.github.mytv.bv.util.rememberBvHapticAction
 /** 播放器画面上的小标签：内边距 3×10（原型 `padding:3px 10px`）。 */
 internal val CompactChipPadding = PaddingValues(horizontal = 10.dp, vertical = 3.dp)
 
-/** 画面上小标签的文字：13sp Medium（原型 `.m-chip` 的 font）。 */
-internal val CompactChipText = TextStyle(fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium)
+/** 画面上小标签的文字：13sp Medium（原型 `.m-chip` 的 font）。行高取中文字体的自然高度，纯数字的标签才不会矮一截。 */
+internal val CompactChipText = TextStyle(fontSize = 13.sp, lineHeight = 19.sp, fontWeight = FontWeight.Medium)
 
 /**
  * 第 7.5 节 `BvChip`（原型 `.m-chip`）。
@@ -57,7 +57,7 @@ internal fun PlayerChip(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-    textStyle: TextStyle = PlayerType.Small.copy(fontWeight = FontWeight.Medium),
+    textStyle: TextStyle = PlayerType.Small.copy(lineHeight = 19.sp, fontWeight = FontWeight.Medium),
     unselectedContentColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
     unselectedBorderColor: Color = MaterialTheme.colorScheme.outlineVariant,
     onLongClick: (() -> Unit)? = null,

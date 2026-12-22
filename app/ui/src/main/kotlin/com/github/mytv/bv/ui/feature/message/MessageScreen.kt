@@ -182,7 +182,7 @@ private fun MessageHost(nav: NavController, start: MessageDetail?) {
                             Box(Modifier.fillMaxSize()) {
                                 if (current != null) {
                                     content(current, null)
-                                } else {
+                                } else if (listVm.loggedIn) {
                                     PageMessage(
                                         stringResource(
                                             if (panes.vertical) R.string.message_pick else R.string.message_pick_top

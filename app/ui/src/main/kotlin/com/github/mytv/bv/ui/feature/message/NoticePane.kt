@@ -169,7 +169,7 @@ internal fun NoticePane(
                             }
                         }
 
-                        vm.loading -> item(key = "loading") { LoadMoreIndicator() }
+                        vm.loading -> item(contentType = "loading") { LoadMoreIndicator() }
                     }
                 }
             }

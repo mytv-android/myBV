@@ -240,7 +240,7 @@ internal fun BvPlayerHost(
         Prefs.setContentSeed(seed)
     }
 
-    BvTheme(forceDark = true) {
+    BvTheme(forceDark = true, controlSystemBars = isFullScreen) {
         CoverTheme(cover, forceDark = true) {
             CompositionLocalProvider(
                 LocalVideoPlayerSeekThumbData provides VideoPlayerSeekThumbData(

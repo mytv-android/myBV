@@ -50,7 +50,9 @@ import com.github.mytv.bv.ui.designsystem.adaptive.BvInputMode
 import com.github.mytv.bv.ui.designsystem.adaptive.LocalDeviceProfile
 import com.github.mytv.bv.ui.designsystem.focus.bvFocus
 import com.github.mytv.bv.ui.designsystem.theme.BvType
+import com.github.mytv.bv.util.ImageSize
 import com.github.mytv.bv.util.bvClickable
+import com.github.mytv.bv.util.resizedImageUrl
 
 /**
  * 电视端评论卡确认键行为：卡片整体聚焦（图片、「回复 N」等内部小按钮方向键够不到），
@@ -281,7 +283,7 @@ private fun CommentPictureRow(
                 contentAlignment = Alignment.Center,
             ) {
                 AsyncImage(
-                    model = normalizePictureUrl(picture.url),
+                    model = normalizePictureUrl(picture.url).resizedImageUrl(ImageSize.PictureThumbnail),
                     contentDescription = stringResource(R.string.comment_picture, index + 1),
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.matchParentSize(),

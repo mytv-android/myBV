@@ -377,8 +377,9 @@ private fun buildVideoDetailUi(
     val likes = context.getString(R.string.video_detail_like_count, context.formatCount(d.stat.like + likeDelta))
     val coins = context.getString(R.string.video_detail_coin_count, context.formatCount(d.stat.coin + coinDelta))
     val watching = if (Prefs.showWatchingCount) {
+        // 这个接口经常只回 1（只算自己），和播放器左下角的真实人数对不上，这时不显示
         d.onlineCount
-            .takeIf { it > 0 }
+            .takeIf { it > 1 }
             ?.let { context.getString(R.string.video_detail_watching, context.formatCount(it)) }
     } else {
         null

@@ -243,7 +243,7 @@ internal fun TvCommentsPanel(
                             CommentCard(reply, actions, maxLines = Int.MAX_VALUE)
                         }
                         if (commentVm.updatingReplies || commentVm.refreshingReplies) {
-                            item(key = "loading") { LoadMoreIndicator() }
+                            item(contentType = "loading") { LoadMoreIndicator() }
                         } else if (commentVm.repliesLoadFailed) {
                             item(key = "retry") {
                                 CommentLoadRetry { scope.launch { commentVm.loadMoreReplies() } }
@@ -285,7 +285,7 @@ internal fun TvCommentsPanel(
                             )
                         }
                         if (commentVm.updatingComments) {
-                            item(key = "loading") { LoadMoreIndicator() }
+                            item(contentType = "loading") { LoadMoreIndicator() }
                         } else if (commentVm.commentsLoadFailed) {
                             item(key = "retry") {
                                 CommentLoadRetry { scope.launch { commentVm.loadMoreComment() } }

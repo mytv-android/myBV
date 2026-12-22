@@ -583,7 +583,7 @@ private fun CommentDialogOverlay(comment: Comment, actions: CommentActions, onDi
                 )
             }
             if (loading) {
-                item(key = "loading") { LoadMoreIndicator() }
+                item(contentType = "loading") { LoadMoreIndicator() }
             } else if (error != null) {
                 item(key = "error") {
                     Row(
