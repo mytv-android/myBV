@@ -248,6 +248,55 @@ class VideoActionsViewModel(
         }
     }
 
+    // ---------------- 一键三连 ----------------
+
+    /** 点赞 + 投币（最多 2 枚）+ 收藏到默认收藏夹。三样各自可能成功或失败，结果在 [VideoActionEvent.Tripled]。 */
+    fun triple() {
+        val aid = aid.takeIf { it != 0L } ?: return
+        if (!checkLogin(VideoAction.Triple)) return
+        if (liked && coinCount > 0 && favoured) {
+            _events.tryEmit(VideoActionEvent.AlreadyTripled)
+            return
+        }
+        val steps = setOf("like", "coin", "fav")
+        // 其中一样正在提交时不叠加
+        if (pendingActions.any { it in steps }) return
+        pendingActions += steps
+        viewModelScope.launch {
+            try {
+                runCatching {
+                    withContext(Dispatchers.IO) { videoActionRepository.tripleVideo(aid) }
+                }.onSuccess { result ->
+                    if (this@VideoActionsViewModel.aid == aid) {
+                        if (result.liked && !liked) {
+                            liked = true
+                            likeDelta += 1
+                        }
+                        if (result.coined) {
+                            val added = result.coins.coerceIn(0, 2 - coinCount)
+                            coinCount += added
+                            coinDelta += added
+                        }
+                        if (result.favoured && !favoured) {
+                            favoured = true
+                            favoriteDelta += 1
+                            // 收藏夹列表里还没有这次的勾选，下次打开重新拉
+                            favoriteFolders.clear()
+                            favoriteFoldersAid = 0L
+                        }
+                    }
+                    _events.tryEmit(VideoActionEvent.Tripled(result.liked, result.coined, result.favoured))
+                }.onFailure {
+                    if (it is CancellationException) throw it
+                    logger.fWarn { "Triple av$aid failed: ${it.stackTraceToString()}" }
+                    emitFailure(VideoAction.Triple, it)
+                }
+            } finally {
+                pendingActions -= steps
+            }
+        }
+    }
+
     // ---------------- 收藏 ----------------
 
     /** 加载收藏夹列表（收藏夹多选对话框用），结果在 [favoriteFolders] */
@@ -457,11 +506,15 @@ class VideoActionsViewModel(
 }
 
 enum class VideoAction {
-    Like, Unlike, Coin, Favorite, Follow, Unfollow, AddToView, DelToView
+    Like, Unlike, Coin, Favorite, Triple, Follow, Unfollow, AddToView, DelToView
 }
 
 sealed interface VideoActionEvent {
     data class Succeeded(val action: VideoAction) : VideoActionEvent
     data class Failed(val action: VideoAction, val message: String?) : VideoActionEvent
     data class LoginRequired(val action: VideoAction) : VideoActionEvent
+
+    /** 一键三连的结果，三样分开报 */
+    data class Tripled(val liked: Boolean, val coined: Boolean, val favoured: Boolean) : VideoActionEvent
+    data object AlreadyTripled : VideoActionEvent
 }

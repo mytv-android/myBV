@@ -42,6 +42,7 @@ import com.github.mytv.bv.ui.designsystem.adaptive.LocalContentStartInset
 import com.github.mytv.bv.ui.designsystem.adaptive.LocalDeviceProfile
 import com.github.mytv.bv.ui.designsystem.adaptive.NavKind
 import com.github.mytv.bv.ui.designsystem.adaptive.rememberFoldPanes
+import com.github.mytv.bv.ui.designsystem.adaptive.trackLastTouch
 import com.github.mytv.bv.ui.designsystem.component.BvMessageHost
 import com.github.mytv.bv.ui.designsystem.component.BvMessages
 import com.github.mytv.bv.ui.designsystem.component.FlushMessagesOnChange
@@ -53,6 +54,7 @@ import com.github.mytv.bv.ui.designsystem.nav.PhoneNavBar
 import com.github.mytv.bv.ui.designsystem.nav.TabletRail
 import com.github.mytv.bv.ui.designsystem.nav.TvRail
 import com.github.mytv.bv.ui.designsystem.nav.TvRailTarget
+import com.github.mytv.bv.ui.feature.comment.LocalLinkNavigator
 import com.github.mytv.bv.ui.feature.settings.UpdatePillHost
 import com.github.mytv.bv.viewmodel.UserViewModel
 import com.github.mytv.bv.util.AppScope
@@ -171,6 +173,7 @@ fun AppShell(nav: NavHostController) {
 
     CompositionLocalProvider(
         LocalVideoCardActions provides actions,
+        LocalLinkNavigator provides nav,
         LocalTvRailReveal provides revealRail,
         LocalTvShellUiState provides shellUi,
         LocalBvMessages provides messages,
@@ -185,7 +188,7 @@ fun AppShell(nav: NavHostController) {
             Modifier
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.surface)
-                .then(if (isTv) Modifier.bvMessageKeys(messages) else Modifier)
+                .then(if (isTv) Modifier.bvMessageKeys(messages) else Modifier.trackLastTouch())
         ) {
             FlushMessagesOnChange(messages, backStack?.id)
             Row(Modifier.fillMaxSize()) {

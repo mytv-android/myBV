@@ -13,9 +13,12 @@ import dev.aaa1115910.biliapi.entity.reply.CommentPage
 import dev.aaa1115910.biliapi.entity.reply.CommentRepliesData
 import dev.aaa1115910.biliapi.entity.reply.CommentReplyPage
 import dev.aaa1115910.biliapi.entity.reply.CommentSort
+import dev.aaa1115910.biliapi.entity.reply.CommentSubject
 import dev.aaa1115910.biliapi.entity.reply.CommentsData
 import dev.aaa1115910.biliapi.repositories.CommentRepository
 import com.github.mytv.bv.BVApp
+import com.github.mytv.bv.util.CommentFilter
+import com.github.mytv.bv.util.CommentPrefs
 import com.github.mytv.bv.util.Prefs
 import com.github.mytv.bv.util.fException
 import com.github.mytv.bv.util.fInfo
@@ -44,6 +47,15 @@ class CommentViewModel(
     val replies = mutableStateListOf<Comment>()
     var replyRootComment by mutableStateOf<Comment?>(null)
 
+    /** 当前评论区的 UP 主、能不能发言、输入框提示语；还没加载时全是缺省值 */
+    var subject by mutableStateOf(CommentSubject())
+        private set
+    private var subjectOwner = 0L
+
+    /** 评论总数（含楼中楼）；接口没给时为 null */
+    var commentTotal by mutableStateOf<Int?>(null)
+        private set
+
     var rpid by mutableLongStateOf(0L)
     var rpCount by mutableIntStateOf(0)
 
@@ -71,6 +83,10 @@ class CommentViewModel(
     internal var repliesRequestOverride: (suspend () -> CommentRepliesData)? = null
     internal var apiTypeProvider: () -> ApiType = { Prefs.apiType }
 
+    /** 用户设的过滤规则；读不到就当没设 */
+    private suspend fun currentFilter(): CommentFilter =
+        runCatching { CommentPrefs.filter() }.getOrElse { if (it is CancellationException) throw it else CommentFilter() }
+
     private var commentsApiType: ApiType? = null
     private var repliesApiType: ApiType? = null
 
@@ -97,6 +113,11 @@ class CommentViewModel(
         val requestedPage = nextCommentPage
         val requestedId = commentId
         val requestedType = commentType
+        if (subjectOwner != requestedId) {
+            subject = CommentSubject()
+            commentTotal = null
+            subjectOwner = requestedId
+        }
         logger.fInfo { "Load more comments: [apiType=$apiType, commentId=$commentId, commentType=$commentType, page=$requestedPage]" }
         try {
             val commentsData = commentsRequestOverride?.invoke() ?: commentRepository.getComments(
@@ -111,6 +132,8 @@ class CommentViewModel(
                 return
             }
             val nextPage = commentsData.nextPage
+            subject = commentsData.subject
+            commentsData.totalCount?.takeIf { it > 0 }?.let { commentTotal = it }
             val firstPage = comments.isEmpty()
             // 接口把置顶评论单独返回：只在第一页插到列表最前
             if (firstPage) {
@@ -118,8 +141,9 @@ class CommentViewModel(
             }
             // 按 rpid 去重，避免置顶评论同时出现在普通列表 / 分页重复
             val knownIds = comments.mapTo(HashSet()) { it.rpid }
+            val filter = currentFilter()
             commentsData.comments.forEach { comment ->
-                if (knownIds.add(comment.rpid)) comments.add(comment)
+                if (knownIds.add(comment.rpid) && !filter.hides(comment)) comments.add(comment)
             }
             // 若置顶评论混在普通列表中（接口字段标记），稳定排序把置顶挪到最前，其余顺序不变
             if (firstPage) {
@@ -190,6 +214,12 @@ class CommentViewModel(
         val requestedRpid = rpid
         val requestedCommentId = commentId
         val requestedType = commentType
+        if (subjectOwner != requestedCommentId) {
+            // 从通知直接打开另一个评论区的楼
+            subject = CommentSubject()
+            commentTotal = null
+            subjectOwner = requestedCommentId
+        }
         logger.fInfo { "Load more replies: [apiType=$apiType, commentId=$commentId, commentType=$commentType, rpid=$rpid, page=$requestedPage]" }
         try {
             val commentRepliesData = repliesRequestOverride?.invoke() ?: commentRepository.getCommentReplies(
@@ -206,22 +236,21 @@ class CommentViewModel(
             }
             val nextPage = commentRepliesData.nextPage
             val root = commentRepliesData.rootComment
+            // 从通知直接打开一条评论时没有先加载评论区
+            if (subject.upMid == 0L) commentRepliesData.subject?.let { subject = it }
             if (replyRootComment == null) replyRootComment = root
             if (root.repliesCount > 0) rpCount = root.repliesCount
             val knownIds = replies.mapTo(HashSet()) { it.rpid }
             replyRootComment?.let { knownIds.add(it.rpid) }
+            val filter = currentFilter()
             commentRepliesData.replies.forEach { reply ->
-                if (knownIds.add(reply.rpid)) replies.add(reply)
+                if (knownIds.add(reply.rpid) && !filter.hides(reply)) replies.add(reply)
             }
             nextCommentReplyPage = nextPage
-            val hasValidCursor = when (apiType) {
-                ApiType.Web -> nextPage.nextWebPage > 0
-                ApiType.App -> nextPage.nextAppPage.isNotBlank()
-            }
             val total = root.repliesCount.takeIf { it > 0 } ?: rpCount.takeIf { it > 0 }
             val reachedEnd = total?.let { replies.size >= it } ?: false
-            hasMoreReplies = commentRepliesData.hasNext && hasValidCursor &&
-                nextPage != requestedPage && !reachedEnd
+            // 楼中楼走哪个接口由排序决定，游标是否有效由仓库层判断
+            hasMoreReplies = commentRepliesData.hasNext && nextPage != requestedPage && !reachedEnd
             delay(300)
         } catch (e: CancellationException) {
             throw e
@@ -256,4 +285,59 @@ class CommentViewModel(
             loadMoreRepliesLocked()
         }
     }
+
+    // ---------- 写操作之后的本地更新 ----------
+
+    /** 改一条评论（列表、楼中楼、根评论里都改）；找不到时什么也不做。 */
+    fun updateComment(rpid: Long, transform: (Comment) -> Comment) {
+        comments.indexOfFirst { it.rpid == rpid }.takeIf { it >= 0 }?.let { comments[it] = transform(comments[it]) }
+        replies.indexOfFirst { it.rpid == rpid }.takeIf { it >= 0 }?.let { replies[it] = transform(replies[it]) }
+        replyRootComment?.takeIf { it.rpid == rpid }?.let { replyRootComment = transform(it) }
+    }
+
+    fun removeComment(target: Comment) {
+        comments.removeAll { it.rpid == target.rpid }
+        if (replies.removeAll { it.rpid == target.rpid }) rpCount = (rpCount - 1).coerceAtLeast(0)
+        if (target.root > 0L) changeReplyCount(target.root, -1)
+        // 楼中楼界面看到根评论没了会自己关掉
+        if (replyRootComment?.rpid == target.rpid) replyRootComment = null
+    }
+
+    /** 自己刚发的评论。主评论插到置顶评论后面；回复插到楼中楼最前，并给根评论的回复数加一。 */
+    fun insertComment(comment: Comment) {
+        if (comment.root == 0L) {
+            if (comments.any { it.rpid == comment.rpid }) return
+            comments.add(comments.indexOfFirst { !it.isPinned }.takeIf { it >= 0 } ?: comments.size, comment)
+            return
+        }
+        changeReplyCount(comment.root, 1)
+        if (rpid == comment.root && replies.none { it.rpid == comment.rpid }) {
+            replies.add(0, comment)
+            rpCount++
+        }
+    }
+
+    /** 不看某个人的评论：已经显示的也拿掉 */
+    suspend fun hideUser(mid: Long) {
+        val filter = CommentPrefs.filter()
+        CommentPrefs.save(filter.copy(users = filter.users + mid))
+        comments.removeAll { it.mid == mid && !it.isPinned }
+        replies.removeAll { it.mid == mid }
+    }
+
+    /** 置顶 / 取消置顶：同一评论区只有一条 UP 置顶 */
+    fun setPinned(rpid: Long, pinned: Boolean) {
+        val updated = comments.map {
+            when {
+                it.rpid == rpid -> it.copy(isPinned = pinned)
+                pinned && it.isPinned -> it.copy(isPinned = false)
+                else -> it
+            }
+        }.sortedByDescending { it.isPinned }
+        comments.clear()
+        comments.addAll(updated)
+    }
+
+    private fun changeReplyCount(root: Long, delta: Int) =
+        updateComment(root) { it.copy(repliesCount = (it.repliesCount + delta).coerceAtLeast(0)) }
 }

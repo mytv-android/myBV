@@ -45,6 +45,8 @@ import com.github.mytv.bv.ui.designsystem.component.BvButtonStyle
 import com.github.mytv.bv.ui.designsystem.component.BvChip
 import com.github.mytv.bv.ui.designsystem.component.CardFrame
 import com.github.mytv.bv.ui.designsystem.component.DurationBadge
+import com.github.mytv.bv.ui.designsystem.component.HoldAction
+import com.github.mytv.bv.ui.designsystem.component.rememberHoldState
 import com.github.mytv.bv.ui.designsystem.component.safeLazyKey
 import com.github.mytv.bv.ui.designsystem.theme.BvType
 import com.github.mytv.bv.viewmodel.video.VideoActionsViewModel
@@ -59,6 +61,19 @@ internal class DetailDialogs {
     var episodesRow by mutableStateOf<String?>(null)
     var description by mutableStateOf(false)
     var more by mutableStateOf(false)
+
+    /** 一键三连的确认框，只给没法按住的无障碍操作用 */
+    var triple by mutableStateOf(false)
+}
+
+/** 按住点赞一键三连。 */
+@Composable
+internal fun rememberTripleHold(vm: VideoActionsViewModel, dialogs: DetailDialogs): HoldAction {
+    val state = rememberHoldState()
+    val label = stringResource(R.string.triple_label)
+    return remember(state, vm, dialogs, label) {
+        HoldAction(state, label, onHold = { vm.triple() }, onAssist = { dialogs.triple = true })
+    }
 }
 
 /** 收藏按钮：照抄旧电视版 FavoriteButton——未收藏时直接加入默认收藏夹，已收藏时弹出收藏夹多选对话框。 */
@@ -100,24 +115,29 @@ internal fun rememberDetailActionItems(
         ?: stringResource(R.string.video_detail_favorite)
     val laterLabel = stringResource(R.string.video_detail_later)
     val shareLabel = stringResource(R.string.video_detail_share)
+    val triple = rememberTripleHold(vm, dialogs)
     return listOf(
         ActionItem(
             icon = if (vm.liked) painterResource(R.drawable.ic_thumb_up_24) else painterResource(R.drawable.ic_thumb_up_outlined_24),
             label = likeLabel,
             checked = vm.liked,
             onClick = { vm.toggleLike() },
+            hold = triple,
+            fill = triple.state,
         ),
         ActionItem(
             icon = painterResource(R.drawable.ic_coin_24),
             label = coinLabel,
             checked = vm.coinCount > 0,
             onClick = { onCoinClick(vm, dialogs) },
+            fill = triple.state,
         ),
         ActionItem(
             icon = if (vm.favoured) painterResource(R.drawable.ic_star_24) else painterResource(R.drawable.ic_star_outlined_24),
             label = favoriteLabel,
             checked = vm.favoured,
             onClick = { onFavoriteClick(vm, dialogs) },
+            fill = triple.state,
         ),
         ActionItem(
             icon = if (vm.inToView) painterResource(R.drawable.ic_watch_later_24) else painterResource(R.drawable.ic_watch_later_outlined_24),

@@ -13,12 +13,13 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -63,6 +64,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntOffset
@@ -76,16 +78,16 @@ import com.github.mytv.bv.entity.carddata.VideoCardData
 import com.github.mytv.bv.ui.designsystem.component.BvChip
 import com.github.mytv.bv.ui.designsystem.component.BvIconButton
 import com.github.mytv.bv.ui.designsystem.component.BvListItem
-import com.github.mytv.bv.ui.designsystem.component.CommentItem
-import com.github.mytv.bv.ui.designsystem.component.commentCardAction
-import com.github.mytv.bv.ui.designsystem.component.tvConfirmClick
 import com.github.mytv.bv.ui.designsystem.component.FullPageLoading
 import com.github.mytv.bv.ui.designsystem.component.LoadMoreIndicator
 import com.github.mytv.bv.ui.designsystem.component.PageMessage
 import com.github.mytv.bv.ui.designsystem.component.safeLazyKey
 import com.github.mytv.bv.ui.designsystem.focus.TvColumnPivot
-import com.github.mytv.bv.ui.designsystem.focus.bvFocus
 import com.github.mytv.bv.ui.designsystem.theme.BvType
+import com.github.mytv.bv.ui.feature.comment.CommentActionHost
+import com.github.mytv.bv.ui.feature.comment.CommentCard
+import com.github.mytv.bv.ui.feature.comment.rememberCommentActions
+import com.github.mytv.bv.ui.feature.video.CommentInputBar
 import com.github.mytv.bv.ui.navigation.SearchRoute
 import com.github.mytv.bv.ui.navigation.SpaceRoute
 import com.github.mytv.bv.ui.navigation.VideoRoute
@@ -413,6 +415,17 @@ internal fun ShortsCommentList(
     val loading = if (root == null) comments.loading else comments.loadingReplies
     val ready = comments.loadedAid == item.aid
     val latestRoot by rememberUpdatedState(root)
+    val actions = rememberCommentActions(comments.vm, onPictureClick)
+    val openReplies: (Comment) -> Unit = { comment ->
+        // 记下来源，从楼中楼返回时焦点回到这条
+        replyRootSource = comment
+        replyRoot = comment
+        comments.openReplies(comment)
+    }
+    LaunchedEffect(comments.vm.replyRootComment) {
+        // 根评论被删掉了
+        if (replyRoot != null && comments.vm.replyRootComment == null) replyRoot = null
+    }
     LaunchedEffect(root) {
         if (root != null) {
             runCatching { replyBackRequester.requestFocus() }
@@ -450,13 +463,17 @@ internal fun ShortsCommentList(
         }
     }
 
-    val content: @Composable () -> Unit = {
+    val hint = comments.vm.subject.rootHint.ifBlank { stringResource(R.string.comment_hint) }
+    val commentColumn: @Composable (Modifier, PaddingValues) -> Unit = { listModifier, listPadding ->
         LazyColumn(
-            modifier = modifier,
+            modifier = listModifier,
             state = state,
-            contentPadding = contentPadding,
+            contentPadding = listPadding,
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
+            if (tv && root == null && ready) {
+                item(key = "write") { CommentInputBar(hint, onClick = { actions.write() }, embedded = true) }
+            }
             if (root != null) {
                 item(key = "replyHeader") {
                     Row(
@@ -475,23 +492,11 @@ internal fun ShortsCommentList(
                     }
                 }
                 item(key = "replyRoot") {
-                    val rootAction = commentCardAction(root, onReplyClick = null, onPictureClick = onPictureClick)
-                    CommentItem(
-                        comment = root,
-                        onAvatarClick = if (!tv) {
-                            { onOpenSpace(root.member.mid) }
-                        } else {
-                            null
-                        },
-                        onPictureClick = onPictureClick,
-                        modifier = if (tv) {
-                            Modifier
-                                .bvFocus(scale = 1f, corner = 16.dp)
-                                .tvConfirmClick(rootAction)
-                                .clickable(onClick = rootAction)
-                        } else {
-                            Modifier
-                        },
+                    CommentCard(
+                        comment = comments.vm.replyRootComment ?: root,
+                        actions = actions,
+                        maxLines = Int.MAX_VALUE,
+                        onAvatarClick = if (!tv) ({ onOpenSpace(root.member.mid) }) else null,
                     )
                 }
                 item(key = "replyDivider") {
@@ -504,16 +509,6 @@ internal fun ShortsCommentList(
                     key = { index, comment -> safeLazyKey(comment.rpid, index) },
                     contentType = { _, _ -> "comment" },
                 ) { index, comment ->
-                    val openReplies: (() -> Unit)? =
-                        if (root == null && comment.repliesCount > 0) {
-                            {
-                                // 记下来源，从楼中楼返回时焦点回到这条
-                                replyRootSource = comment
-                                replyRoot = comment
-                                comments.openReplies(comment)
-                            }
-                        } else null
-                    val cardAction = commentCardAction(comment, onReplyClick = openReplies, onPictureClick = onPictureClick)
                     val focusModifier = if (tv) {
                         Modifier
                             .then(
@@ -524,23 +519,17 @@ internal fun ShortsCommentList(
                                 }
                             )
                             .then(if (index == 0 && firstItemRequester != null) Modifier.focusRequester(firstItemRequester) else Modifier)
-                            .bvFocus(scale = 1f, corner = 16.dp)
-                            // 确认键：开楼中楼 / 图片预览（卡片内部的小按钮方向键够不到）
-                            .tvConfirmClick(cardAction)
-                            .clickable(onClick = cardAction)
                     } else {
                         Modifier
                     }
-                    CommentItem(
+                    CommentCard(
                         comment = comment,
+                        actions = actions,
                         modifier = focusModifier,
-                        onPictureClick = onPictureClick,
-                        onReplyClick = if (!tv) openReplies else null,
-                        onAvatarClick = if (!tv) {
-                            { onOpenSpace(comment.member.mid) }
-                        } else {
-                            null
-                        },
+                        onOpenReplies = if (root == null && comment.repliesCount > 0) {
+                            { openReplies(comment) }
+                        } else null,
+                        onAvatarClick = if (!tv) ({ onOpenSpace(comment.member.mid) }) else null,
                     )
                 }
             }
@@ -560,7 +549,33 @@ internal fun ShortsCommentList(
             }
         }
     }
-    if (tv) TvColumnPivot(content) else content()
+    if (tv) {
+        TvColumnPivot { commentColumn(modifier, contentPadding) }
+    } else {
+        // 输入栏贴底，底部留白（导航栏、安全区）由它让开
+        val direction = LocalLayoutDirection.current
+        val start = contentPadding.calculateStartPadding(direction)
+        val end = contentPadding.calculateEndPadding(direction)
+        Column(modifier) {
+            commentColumn(
+                Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+                PaddingValues(start = start, end = end, top = contentPadding.calculateTopPadding(), bottom = 8.dp),
+            )
+            CommentInputBar(
+                hint = if (root != null) stringResource(R.string.comment_reply_to, root.member.name) else hint,
+                onClick = { if (ready || root != null) actions.write(root) },
+                modifier = Modifier.padding(
+                    start = start,
+                    end = end,
+                    bottom = contentPadding.calculateBottomPadding(),
+                ),
+                embedded = true,
+            )
+        }
+    }
+    CommentActionHost(actions, openReplies)
 }
 
 // ---------------------------------------------------------------- 双击爱心

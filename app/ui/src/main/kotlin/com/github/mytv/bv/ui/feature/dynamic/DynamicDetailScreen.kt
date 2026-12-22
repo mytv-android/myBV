@@ -53,15 +53,15 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import coil.compose.AsyncImage
 import dev.aaa1115910.biliapi.entity.Picture
+import dev.aaa1115910.biliapi.entity.reply.Comment
 import dev.aaa1115910.biliapi.entity.user.DynamicItem
 import dev.aaa1115910.biliapi.entity.user.DynamicType
 import com.github.mytv.bv.appui.R
 import com.github.mytv.bv.ui.designsystem.adaptive.DeviceLayout
 import com.github.mytv.bv.ui.designsystem.adaptive.LocalDeviceProfile
+import com.github.mytv.bv.ui.designsystem.component.BvIconButton
+import com.github.mytv.bv.ui.designsystem.component.BvIconButtonStyle
 import com.github.mytv.bv.ui.designsystem.component.BvTabRow
-import com.github.mytv.bv.ui.designsystem.component.CommentItem
-import com.github.mytv.bv.ui.designsystem.component.commentCardAction
-import com.github.mytv.bv.ui.designsystem.component.tvConfirmClick
 import com.github.mytv.bv.ui.designsystem.component.FullPageLoading
 import com.github.mytv.bv.ui.designsystem.component.LoadMoreIndicator
 import com.github.mytv.bv.ui.designsystem.component.PageMessage
@@ -69,12 +69,16 @@ import com.github.mytv.bv.ui.designsystem.component.safeLazyKey
 import com.github.mytv.bv.ui.designsystem.focus.TvColumnPivot
 import com.github.mytv.bv.ui.designsystem.focus.bvFocus
 import com.github.mytv.bv.ui.designsystem.theme.BvType
+import com.github.mytv.bv.ui.feature.comment.CommentActionHost
+import com.github.mytv.bv.ui.feature.comment.CommentCard
+import com.github.mytv.bv.ui.feature.comment.rememberCommentActions
 import com.github.mytv.bv.ui.feature.home.LoadMoreEffect
 import com.github.mytv.bv.ui.feature.timeline.SubPagePhone
 import com.github.mytv.bv.ui.feature.timeline.SubPageTabletHeader
 import com.github.mytv.bv.ui.feature.timeline.SubPageTvTitle
 import com.github.mytv.bv.ui.feature.timeline.tryRequestFocus
 import com.github.mytv.bv.ui.feature.video.CommentPicturePreviewerHost
+import com.github.mytv.bv.ui.feature.video.CommentSortChips
 import com.github.mytv.bv.ui.feature.video.RepliesSheet
 import com.github.mytv.bv.ui.feature.video.prepareReplies
 import com.github.mytv.bv.ui.feature.video.rememberCommentPictures
@@ -221,6 +225,13 @@ internal fun DynamicDetailPane(
     val listState = rememberLazyListState()
     var tab by rememberSaveable(item.id) { mutableIntStateOf(0) }
     var showReplies by remember { mutableStateOf(false) }
+    val commentActions = rememberCommentActions(commentVm, onPictures)
+    val openReplies: (Comment) -> Unit = { comment ->
+        commentVm.prepareReplies(comment)
+        showReplies = true
+        // 不随界面取消（取消会让 refreshingReplies 停在 true）
+        commentVm.viewModelScope.launch { commentVm.refreshReplies() }
+    }
     listState.LoadMoreEffect { if (tab == 0) commentVm.loadMoreCommentsIfNeeded() }
 
     // 换了一条动态时回到顶部
@@ -281,32 +292,33 @@ internal fun DynamicDetailPane(
                 )
             }
             if (tab == 0) {
+                item(key = "commentBar", contentType = "commentBar") {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        CommentSortChips(commentVm, Modifier.weight(1f))
+                        BvIconButton(
+                            icon = painterResource(R.drawable.ic_edit_24),
+                            contentDescription = stringResource(R.string.comment_write),
+                            onClick = { commentActions.write() },
+                            style = BvIconButtonStyle.Tonal,
+                            size = 36.dp,
+                            iconSize = 20.dp,
+                        )
+                    }
+                }
                 itemsIndexed(
                     commentVm.comments,
                     key = { index, comment -> safeLazyKey(comment.rpid, index) },
                     contentType = { _, _ -> "comment" },
                 ) { _, comment ->
-                    val openReplies: (() -> Unit)? = if (comment.repliesCount > 0) {
-                        {
-                            commentVm.prepareReplies(comment)
-                            showReplies = true
-                            // 不随界面取消（取消会让 refreshingReplies 停在 true）
-                            commentVm.viewModelScope.launch { commentVm.refreshReplies() }
-                        }
-                    } else null
-                    val cardAction = commentCardAction(comment, onReplyClick = openReplies, onPictureClick = onPictures)
-                    CommentItem(
+                    CommentCard(
                         comment = comment,
-                        modifier = if (isTv) {
-                            Modifier
-                                .bvFocus(scale = 1f, corner = 16.dp)
-                                // 确认键：开楼中楼 / 图片预览（卡片内部的小按钮方向键够不到）
-                                .tvConfirmClick(cardAction)
-                                .clickable(onClick = cardAction)
-                                .padding(8.dp)
-                        } else Modifier,
-                        onPictureClick = onPictures,
-                        onReplyClick = if (!isTv) openReplies else null,
+                        actions = commentActions,
+                        onOpenReplies = if (comment.repliesCount > 0) {
+                            { openReplies(comment) }
+                        } else null,
                     )
                 }
                 when {
@@ -330,6 +342,7 @@ internal fun DynamicDetailPane(
         }
     }
 
+    CommentActionHost(commentActions, openReplies)
     if (showReplies) {
         RepliesSheet(
             commentVm = commentVm,

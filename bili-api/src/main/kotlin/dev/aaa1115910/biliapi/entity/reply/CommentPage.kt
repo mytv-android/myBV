@@ -12,5 +12,7 @@ data class CommentPage(
  */
 data class CommentReplyPage(
     val nextWebPage: Int = 1,
-    val nextAppPage: String = ""
+    val nextAppPage: String = "",
+    /** 「最新在前」从最后一页往前翻，这里记住第一次问到的总数；0 表示还没问过 */
+    val total: Int = 0
 )

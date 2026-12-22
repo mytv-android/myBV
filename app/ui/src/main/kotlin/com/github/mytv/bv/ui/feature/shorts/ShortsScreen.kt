@@ -22,6 +22,7 @@ import com.github.mytv.bv.ui.designsystem.adaptive.DeviceLayout
 import com.github.mytv.bv.ui.designsystem.adaptive.LocalDeviceProfile
 import com.github.mytv.bv.ui.designsystem.adaptive.rememberFoldPanes
 import com.github.mytv.bv.ui.designsystem.theme.BvTheme
+import com.github.mytv.bv.ui.feature.comment.CommentPlayer
 import com.github.mytv.bv.ui.feature.video.CommentPicturePreviewerHost
 import com.github.mytv.bv.ui.feature.video.rememberCommentPictures
 import com.github.mytv.bv.ui.feature.video.show
@@ -53,6 +54,16 @@ fun ShortsScreen(nav: NavController, route: ShortsRoute) {
     val onPictureClick: (List<Picture>, Int) -> Unit = { list, index ->
         scope.launch { pictures.show(list, index) }
     }
+    // 评论里的时间点跳转当前这条视频
+    val commentPlayer = remember(pool, comments) {
+        CommentPlayer(
+            positionMs = { pool.positionNow(comments.loadedAid) },
+            seekTo = { position ->
+                pool.seekTo(comments.loadedAid, position)
+                true
+            },
+        )
+    }
     val profile = LocalDeviceProfile.current
     val configuration = LocalConfiguration.current
     var started by remember { mutableStateOf(false) }
@@ -78,7 +89,7 @@ fun ShortsScreen(nav: NavController, route: ShortsRoute) {
     // 平板右侧信息栏与对话框跟随全局明暗（视频区域的强制深色在 ShortsTablet 里处理）；手机、电视整页深色。
     // 对话框必须与页面放在同一个主题作用域里：页面旁边再并列一个 BvTheme 会让页面整个不显示。
     BvTheme(forceDark = layout != DeviceLayout.Tablet) {
-        CommentPicturePreviewerHost(state = pictures) {
+        CommentPicturePreviewerHost(state = pictures, player = commentPlayer) {
             if (vm.items.isEmpty()) {
                 BvTheme(forceDark = true) {
                     ShortsStatus(

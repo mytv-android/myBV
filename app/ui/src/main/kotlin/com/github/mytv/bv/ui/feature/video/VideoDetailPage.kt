@@ -1,6 +1,5 @@
 package com.github.mytv.bv.ui.feature.video
 
-import android.widget.Toast
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -15,13 +14,15 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.github.mytv.bv.ui.feature.player.SendDanmakuSheet
 import dev.aaa1115910.biliapi.repositories.VideoDetailRepository
 import com.github.mytv.bv.appui.R
-import com.github.mytv.bv.download.VideoDownloader
+import com.github.mytv.bv.offline.OfflineTarget
 import com.github.mytv.bv.player.entity.VideoListItemData
 import com.github.mytv.bv.ui.designsystem.adaptive.DeviceLayout
 import com.github.mytv.bv.ui.designsystem.adaptive.LocalDeviceProfile
 import com.github.mytv.bv.ui.designsystem.adaptive.rememberFoldPanes
+import com.github.mytv.bv.ui.designsystem.component.BvConfirmDialog
 import com.github.mytv.bv.ui.designsystem.component.FullPageLoading
 import com.github.mytv.bv.ui.designsystem.component.PageMessage
 import com.github.mytv.bv.ui.designsystem.theme.CoverTheme
@@ -31,7 +32,6 @@ import com.github.mytv.bv.viewmodel.CommentViewModel
 import com.github.mytv.bv.viewmodel.VideoPlayerV3ViewModel
 import com.github.mytv.bv.viewmodel.video.VideoActionsViewModel
 import kotlinx.coroutines.launch
-import org.koin.compose.koinInject
 
 /**
  * 视频详情与番剧详情共用的页面骨架：CoverTheme、加载 / 失败占位、三种布局分派、
@@ -67,17 +67,19 @@ internal fun DetailPage(
     ownerName: String,
     onBeforePlay: (PlayRequest) -> Unit,
     onPlayerLoadNewVideo: (VideoListItemData) -> Unit,
+    /** 打开「缓存到这台设备」时默认选中的视频；内嵌播放器在放时以正在放的为准 */
+    offlineTarget: OfflineTarget? = null,
 ) {
     val profile = LocalDeviceProfile.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val downloader: VideoDownloader = koinInject()
     // 折叠分区：竖向分隔把画面与评论分成左右逻辑页；横向分隔把画面放上半屏、控制放下半屏
     val foldPanes = rememberFoldPanes()
     val verticalPanes = foldPanes?.takeIf { it.vertical && it.isUsable(360.dp) }
     val tabletopPanes = foldPanes?.takeIf { !it.vertical && it.isUsable(240.dp) }
     val dialogs = remember { DetailDialogs() }
     val pictures = rememberCommentPictures()
+    val commentPlayer = rememberCommentPlayer(playerVm)
     var showReplies by remember { mutableStateOf(false) }
     var showDownload by rememberSaveable { mutableStateOf(false) }
 
@@ -86,17 +88,9 @@ internal fun DetailPage(
     }
 
     val onShare: () -> Unit = { shareVideo(context, shareTitle, shareUrl) }
-    val noQualityText = stringResource(R.string.video_detail_download_no_quality)
-    val onDownload: () -> Unit = {
-        // 清晰度列表为空时没有可选档位，直接提示，别弹一个空列表
-        if (playerVm.availableQuality.isEmpty()) {
-            Toast.makeText(context, noQualityText, Toast.LENGTH_SHORT).show()
-        } else {
-            showDownload = true
-        }
-    }
-    val sendDanmakuUnsupported = stringResource(R.string.video_detail_send_danmaku_unsupported)
-    val callbacks = remember(handlers, dialogs, commentVm, scope, pictures, context, sendDanmakuUnsupported) {
+    val onDownload: () -> Unit = { showDownload = true }
+    var sendingDanmaku by remember { mutableStateOf(false) }
+    val callbacks = remember(handlers, dialogs, commentVm, scope, pictures, context) {
         DetailCallbacks(
             onBack = handlers.onBack,
             onUpClick = handlers.onUpClick,
@@ -112,12 +106,12 @@ internal fun DetailPage(
                 showReplies = true
                 scope.launch { commentVm.refreshReplies() }
             },
-            onSendDanmaku = { Toast.makeText(context, sendDanmakuUnsupported, Toast.LENGTH_SHORT).show() },
+            onSendDanmaku = { sendingDanmaku = true },
         )
     }
 
     CoverTheme(ui?.cover, forceDark = profile.isTv) {
-        CommentPicturePreviewerHost(state = pictures, modifier = Modifier.fillMaxSize()) {
+        CommentPicturePreviewerHost(state = pictures, modifier = Modifier.fillMaxSize(), player = commentPlayer) {
             when {
                 ui == null && loadError != null -> DetailEmptyBox {
                     PageMessage(message = loadError, onRetry = onRetry)
@@ -130,6 +124,7 @@ internal fun DetailPage(
                     val coinLabel = stringResource(R.string.video_detail_coin)
                     val favoriteLabel = stringResource(R.string.video_detail_favorite)
                     val toViewLabel = stringResource(R.string.video_detail_to_view)
+                    val triple = rememberTripleHold(actionsVm, dialogs)
                     VideoDetailTv(
                         ui = ui,
                         playLabel = tvPlayLabel,
@@ -140,6 +135,7 @@ internal fun DetailPage(
                                 contentDescription = likeLabel,
                                 checked = actionsVm.liked,
                                 onClick = { actionsVm.toggleLike() },
+                                hold = triple,
                             ),
                             TvDetailAction(
                                 icon = painterResource(R.drawable.ic_coin_24),
@@ -158,6 +154,12 @@ internal fun DetailPage(
                                 contentDescription = toViewLabel,
                                 checked = actionsVm.inToView,
                                 onClick = { actionsVm.toggleToView() },
+                            ),
+                            TvDetailAction(
+                                icon = painterResource(R.drawable.ic_download_outlined_24),
+                                contentDescription = stringResource(R.string.offline_cache),
+                                checked = false,
+                                onClick = onDownload,
                             ),
                             tvLastAction,
                         ),
@@ -242,6 +244,16 @@ internal fun DetailPage(
             if (dialogs.coin) {
                 CoinDialog(actionsVm) { dialogs.coin = false }
             }
+            if (dialogs.triple) {
+                BvConfirmDialog(
+                    title = stringResource(R.string.triple_label),
+                    text = stringResource(R.string.triple_confirm),
+                    confirmText = stringResource(R.string.triple_label),
+                    onConfirm = { actionsVm.triple() },
+                    onDismiss = { dialogs.triple = false },
+                    danger = false,
+                )
+            }
             if (dialogs.favorite) {
                 FavoriteDialog(actionsVm) { dialogs.favorite = false }
             }
@@ -272,41 +284,20 @@ internal fun DetailPage(
                     onDismiss = { dialogs.more = false },
                 )
             }
-            if (showDownload) {
-                VideoDownloadDialog(
-                    qualities = playerVm.availableQuality,
-                    currentQuality = playerVm.currentQuality,
-                    onConfirm = { quality ->
-                        showDownload = false
-                        scope.launch {
-                            val result = downloader.download(
-                                context = context,
-                                request = VideoDownloader.Request(
-                                    aid = playerVm.playingAid,
-                                    cid = playerVm.currentCid,
-                                    epid = playerVm.playingEpid.takeIf { it != 0 },
-                                    title = playerVm.title,
-                                    partTitle = playerVm.partTitle,
-                                    quality = quality,
-                                    // 港台番剧必须跟着播放时的区域，否则解析到大陆 CDN 会 403
-                                    proxyArea = playerVm.proxyArea,
-                                ),
-                            )
-                            val text = when (result) {
-                                is VideoDownloader.Result.Started ->
-                                    context.getString(R.string.video_detail_download_started)
-                                // 下载器给的是可操作原因（需要购买 / 没有流 / 系统服务不可用）
-                                is VideoDownloader.Result.Failed ->
-                                    result.message.ifBlank {
-                                        context.getString(R.string.video_detail_download_failed)
-                                    }
-                            }
-                            Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
-                        }
-                    },
-                    onDismiss = { showDownload = false },
-                )
+            if (showDownload && ui != null) {
+                // 弹层开着时不跟着连播换视频
+                val target = remember {
+                    val base = offlineTarget ?: OfflineTarget(aid = 0L, cid = 0L)
+                    if (playerVm.playingAid == 0L || playerVm.currentCid == 0L) base else base.copy(
+                        aid = playerVm.playingAid,
+                        cid = playerVm.currentCid,
+                        epid = playerVm.playingEpid,
+                        proxyArea = playerVm.proxyArea,
+                    )
+                }
+                VideoDownloadDialog(target = target, onDismiss = { showDownload = false })
             }
+            if (sendingDanmaku) SendDanmakuSheet(playerVm) { sendingDanmaku = false }
             if (showReplies) {
                 RepliesSheet(
                     commentVm = commentVm,

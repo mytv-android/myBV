@@ -18,6 +18,7 @@ import dev.aaa1115910.biliapi.entity.video.VideoDetail
 import dev.aaa1115910.biliapi.entity.video.VideoPage
 import dev.aaa1115910.biliapi.repositories.VideoDetailRepository
 import com.github.mytv.bv.appui.R
+import com.github.mytv.bv.offline.OfflineTarget
 import com.github.mytv.bv.player.entity.VideoListItemData
 import com.github.mytv.bv.player.entity.VideoListInteractiveNode
 import com.github.mytv.bv.player.entity.VideoListPart
@@ -272,6 +273,15 @@ fun VideoDetailScreen(nav: NavController, route: VideoRoute) {
         ownerName = detail?.author?.name.orEmpty(),
         onBeforePlay = { request -> detail?.let { playVideoList(it, request.cid) } },
         onPlayerLoadNewVideo = { item -> holder.play(item.toRequest(detail)) },
+        offlineTarget = detail?.let { d ->
+            OfflineTarget(
+                aid = d.aid,
+                cid = holder.lastPlayedCid.takeIf { cid -> d.pages.any { it.cid == cid } } ?: d.cid,
+                title = d.title,
+                cover = d.cover,
+                author = d.author.name,
+            )
+        },
     )
 }
 

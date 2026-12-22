@@ -40,9 +40,12 @@ import com.github.mytv.bv.ui.designsystem.component.BvButton
 import com.github.mytv.bv.ui.designsystem.component.BvChip
 import com.github.mytv.bv.ui.designsystem.component.BvIconButton
 import com.github.mytv.bv.ui.designsystem.component.BvIconButtonStyle
+import com.github.mytv.bv.ui.designsystem.component.HoldAction
 import com.github.mytv.bv.ui.designsystem.component.SectionHeader
 import com.github.mytv.bv.ui.designsystem.component.TvDetailBackdrop
 import com.github.mytv.bv.ui.designsystem.component.VideoCard
+import com.github.mytv.bv.ui.designsystem.component.holdRing
+import com.github.mytv.bv.ui.designsystem.component.holdToRun
 import com.github.mytv.bv.ui.designsystem.component.safeLazyKey
 import com.github.mytv.bv.ui.designsystem.focus.TvColumnPivot
 import com.github.mytv.bv.ui.designsystem.focus.TvRowPivot
@@ -57,6 +60,8 @@ internal data class TvDetailAction(
     val contentDescription: String,
     val checked: Boolean,
     val onClick: () -> Unit,
+    /** 按住确认键的动作（点赞按钮的一键三连） */
+    val hold: HoldAction? = null,
 )
 
 /**
@@ -191,6 +196,9 @@ internal fun VideoDetailTv(
                         icon = action.icon,
                         contentDescription = action.contentDescription,
                         onClick = action.onClick,
+                        modifier = Modifier
+                            .holdToRun(action.hold, action.onClick)
+                            .holdRing(action.hold?.state, MaterialTheme.colorScheme.inversePrimary),
                         style = BvIconButtonStyle.Tonal,
                         size = 48.dp,
                         shape = if (action.checked) RoundedCornerShape(16.dp) else CircleShape,

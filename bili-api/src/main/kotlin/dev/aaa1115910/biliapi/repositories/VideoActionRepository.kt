@@ -3,10 +3,15 @@ package dev.aaa1115910.biliapi.repositories
 import dev.aaa1115910.biliapi.entity.ApiType
 import dev.aaa1115910.biliapi.entity.FavoriteFolderMetadata
 import dev.aaa1115910.biliapi.http.BiliHttpApi
+import dev.aaa1115910.biliapi.http.BiliSessionApi
 import dev.aaa1115910.biliapi.http.entity.AuthFailureException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.intOrNull
 import org.koin.core.annotation.Single
 
 /**
@@ -24,7 +29,8 @@ class VideoActionRepository(
     private val authRepository: AuthRepository,
     private val favoriteRepository: FavoriteRepository,
     private val userRepository: UserRepository,
-    private val toViewRepository: ToViewRepository
+    private val toViewRepository: ToViewRepository,
+    private val session: BiliSessionApi,
 ) {
     val isLoggedIn: Boolean
         get() = !authRepository.sessionData.isNullOrBlank() || !authRepository.accessToken.isNullOrBlank()
@@ -87,6 +93,28 @@ class VideoActionRepository(
         return runCatching {
             BiliHttpApi.getVideoSentCoinCount(avid = aid, sessData = sessData)
         }.getOrDefault(0)
+    }
+
+    // ---------- 一键三连 ----------
+
+    /** 点赞、投币（最多 2 枚）、收藏一起做。服务器对三样分别给结果，可能只成功一部分。 */
+    suspend fun tripleVideo(aid: Long): TripleResult {
+        val data = session.postForm(
+            "/x/web-interface/archive/like/triple",
+            mapOf("aid" to aid),
+            account = session.writeAccount(),
+            referer = "https://www.bilibili.com/video/av$aid",
+        ) as? JsonObject
+
+        fun flag(name: String): Boolean =
+            (data?.get(name) as? JsonPrimitive)?.let { it.booleanOrNull ?: ((it.intOrNull ?: 0) > 0) } ?: false
+        val coined = flag("coin")
+        return TripleResult(
+            liked = flag("like"),
+            coined = coined,
+            favoured = flag("fav"),
+            coins = (data?.get("multiply") as? JsonPrimitive)?.intOrNull ?: if (coined) 1 else 0,
+        )
     }
 
     // ---------- 收藏 ----------
@@ -191,6 +219,9 @@ class VideoActionRepository(
         }
     }
 }
+
+/** @param coins 这次投出的硬币数 */
+data class TripleResult(val liked: Boolean, val coined: Boolean, val favoured: Boolean, val coins: Int)
 
 /**
  * 视频操作状态

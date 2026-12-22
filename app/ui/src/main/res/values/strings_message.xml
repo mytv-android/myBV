@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 消息：通知、私信会话、聊天 -->
+    <string name="message_title">消息</string>
+    <string name="message_reply">回复我的</string>
+    <string name="message_at">提到我的</string>
+    <string name="message_like">收到的赞</string>
+    <string name="message_system">系统通知</string>
+    <string name="message_chats">私信</string>
+    <string name="message_no_chats">还没有私信</string>
+    <string name="message_need_login">登录后可以看消息和私信</string>
+    <string name="message_pick">在左边选一个会话或通知</string>
+    <string name="message_pick_top">在上面选一个会话或通知</string>
+    <string name="message_hint_menu">长按确认键 更多操作</string>
+    <string name="message_unread">%1$d 条未读</string>
+
+    <string name="message_read_all">全部已读</string>
+    <string name="message_read_all_title">全部标为已读？</string>
+    <string name="message_read_all_text">四类通知和已经显示出来的私信都会标为已读。</string>
+    <string name="message_read_all_done">已全部标为已读</string>
+    <string name="message_read_all_partial">有 %1$d 项没标上，请再试一次</string>
+
+    <!-- 会话 -->
+    <string name="message_mark_read">标为已读</string>
+    <string name="message_pin">置顶</string>
+    <string name="message_unpin">取消置顶</string>
+    <string name="message_mute">免打扰</string>
+    <string name="message_unmute">取消免打扰</string>
+    <string name="message_live">直播中</string>
+    <string name="message_remove">删除会话</string>
+    <string name="message_remove_title">删除和 %1$s 的会话？</string>
+    <string name="message_remove_text">只从列表里移走，聊天记录还在。对方再发消息时会重新出现。</string>
+    <string name="message_removed">已删除</string>
+
+    <!-- 通知 -->
+    <string name="message_replied">回复了我的%1$s</string>
+    <string name="message_mentioned">在%1$s里提到了我</string>
+    <string name="message_liked">赞了我的%1$s</string>
+    <string name="message_liked_many">等 %1$d 人赞了我的%2$s</string>
+    <string name="message_content">内容</string>
+    <string name="message_like_latest">最新</string>
+    <string name="message_like_total">累计</string>
+    <string name="message_notice_empty">还没有通知</string>
+    <string name="message_view_thread">看这一楼并回复</string>
+    <string name="message_open_content">打开原内容</string>
+    <string name="message_open_user">%1$s 的主页</string>
+    <string name="message_open_link">打开 %1$s</string>
+    <string name="message_notice_mute">不再通知这条的赞</string>
+    <string name="message_notice_unmute">恢复这条的通知</string>
+    <string name="message_notice_muted">不再通知</string>
+    <string name="message_notice_delete">删除通知</string>
+    <string name="message_notice_delete_title">删除这条通知？</string>
+    <string name="message_notice_delete_text">删除后不能恢复，原来的内容不受影响。</string>
+    <string name="message_copy">复制文字</string>
+
+    <!-- 聊天 -->
+    <string name="message_fans">%1$s 粉丝</string>
+    <string name="message_system_chat">官方通知</string>
+    <string name="message_group_chat">粉丝团</string>
+    <string name="message_open_space">进 TA 的主页</string>
+    <string name="message_hint">发消息</string>
+    <string name="message_read_only">这个会话只能看，不能回复</string>
+    <string name="message_empty">还没有消息</string>
+    <string name="message_older_failed">更早的消息没加载出来</string>
+    <string name="message_recalled_mine">你撤回了一条消息</string>
+    <string name="message_recalled_other">对方撤回了一条消息</string>
+    <string name="message_unsupported">这种消息暂时显示不了，请在官方 App 里看</string>
+    <string name="message_picture">图片</string>
+    <string name="message_view_picture">看大图</string>
+    <string name="message_recall">撤回</string>
+    <string name="message_recall_title">撤回这条消息？</string>
+    <string name="message_recall_text">双方都会看到你撤回了一条消息。</string>
+    <string name="message_recall_done">已撤回</string>
+    <string name="message_recall_late">发出超过 2 分钟，不能撤回了</string>
+    <string name="message_emote">表情</string>
+    <string name="message_pick_image">发图片</string>
+    <string name="message_send_image_title">发送这张图片？</string>
+    <string name="message_send_to">发给 %1$s</string>
+    <string name="message_sending">正在发送</string>
+    <string name="message_failed_keep_draft">消息没发出去，草稿还在：</string>
+    <string name="message_image_failed">图片没发出去：</string>
+
+    <string name="message_today">今天 %1$s</string>
+    <string name="message_yesterday">昨天</string>
+    <string name="message_yesterday_at">昨天 %1$s</string>
+</resources>

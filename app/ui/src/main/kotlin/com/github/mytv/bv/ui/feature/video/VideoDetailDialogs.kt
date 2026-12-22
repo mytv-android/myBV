@@ -315,7 +315,7 @@ internal fun DetailMoreSheet(
                 },
             )
             BvListItem(
-                title = stringResource(R.string.video_detail_download),
+                title = stringResource(R.string.offline_cache),
                 icon = painterResource(R.drawable.ic_download_outlined_24),
                 onClick = {
                     onDownload()

@@ -4,25 +4,31 @@ import android.view.KeyEvent as AndroidKeyEvent
 import android.view.ViewGroup
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.PredictiveBackHandler
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -34,14 +40,15 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.snapshotFlow
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.graphicsLayer
@@ -50,74 +57,146 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
+import androidx.lifecycle.viewModelScope
 import coil.compose.rememberAsyncImagePainter
 import coil.request.ImageRequest
-import dev.aaa1115910.biliapi.entity.Picture
-import dev.aaa1115910.biliapi.entity.reply.Comment
-import dev.aaa1115910.biliapi.entity.reply.CommentSort
 import com.github.mytv.bv.appui.R
-import com.github.mytv.bv.ui.designsystem.adaptive.BvInputMode
-import com.github.mytv.bv.ui.designsystem.adaptive.LocalDeviceProfile
 import com.github.mytv.bv.ui.designsystem.component.BvButton
 import com.github.mytv.bv.ui.designsystem.component.BvButtonStyle
 import com.github.mytv.bv.ui.designsystem.component.BvChip
-import com.github.mytv.bv.ui.designsystem.component.CommentItem
-import com.github.mytv.bv.ui.designsystem.component.commentCardAction
-import com.github.mytv.bv.ui.designsystem.component.tvConfirmClick
-import com.github.mytv.bv.ui.designsystem.component.CommentQrCodeDialog
+import com.github.mytv.bv.ui.designsystem.component.BvIconButton
+import com.github.mytv.bv.ui.designsystem.component.BvOverlay
 import com.github.mytv.bv.ui.designsystem.component.LoadMoreIndicator
 import com.github.mytv.bv.ui.designsystem.component.safeLazyKey
-import com.github.mytv.bv.ui.designsystem.component.commentQrLink
 import com.github.mytv.bv.ui.designsystem.focus.bvFocus
 import com.github.mytv.bv.ui.designsystem.theme.BvType
+import com.github.mytv.bv.ui.feature.comment.CommentActionHost
+import com.github.mytv.bv.ui.feature.comment.CommentCard
+import com.github.mytv.bv.ui.feature.comment.CommentFilterOverlay
+import com.github.mytv.bv.ui.feature.comment.CommentPlayer
+import com.github.mytv.bv.ui.feature.comment.LocalCommentPlayer
+import com.github.mytv.bv.ui.feature.comment.rememberCommentActions
 import com.github.mytv.bv.ui.imageviewer.previewer.ImagePreviewer
 import com.github.mytv.bv.ui.imageviewer.previewer.ImagePreviewerState
 import com.github.mytv.bv.ui.imageviewer.previewer.VerticalDragType
 import com.github.mytv.bv.ui.imageviewer.previewer.rememberPreviewerState
 import com.github.mytv.bv.util.MAX_IMAGE_DIMENSION
+import com.github.mytv.bv.util.bvClickable
 import com.github.mytv.bv.viewmodel.CommentViewModel
+import com.github.mytv.bv.viewmodel.VideoPlayerV3ViewModel
+import dev.aaa1115910.biliapi.entity.Picture
+import dev.aaa1115910.biliapi.entity.reply.Comment
+import dev.aaa1115910.biliapi.entity.reply.CommentSort
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
-/** 最热 / 最新切换（BvChip）。 */
+/** 最热 / 最新切换（BvChip），后面跟评论过滤。 */
 @Composable
 internal fun CommentSortChips(commentVm: CommentViewModel, modifier: Modifier = Modifier) {
     val scope = rememberCoroutineScope()
-    Row(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        BvChip(
-            text = stringResource(R.string.video_detail_sort_hot),
-            selected = commentVm.commentSort == CommentSort.Hot,
-            onClick = {
-                if (commentVm.commentSort != CommentSort.Hot) {
-                    scope.launch { commentVm.switchCommentSort(CommentSort.Hot) }
-                }
-            },
+    var showFilter by remember { mutableStateOf(false) }
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        SortChips(selected = commentVm.commentSort) { sort -> scope.launch { commentVm.switchCommentSort(sort) } }
+        BvIconButton(
+            icon = painterResource(R.drawable.ic_filter_list_24),
+            contentDescription = stringResource(R.string.comment_filter),
+            onClick = { showFilter = true },
+            size = 32.dp,
+            iconSize = 18.dp,
         )
+    }
+    if (showFilter) {
+        CommentFilterOverlay(
+            onDismiss = { showFilter = false },
+            onSaved = { commentVm.viewModelScope.launch { commentVm.refreshComments() } },
+        )
+    }
+}
+
+/** 最热、最新两个标签；点已选中的不重复加载。 */
+@Composable
+internal fun SortChips(selected: CommentSort, modifier: Modifier = Modifier, onSelect: (CommentSort) -> Unit) {
+    listOf(
+        CommentSort.Hot to R.string.video_detail_sort_hot,
+        CommentSort.Time to R.string.video_detail_sort_time,
+    ).forEachIndexed { index, (sort, label) ->
         BvChip(
-            text = stringResource(R.string.video_detail_sort_time),
-            selected = commentVm.commentSort == CommentSort.Time,
-            onClick = {
-                if (commentVm.commentSort != CommentSort.Time) {
-                    scope.launch { commentVm.switchCommentSort(CommentSort.Time) }
-                }
-            },
+            text = stringResource(label),
+            selected = selected == sort,
+            onClick = { if (selected != sort) onSelect(sort) },
+            modifier = if (index == 0) modifier else Modifier,
         )
     }
 }
 
 /**
+ * 贴底的「说点什么」：点一下打开输入面板。评论区关闭时显示原因。
+ *
+ * @param embedded 放在平板的卡片里：不要整条底色，也不用让开导航条
+ */
+@Composable
+internal fun CommentInputBar(
+    hint: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    embedded: Boolean = false,
+) {
+    val scheme = MaterialTheme.colorScheme
+    Box(
+        modifier
+            .fillMaxWidth()
+            .then(
+                if (embedded) Modifier.padding(top = 8.dp)
+                else Modifier
+                    .background(scheme.surfaceContainer)
+                    .navigationBarsPadding()
+                    .padding(horizontal = 12.dp, vertical = 10.dp)
+            ),
+    ) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .bvFocus(scale = 1f, corner = 22.dp)
+                .clip(CircleShape)
+                .background(scheme.surfaceContainerHighest)
+                .bvClickable(onClick = onClick)
+                .height(44.dp)
+                .padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                hint,
+                modifier = Modifier.weight(1f),
+                style = BvType.Body,
+                color = scheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Icon(
+                painterResource(R.drawable.ic_edit_24),
+                contentDescription = null,
+                modifier = Modifier.size(20.dp),
+                tint = scheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+/**
  * 评论列表（CommentViewModel）：顶部最热 / 最新标签，下拉刷新，快到底部时加载更多；
- * 有回复的评论点「回复 N」打开回复抽屉。
+ * 有回复的评论点预览打开回复面板。输入栏贴底。
  */
 @Composable
 internal fun DetailCommentList(
@@ -126,13 +205,12 @@ internal fun DetailCommentList(
     onOpenReplies: (Comment) -> Unit,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
-    itemSpacing: Dp = 14.dp,
+    itemSpacing: Dp = 20.dp,
     showSortChips: Boolean = true,
 ) {
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
-    val touchInput = LocalDeviceProfile.current.input == BvInputMode.Touch
-    var qrLink by remember { mutableStateOf<String?>(null) }
+    val actions = rememberCommentActions(commentVm, onShowPictures)
     LaunchedEffect(commentVm.commentId) {
         snapshotFlow {
             val info = listState.layoutInfo
@@ -146,64 +224,67 @@ internal fun DetailCommentList(
             }
         }
     }
-    PullToRefreshBox(
-        isRefreshing = commentVm.refreshingComments,
-        onRefresh = { scope.launch { commentVm.refreshComments() } },
-        modifier = modifier.fillMaxSize(),
-    ) {
-        LazyColumn(
-            state = listState,
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = contentPadding,
-            verticalArrangement = Arrangement.spacedBy(itemSpacing),
+    Column(modifier.fillMaxSize()) {
+        PullToRefreshBox(
+            isRefreshing = commentVm.refreshingComments,
+            onRefresh = { scope.launch { commentVm.refreshComments() } },
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f),
         ) {
-            if (showSortChips) {
-                item(key = "sort") { CommentSortChips(commentVm) }
-            }
-            itemsIndexed(
-                items = commentVm.comments,
-                key = { index, comment -> safeLazyKey(comment.rpid, index) },
-                contentType = { _, _ -> "comment" },
-            ) { _, comment ->
-                CommentItem(
-                    comment = comment,
-                    onPictureClick = onShowPictures,
-                    onReplyClick = if (comment.repliesCount > 0) {
-                        { onOpenReplies(comment) }
-                    } else null,
-                    onLongClick = if (touchInput) {
-                        { commentQrLink(comment.content)?.let { qrLink = it } }
-                    } else null,
-                )
-            }
-            if (commentVm.updatingComments) {
-                item(key = "loading") { LoadMoreIndicator() }
-            } else if (commentVm.commentsLoadFailed) {
-                item(key = "retry") {
-                    CommentLoadRetry { scope.launch { commentVm.loadMoreComment() } }
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = contentPadding,
+                verticalArrangement = Arrangement.spacedBy(itemSpacing),
+            ) {
+                if (showSortChips) {
+                    item(key = "sort") { CommentSortChips(commentVm) }
                 }
-            } else if (commentVm.comments.isEmpty() && !commentVm.refreshingComments) {
-                item(key = "empty") {
-                    Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 48.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            stringResource(R.string.video_detail_comments_empty),
-                            style = BvType.Small,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                itemsIndexed(
+                    items = commentVm.comments,
+                    key = { index, comment -> safeLazyKey(comment.rpid, index) },
+                    contentType = { _, _ -> "comment" },
+                ) { _, comment ->
+                    CommentCard(
+                        comment = comment,
+                        actions = actions,
+                        onOpenReplies = if (comment.repliesCount > 0) {
+                            { onOpenReplies(comment) }
+                        } else null,
+                    )
+                }
+                if (commentVm.updatingComments) {
+                    item(key = "loading") { LoadMoreIndicator() }
+                } else if (commentVm.commentsLoadFailed) {
+                    item(key = "retry") {
+                        CommentLoadRetry { scope.launch { commentVm.loadMoreComment() } }
+                    }
+                } else if (commentVm.comments.isEmpty() && !commentVm.refreshingComments) {
+                    item(key = "empty") {
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 48.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                stringResource(R.string.video_detail_comments_empty),
+                                style = BvType.Small,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
                 }
             }
-            item(key = "nav") { Box(Modifier.navigationBarsPadding()) }
         }
+        CommentInputBar(
+            hint = commentVm.subject.rootHint.ifBlank { stringResource(R.string.comment_hint) },
+            onClick = { actions.write() },
+            embedded = !showSortChips,
+        )
     }
-    qrLink?.let { link ->
-        CommentQrCodeDialog(link = link, onDismiss = { qrLink = null })
-    }
+    CommentActionHost(actions, onOpenReplies)
 }
 
 @Composable
@@ -229,31 +310,27 @@ internal fun CommentLoadRetry(onRetry: () -> Unit) {
 }
 
 /**
- * 回复抽屉：由旧手机 ReplySheetScaffold / Replies 改写（数据走 CommentViewModel 的 replies），
- * 根评论 + 「相关回复共 N 条」+ 排序切换 + 回复列表。
+ * 楼中楼面板：根评论 + 「相关回复共 N 条」+ 排序切换 + 回复列表（数据走 CommentViewModel 的 replies）。
+ *
+ * @param headerTrailing 标题行右侧的按钮，通知里用来「看原内容」
  */
 @Composable
 internal fun RepliesSheet(
     commentVm: CommentViewModel,
     onShowPictures: (List<Picture>, Int) -> Unit,
     onDismiss: () -> Unit,
+    headerTrailing: (@Composable () -> Unit)? = null,
 ) {
-    // 抽屉是独立窗口：抽屉打开期间，图片预览要改到它上面的窗口里
+    // 面板是独立窗口：面板打开期间，图片预览要改到它上面的窗口里
     CommentPicturesSheetWindow()
     val scope = rememberCoroutineScope()
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val listState = rememberLazyListState()
-    val touchInput = LocalDeviceProfile.current.input == BvInputMode.Touch
-    var qrLink by remember { mutableStateOf<String?>(null) }
-    val firstRequester = remember { FocusRequester() }
-    // 电视端打开回复抽屉后把焦点送进内容，否则方向键仍在背后的页面上
-    LaunchedEffect(commentVm.replyRootComment, touchInput) {
-        if (touchInput) return@LaunchedEffect
-        repeat(3) {
-            withFrameNanos { }
-            if (runCatching { firstRequester.requestFocus() }.isSuccess) return@LaunchedEffect
-            delay(80)
-        }
+    val actions = rememberCommentActions(commentVm, onShowPictures)
+    val root = commentVm.replyRootComment
+    var hadRoot by remember { mutableStateOf(root != null) }
+    LaunchedEffect(root) {
+        // 根评论被删掉了
+        if (root != null) hadRoot = true else if (hadRoot) onDismiss()
     }
     LaunchedEffect(commentVm.rpid) {
         snapshotFlow {
@@ -268,68 +345,40 @@ internal fun RepliesSheet(
             }
         }
     }
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-    ) {
+    BvOverlay(onDismiss = onDismiss, maxWidth = 640.dp, tvWidth = 520.dp) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(bottom = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                stringResource(R.string.video_detail_replies_title, commentVm.rpCount),
+                modifier = Modifier.weight(1f),
+                style = BvType.Section,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            headerTrailing?.invoke()
+            SortChips(selected = commentVm.replySort) { sort -> scope.launch { commentVm.switchReplySort(sort) } }
+        }
         LazyColumn(
             state = listState,
-            modifier = Modifier.fillMaxWidth(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f, fill = false)
+                .heightIn(min = 240.dp),
+            contentPadding = PaddingValues(vertical = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
-            commentVm.replyRootComment?.let { root ->
+            if (root != null) {
                 item(key = "root") {
-                    val rootAction = commentCardAction(root, onReplyClick = null, onPictureClick = onShowPictures)
-                    CommentItem(
-                        comment = root,
-                        modifier = if (touchInput) Modifier else Modifier
-                            .focusRequester(firstRequester)
-                            .bvFocus(scale = 1f, corner = 16.dp)
-                            // 电视端确认键打开根评论的图片预览
-                            .tvConfirmClick(rootAction)
-                            .clickable(onClick = rootAction)
-                            .padding(8.dp),
-                        maxLines = Int.MAX_VALUE,
-                        onPictureClick = onShowPictures,
-                        onLongClick = if (touchInput) {
-                            { commentQrLink(root.content)?.let { qrLink = it } }
-                        } else null,
-                    )
+                    CommentCard(comment = root, actions = actions, maxLines = Int.MAX_VALUE)
                 }
-            }
-            item(key = "header") {
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        stringResource(R.string.video_detail_replies_title, commentVm.rpCount),
-                        style = BvType.Section,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        BvChip(
-                            text = stringResource(R.string.video_detail_sort_hot),
-                            selected = commentVm.replySort == CommentSort.Hot,
-                            onClick = {
-                                if (commentVm.replySort != CommentSort.Hot) {
-                                    scope.launch { commentVm.switchReplySort(CommentSort.Hot) }
-                                }
-                            },
-                        )
-                        BvChip(
-                            text = stringResource(R.string.video_detail_sort_time),
-                            selected = commentVm.replySort == CommentSort.Time,
-                            onClick = {
-                                if (commentVm.replySort != CommentSort.Time) {
-                                    scope.launch { commentVm.switchReplySort(CommentSort.Time) }
-                                }
-                            },
-                        )
-                    }
+                item(key = "divider") {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 }
             }
             itemsIndexed(
@@ -337,20 +386,7 @@ internal fun RepliesSheet(
                 key = { index, reply -> safeLazyKey(reply.rpid, index) },
                 contentType = { _, _ -> "reply" },
             ) { _, reply ->
-                val replyAction = commentCardAction(reply, onReplyClick = null, onPictureClick = onShowPictures)
-                CommentItem(
-                    comment = reply,
-                    modifier = if (touchInput) Modifier else Modifier
-                        .bvFocus(scale = 1f, corner = 16.dp)
-                        // 电视端确认键打开图片预览
-                        .tvConfirmClick(replyAction)
-                        .clickable(onClick = replyAction)
-                        .padding(8.dp),
-                    onPictureClick = onShowPictures,
-                    onLongClick = if (touchInput) {
-                        { commentQrLink(reply.content)?.let { qrLink = it } }
-                    } else null,
-                )
+                CommentCard(comment = reply, actions = actions)
             }
             if (commentVm.updatingReplies || commentVm.refreshingReplies) {
                 item(key = "loading") { LoadMoreIndicator() }
@@ -359,12 +395,19 @@ internal fun RepliesSheet(
                     CommentLoadRetry { scope.launch { commentVm.loadMoreReplies() } }
                 }
             }
-            item(key = "nav") { Box(Modifier.navigationBarsPadding()) }
+        }
+        if (root != null) {
+            Spacer(Modifier.height(10.dp))
+            BvButton(
+                text = stringResource(R.string.comment_reply_to, root.member.name),
+                onClick = { actions.write(root) },
+                modifier = Modifier.fillMaxWidth(),
+                style = BvButtonStyle.Tonal,
+                icon = painterResource(R.drawable.ic_edit_24),
+            )
         }
     }
-    qrLink?.let { link ->
-        CommentQrCodeDialog(link = link, onDismiss = { qrLink = null })
-    }
+    CommentActionHost(actions)
 }
 
 /**
@@ -385,7 +428,7 @@ internal class CommentPictures(
     val pictures: SnapshotStateList<Picture>,
 ) {
     /**
-     * 当前盖在页面上的面板窗口个数（ModalBottomSheet 是独立的对话框窗口，见 [CommentPicturesSheetWindow]）。
+     * 当前盖在页面上的面板窗口个数（弹层是独立的对话框窗口，见 [CommentPicturesSheetWindow]）。
      * 预览层平时画在页面窗口里，有面板窗口时会被压在面板下面，所以此时改到全屏对话框窗口里显示。
      */
     internal var sheetWindows by mutableIntStateOf(0)
@@ -395,7 +438,7 @@ internal class CommentPictures(
 private val LocalCommentPictures = staticCompositionLocalOf<CommentPictures?> { null }
 
 /**
- * 在 ModalBottomSheet 里能打开评论图片时调用（面板显示期间保持在组合里）：
+ * 在弹层里能打开评论图片时调用（面板显示期间保持在组合里）：
  * 面板存在期间，评论图片预览改到全屏对话框窗口显示，否则图片会出现在面板下层。
  */
 @Composable
@@ -405,6 +448,18 @@ internal fun CommentPicturesSheetWindow() {
         state.sheetWindows++
         onDispose { state.sheetWindows-- }
     }
+}
+
+/** 让评论里的时间点控制 [playerVm] 正在放的视频。 */
+@Composable
+internal fun rememberCommentPlayer(playerVm: VideoPlayerV3ViewModel): CommentPlayer = remember(playerVm) {
+    CommentPlayer(
+        positionMs = { playerVm.videoPlayer?.currentPosition },
+        seekTo = { position ->
+            playerVm.videoPlayer?.seekTo(position)
+            playerVm.videoPlayer != null
+        },
+    )
 }
 
 @Composable
@@ -479,12 +534,15 @@ internal fun CommentPicturePreviewer(state: CommentPictures) {
 /**
  * 图片预览宿主：包住页面内容（预览层是它的兄弟覆盖层，同时它是内容里焦点节点的祖先）。
  * 预览打开期间在预览阶段拦截遥控器按键（见 [commentPictureKeys]）。
- * 内容里有 ModalBottomSheet 登记了面板窗口（[CommentPicturesSheetWindow]）时，预览层改到全屏对话框窗口里显示。
+ * 内容里有弹层登记了自己的窗口（[CommentPicturesSheetWindow]）时，预览层改到全屏对话框窗口里显示。
+ *
+ * @param player 这一页正在放评论所属的视频时传入，评论里的时间点就能跳转
  */
 @Composable
 internal fun CommentPicturePreviewerHost(
     state: CommentPictures,
     modifier: Modifier = Modifier,
+    player: CommentPlayer? = null,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -493,7 +551,7 @@ internal fun CommentPicturePreviewerHost(
             .fillMaxSize()
             .commentPictureKeys(state, scope)
     ) {
-        CompositionLocalProvider(LocalCommentPictures provides state) {
+        CompositionLocalProvider(LocalCommentPictures provides state, LocalCommentPlayer provides player) {
             content()
         }
         if (state.sheetWindows > 0) {

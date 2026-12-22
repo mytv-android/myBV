@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 评论：显示、操作菜单、写评论 -->
+    <string name="comment_up">UP</string>
+    <string name="comment_up_liked">UP 主赞过</string>
+    <string name="comment_picture">第 %1$d 张图</string>
+    <string name="comment_reply_total">共 %1$d 条回复</string>
+    <string name="comment_like">点赞</string>
+    <string name="comment_unlike">取消点赞</string>
+    <string name="comment_dislike">点踩</string>
+    <string name="comment_undislike">取消点踩</string>
+    <string name="comment_unknown_reaction">要做什么</string>
+    <string name="comment_unknown_reaction_hint">现在读不到你有没有赞过这条评论，请直接选。</string>
+    <string name="comment_view_replies">看 %1$d 条回复</string>
+    <string name="comment_view_pictures">看图</string>
+    <string name="comment_view_dialog">查看对话</string>
+    <string name="comment_dialog_more">看后面的</string>
+    <string name="comment_open_space">进 TA 的主页</string>
+    <string name="comment_copy">复制文字</string>
+    <string name="comment_copy_link">复制链接</string>
+    <string name="comment_link_qr">链接二维码</string>
+    <string name="comment_jump_time">跳到 %1$s</string>
+    <string name="comment_seek_idle">先开始播放，再点时间点跳转</string>
+    <string name="comment_open_link">打开 %1$s</string>
+    <string name="comment_search_word">搜索 %1$s</string>
+    <string name="comment_pin">置顶</string>
+    <string name="comment_unpin">取消置顶</string>
+    <string name="comment_pinned_done">已置顶</string>
+    <string name="comment_unpinned_done">已取消置顶</string>
+    <string name="comment_delete_title">删除这条评论？</string>
+    <string name="comment_delete_text">删除后不能恢复。</string>
+    <string name="comment_delete_with_replies">下面的 %1$d 条回复会一起删掉，不能恢复。</string>
+    <string name="comment_deleted">已删除</string>
+    <string name="comment_report">举报</string>
+    <string name="comment_report_title">举报这条评论</string>
+    <string name="comment_report_detail">补充说明（可以不填）</string>
+    <string name="comment_report_detail_required">说明原因（必填）</string>
+    <string name="comment_report_block">同时把作者加入黑名单</string>
+    <string name="comment_reported">已举报</string>
+    <string name="comment_closed">这里不能评论</string>
+
+    <string name="comment_write">写评论</string>
+    <string name="comment_reply_to">回复 %1$s</string>
+    <string name="comment_hint">说点什么</string>
+    <string name="comment_draft_saved">草稿已存</string>
+    <string name="comment_uploading">正在传图 %1$d / %2$d</string>
+    <string name="comment_sending">正在发送</string>
+    <string name="comment_publish">发布</string>
+    <string name="comment_sent">已发布</string>
+    <string name="comment_sent_without_id">评论已提交，暂未返回可核对的评论编号</string>
+    <string name="comment_failed_keep_draft">评论没发出去，草稿还在：</string>
+    <string name="comment_picture_only">分享图片</string>
+    <string name="comment_sync_dynamic">同时转发到动态</string>
+    <string name="comment_emote">表情</string>
+    <string name="comment_emote_empty">没有可用的表情</string>
+    <string name="comment_mention">提到别人</string>
+    <string name="comment_mention_hint">搜索用户</string>
+    <string name="comment_mention_empty">没有找到人</string>
+    <string name="comment_fans">%1$s 粉丝</string>
+    <string name="comment_insert_time">插入当前时间点</string>
+    <string name="comment_add_picture">加图片</string>
+    <string name="comment_remove_picture">移除这张图</string>
+
+    <!-- 按住点赞一键三连 -->
+    <string name="triple_label">一键三连</string>
+    <string name="triple_confirm">会点赞、收藏，并投出最多 2 枚硬币。</string>
+    <string name="triple_done">三连完成</string>
+    <string name="triple_already">已完成三连</string>
+    <string name="triple_partial">点赞%1$s，投币%2$s，收藏%3$s</string>
+    <string name="triple_ok">成功</string>
+    <string name="triple_failed">失败</string>
+
+    <!-- 评论过滤 -->
+    <string name="comment_filter">过滤评论</string>
+    <string name="comment_filter_goods">不看带货评论</string>
+    <string name="comment_filter_words">不看包含这些字的评论</string>
+    <string name="comment_filter_words_hint">一行一个，不区分大小写</string>
+    <string name="comment_filter_users">不看 %1$d 个人的评论</string>
+    <string name="comment_filter_users_clear">全部恢复</string>
+    <string name="comment_filter_save">保存</string>
+    <string name="comment_hide_user">不看 TA 的评论</string>
+    <string name="comment_hide_user_done">以后不显示 %1$s 的评论</string>
+</resources>

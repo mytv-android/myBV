@@ -243,7 +243,16 @@ internal fun Context.showActionEvent(event: VideoActionEvent) {
             VideoAction.DelToView -> getString(R.string.video_detail_toview_removed)
             VideoAction.Follow -> getString(R.string.video_detail_follow_done)
             VideoAction.Unfollow -> getString(R.string.video_detail_unfollow_done)
-            VideoAction.Like, VideoAction.Unlike -> null
+            // 三连有自己的事件
+            VideoAction.Like, VideoAction.Unlike, VideoAction.Triple -> null
+        }
+
+        VideoActionEvent.AlreadyTripled -> getString(R.string.triple_already)
+        is VideoActionEvent.Tripled -> if (event.liked && event.coined && event.favoured) {
+            getString(R.string.triple_done)
+        } else {
+            fun result(ok: Boolean) = getString(if (ok) R.string.triple_ok else R.string.triple_failed)
+            getString(R.string.triple_partial, result(event.liked), result(event.coined), result(event.favoured))
         }
     }
     if (text != null) Toast.makeText(this, text, Toast.LENGTH_SHORT).show()

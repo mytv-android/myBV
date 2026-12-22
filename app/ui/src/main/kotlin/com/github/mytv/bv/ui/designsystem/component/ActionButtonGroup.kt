@@ -31,11 +31,17 @@ import com.github.mytv.bv.ui.designsystem.focus.focusContentColor
 import com.github.mytv.bv.ui.designsystem.theme.BvType
 import com.github.mytv.bv.util.rememberBvHapticAction
 
+/**
+ * @param hold 按住一会儿才执行的动作（点赞按钮的一键三连）
+ * @param fill 按住时跟着涨的进度；几个按钮可以共用一份
+ */
 data class ActionItem(
     val icon: Painter,
     val label: String,
     val checked: Boolean = false,
     val onClick: () -> Unit,
+    val hold: HoldAction? = null,
+    val fill: HoldState? = null,
 )
 
 /**
@@ -51,11 +57,16 @@ fun ActionButtonGroup(items: List<ActionItem>, modifier: Modifier = Modifier) {
                 count = items.size,
                 checked = item.checked,
                 onClick = item.onClick,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier
+                    .weight(1f)
+                    .holdToRun(item.hold, item.onClick),
                 verticalPadding = 0.dp,
             ) {
                 Column(
-                    Modifier.padding(top = 9.dp, bottom = 8.dp, start = 4.dp, end = 4.dp),
+                    Modifier
+                        .fillMaxWidth()
+                        .holdFill(item.fill, MaterialTheme.colorScheme.primary.copy(alpha = .35f))
+                        .padding(top = 9.dp, bottom = 8.dp, start = 4.dp, end = 4.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(3.dp),
                 ) {

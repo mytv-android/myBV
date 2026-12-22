@@ -20,6 +20,7 @@ import dev.aaa1115910.biliapi.entity.video.season.Episode
 import dev.aaa1115910.biliapi.entity.video.season.SeasonDetail
 import dev.aaa1115910.biliapi.repositories.VideoDetailRepository
 import com.github.mytv.bv.appui.R
+import com.github.mytv.bv.offline.OfflineTarget
 import com.github.mytv.bv.player.entity.VideoListPgcEpisode
 import com.github.mytv.bv.repository.VideoInfoRepository
 import com.github.mytv.bv.ui.designsystem.adaptive.LocalDeviceProfile
@@ -276,6 +277,18 @@ fun SeasonScreen(nav: NavController, route: SeasonRoute) {
                     playerIconIdle = data?.playerIcon?.idle ?: "",
                     playerIconMoving = data?.playerIcon?.moving ?: "",
                 )
+            )
+        },
+        offlineTarget = season?.let { data ->
+            val episode = lastEpisode ?: data.episodes.firstOrNull()
+            OfflineTarget(
+                aid = episode?.aid ?: 0L,
+                cid = episode?.cid ?: 0L,
+                epid = episode?.id ?: 0,
+                seasonId = data.seasonId,
+                title = data.title,
+                cover = data.cover,
+                proxyArea = seasonVm.proxyArea,
             )
         },
     )

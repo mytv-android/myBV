@@ -1,9 +1,7 @@
 package com.github.mytv.bv.ui.feature.player
 
-import android.view.KeyEvent as AndroidKeyEvent
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -37,39 +35,39 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
-import androidx.compose.ui.input.key.KeyEvent
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.input.key.type
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.aaa1115910.biliapi.entity.Picture
 import dev.aaa1115910.biliapi.entity.reply.Comment
-import dev.aaa1115910.biliapi.entity.reply.CommentSort
 import com.github.mytv.bv.appui.R
-import com.github.mytv.bv.ui.designsystem.component.BvChip
-import com.github.mytv.bv.ui.designsystem.component.CommentItem
-import com.github.mytv.bv.ui.designsystem.component.commentCardAction
-import com.github.mytv.bv.ui.designsystem.component.tvConfirmClick
-import com.github.mytv.bv.ui.designsystem.component.CommentQrCodeDialog
+import com.github.mytv.bv.ui.designsystem.component.BvIconButton
+import com.github.mytv.bv.ui.designsystem.component.BvIconButtonStyle
 import com.github.mytv.bv.ui.designsystem.component.LoadMoreIndicator
+import com.github.mytv.bv.ui.designsystem.component.compactCount
 import com.github.mytv.bv.ui.designsystem.component.safeLazyKey
-import com.github.mytv.bv.ui.designsystem.component.commentQrLink
 import com.github.mytv.bv.ui.designsystem.focus.TvColumnPivot
-import com.github.mytv.bv.ui.designsystem.focus.bvFocus
 import com.github.mytv.bv.ui.designsystem.theme.BvType
+import com.github.mytv.bv.ui.feature.comment.CommentActionHost
+import com.github.mytv.bv.ui.feature.comment.CommentCard
+import com.github.mytv.bv.ui.feature.comment.rememberCommentActions
 import com.github.mytv.bv.ui.feature.timeline.tryRequestFocus
 import com.github.mytv.bv.ui.feature.video.CommentLoadRetry
+import com.github.mytv.bv.ui.feature.video.CommentSortChips
+import com.github.mytv.bv.ui.feature.video.SortChips
 import com.github.mytv.bv.ui.feature.video.prepareReplies
+import com.github.mytv.bv.ui.feature.video.rememberCommentPlayer
 import com.github.mytv.bv.viewmodel.CommentViewModel
+import com.github.mytv.bv.viewmodel.VideoPlayerV3ViewModel
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
+import org.koin.androidx.compose.koinViewModel
 
 /**
- * 电视播放器的评论面板（控制栏「评论」按钮）：与菜单面板同样的右侧面板（top/end/bottom 16，圆角 28，
- * surfaceContainer），最热 / 最新切换 + 评论列表；方向键逐条移动，返回键关闭。
+ * 电视播放器的评论面板（控制栏「评论」按钮）：右侧面板（top/end/bottom 16，圆角 28，surfaceContainer），
+ * 排序、过滤、写评论 + 评论列表。确认键看回复，长按确认键出操作菜单，返回键逐层退出。
  */
 @Composable
 internal fun TvCommentsPanel(
@@ -84,16 +82,30 @@ internal fun TvCommentsPanel(
     val backRequester = remember { FocusRequester() }
     // 长评论展开状态：按 rpid 记录，切换排序 / 加载更多后保持
     val expandedComments = remember { mutableStateMapOf<Long, Boolean>() }
-    val longPressGuard = remember { CommentLongPressGuard() }
-    var qrLink by remember { mutableStateOf<String?>(null) }
+    // 和播放页是同一个实例：评论里的时间点直接控制正在放的视频
+    val playerVm: VideoPlayerV3ViewModel = koinViewModel()
+    val actions = rememberCommentActions(commentVm, onPictureClick, rememberCommentPlayer(playerVm))
     // 楼中楼：非空时列表切换为「根评论 + 回复」，返回键先退回评论列表
     var replyRoot by remember { mutableStateOf<Comment?>(null) }
     // 打开楼中楼的那条一级评论：返回时把焦点还给它
     var replyRootSource by remember { mutableStateOf<Comment?>(null) }
     val restoreRequester = remember { FocusRequester() }
 
+    fun openReplies(comment: Comment) {
+        // 记下来源，从楼中楼返回时焦点回到这条
+        replyRootSource = comment
+        commentVm.prepareReplies(comment)
+        replyRoot = comment
+        scope.launch { commentVm.refreshReplies() }
+    }
+
     BackHandler {
         if (replyRoot != null) replyRoot = null else onDismiss()
+    }
+
+    LaunchedEffect(commentVm.replyRootComment) {
+        // 根评论被删掉了
+        if (replyRoot != null && commentVm.replyRootComment == null) replyRoot = null
     }
 
     LaunchedEffect(Unit) {
@@ -150,7 +162,7 @@ internal fun TvCommentsPanel(
         modifier
             .fillMaxHeight()
             .padding(16.dp)
-            .width(340.dp)
+            .width(430.dp)
             .clip(RoundedCornerShape(28.dp))
             .background(MaterialTheme.colorScheme.surfaceContainer)
     ) {
@@ -161,77 +173,52 @@ internal fun TvCommentsPanel(
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                Modifier
+                    .fillMaxWidth()
+                    .focusRestorer()
+                    .focusGroup(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (replyRoot != null) {
-                    BvChip(
-                        text = stringResource(R.string.ds_back),
-                        selected = false,
+                val root = replyRoot
+                if (root != null) {
+                    BvIconButton(
+                        icon = painterResource(R.drawable.ic_arrow_back_24),
+                        contentDescription = stringResource(R.string.ds_back),
                         onClick = { replyRoot = null },
                         modifier = Modifier.focusRequester(backRequester),
+                        size = 36.dp,
+                        iconSize = 20.dp,
                     )
                 }
                 Text(
-                    text = if (replyRoot == null) {
-                        stringResource(R.string.player_screen_comments)
+                    text = if (root != null) {
+                        stringResource(R.string.comment_reply_total, commentVm.rpCount)
                     } else {
-                        stringResource(R.string.video_detail_replies_title, commentVm.rpCount)
+                        val label = stringResource(R.string.player_screen_comments)
+                        commentVm.commentTotal?.let { "$label ${compactCount(it.toLong())}" } ?: label
                     },
-                    modifier = Modifier.weight(1f, fill = false),
-                    style = BvType.HeroPhone,
+                    modifier = Modifier.weight(1f),
+                    style = BvType.Section,
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-            }
-            Row(
-                Modifier
-                    .focusRestorer()
-                    .focusGroup(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                if (replyRoot == null) {
-                    BvChip(
-                        text = stringResource(R.string.player_screen_sort_hot),
-                        selected = commentVm.commentSort == CommentSort.Hot,
-                        onClick = {
-                            if (commentVm.commentSort != CommentSort.Hot) {
-                                scope.launch { commentVm.switchCommentSort(CommentSort.Hot) }
-                            }
-                        },
-                        modifier = Modifier.focusRequester(firstRequester),
-                    )
-                    BvChip(
-                        text = stringResource(R.string.player_screen_sort_time),
-                        selected = commentVm.commentSort == CommentSort.Time,
-                        onClick = {
-                            if (commentVm.commentSort != CommentSort.Time) {
-                                scope.launch { commentVm.switchCommentSort(CommentSort.Time) }
-                            }
-                        },
-                    )
+                if (root != null) {
+                    SortChips(selected = commentVm.replySort) { sort ->
+                        scope.launch { commentVm.switchReplySort(sort) }
+                    }
                 } else {
-                    BvChip(
-                        text = stringResource(R.string.video_detail_sort_hot),
-                        selected = commentVm.replySort == CommentSort.Hot,
-                        onClick = {
-                            if (commentVm.replySort != CommentSort.Hot) {
-                                scope.launch { commentVm.switchReplySort(CommentSort.Hot) }
-                            }
-                        },
-                    )
-                    BvChip(
-                        text = stringResource(R.string.video_detail_sort_time),
-                        selected = commentVm.replySort == CommentSort.Time,
-                        onClick = {
-                            if (commentVm.replySort != CommentSort.Time) {
-                                scope.launch { commentVm.switchReplySort(CommentSort.Time) }
-                            }
-                        },
-                    )
+                    CommentSortChips(commentVm, Modifier.focusRequester(firstRequester))
                 }
+                BvIconButton(
+                    icon = painterResource(R.drawable.ic_edit_24),
+                    contentDescription = stringResource(R.string.comment_write),
+                    onClick = { actions.write(root) },
+                    style = BvIconButtonStyle.Tonal,
+                    size = 36.dp,
+                    iconSize = 20.dp,
+                )
             }
             TvColumnPivot {
                 LazyColumn(
@@ -246,33 +233,14 @@ internal fun TvCommentsPanel(
                     if (root != null) {
                         val rootComment = commentVm.replyRootComment ?: root
                         item(key = "replyRoot", contentType = "replyRoot") {
-                            val rootAction = commentCardAction(rootComment, onReplyClick = null, onPictureClick = onPictureClick)
-                            CommentItem(
-                                comment = rootComment,
-                                modifier = Modifier
-                                    .bvFocus(scale = 1f, corner = 16.dp)
-                                    .clip(RoundedCornerShape(16.dp))
-                                    .tvConfirmClick(rootAction)
-                                    .clickable(onClick = rootAction)
-                                    .padding(8.dp),
-                                maxLines = Int.MAX_VALUE,
-                                onPictureClick = onPictureClick,
-                            )
+                            CommentCard(rootComment, actions, maxLines = Int.MAX_VALUE)
                         }
                         itemsIndexed(
                             items = commentVm.replies,
                             key = { index, reply -> safeLazyKey(reply.rpid, index) },
                             contentType = { _, _ -> "reply" },
                         ) { _, reply ->
-                            ReplyItem(
-                                comment = reply,
-                                qrLink = remember(reply.rpid, reply.content) {
-                                    commentQrLink(reply.content)
-                                },
-                                onShowQrCode = { qrLink = it },
-                                longPressGuard = longPressGuard,
-                                onPictureClick = onPictureClick,
-                            )
+                            CommentCard(reply, actions, maxLines = Int.MAX_VALUE)
                         }
                         if (commentVm.updatingReplies || commentVm.refreshingReplies) {
                             item(key = "loading") { LoadMoreIndicator() }
@@ -296,53 +264,24 @@ internal fun TvCommentsPanel(
                             key = { index, comment -> safeLazyKey(comment.rpid, index) },
                             contentType = { _, _ -> "comment" },
                         ) { _, comment ->
-                            val qrLinkOfComment = remember(comment.rpid, comment.content) {
-                                commentQrLink(comment.content)
-                            }
-                            // 确认键（短按）/ 触摸点击共用：有楼中楼开楼中楼，其次图片预览，
-                            // 都没有时展开 / 收起长评论（卡片内部的「回复 N」/缩略图方向键够不到）
-                            val openReplies: (() -> Unit)? = if (comment.repliesCount > 0) {
-                                {
-                                    // 记下来源，从楼中楼返回时焦点回到这条
-                                    replyRootSource = comment
-                                    commentVm.prepareReplies(comment)
-                                    replyRoot = comment
-                                    scope.launch { commentVm.refreshReplies() }
-                                }
-                            } else null
-                            val toggleExpand = {
-                                expandedComments[comment.rpid] = expandedComments[comment.rpid] != true
-                            }
-                            val cardAction = commentCardAction(
-                                comment,
-                                onReplyClick = openReplies,
-                                onPictureClick = onPictureClick,
-                                fallback = toggleExpand,
-                            )
-                            CommentItem(
+                            CommentCard(
                                 comment = comment,
-                                // onPreviewKeyEvent 捕获长按确认键：带链接的评论弹出二维码
-                                modifier = Modifier
-                                    // 楼中楼返回时的焦点落点
-                                    .then(
-                                        if (replyRootSource?.rpid == comment.rpid) {
-                                            Modifier.focusRequester(restoreRequester)
-                                        } else {
-                                            Modifier
-                                        }
-                                    )
-                                    .bvFocus(scale = 1f, corner = 16.dp)
-                                    .clip(RoundedCornerShape(16.dp))
-                                    .onPreviewKeyEvent { event ->
-                                        longPressGuard.handle(event, qrLinkOfComment) { qrLink = it }
-                                    }
-                                    .tvConfirmClick(cardAction)
-                                    .clickable(onClick = cardAction)
-                                    .padding(8.dp),
+                                actions = actions,
+                                // 楼中楼返回时的焦点落点
+                                modifier = if (replyRootSource?.rpid == comment.rpid) {
+                                    Modifier.focusRequester(restoreRequester)
+                                } else {
+                                    Modifier
+                                },
                                 maxLines = 8,
-                                onPictureClick = onPictureClick,
+                                onOpenReplies = if (comment.repliesCount > 0) {
+                                    { openReplies(comment) }
+                                } else null,
+                                // 没有回复也没有图片时，确认键展开 / 收起长评论
                                 textExpanded = expandedComments[comment.rpid] == true,
-                                onToggleTextExpand = toggleExpand,
+                                onToggleTextExpand = {
+                                    expandedComments[comment.rpid] = expandedComments[comment.rpid] != true
+                                },
                             )
                         }
                         if (commentVm.updatingComments) {
@@ -366,83 +305,5 @@ internal fun TvCommentsPanel(
             }
         }
     }
-    qrLink?.let { link ->
-        CommentQrCodeDialog(
-            link = link,
-            onDismiss = {
-                qrLink = null
-                longPressGuard.reset()
-            },
-        )
-    }
-}
-
-/** 楼中楼列表项：可聚焦用于遥控器滚动，确认键打开图片，长按确认键查看评论链接二维码。 */
-@Composable
-private fun ReplyItem(
-    comment: Comment,
-    qrLink: String?,
-    onShowQrCode: (String) -> Unit,
-    longPressGuard: CommentLongPressGuard,
-    onPictureClick: ((List<Picture>, Int) -> Unit)?,
-) {
-    val action = commentCardAction(comment, onReplyClick = null, onPictureClick = onPictureClick)
-    CommentItem(
-        comment = comment,
-        modifier = Modifier
-            .bvFocus(scale = 1f, corner = 16.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .onPreviewKeyEvent { event ->
-                longPressGuard.handle(event, qrLink, onShowQrCode)
-            }
-            .tvConfirmClick(action)
-            .clickable(onClick = action)
-            .padding(8.dp),
-        maxLines = Int.MAX_VALUE,
-        onPictureClick = onPictureClick,
-    )
-}
-
-/**
- * 电视评论卡片长按确认键：带链接的评论弹出二维码；不带链接时不拦截，
- * 确认键仍按 clickable 原有逻辑展开 / 收起长评论。触发后吞掉 KeyUp，
- * 避免这次长按被 clickable 再当成一次点击。
- */
-private class CommentLongPressGuard {
-    private var swallowCenterUp = false
-
-    /** 关闭二维码时重置，避免 KeyUp 被对话框窗口接走后留下「一直吞确认键」的状态。 */
-    fun reset() {
-        swallowCenterUp = false
-    }
-
-    fun handle(event: KeyEvent, qrLink: String?, onShowQrCode: (String) -> Unit): Boolean {
-        val native = event.nativeKeyEvent
-        val code = native.keyCode
-        val centerKey = code == AndroidKeyEvent.KEYCODE_DPAD_CENTER ||
-            code == AndroidKeyEvent.KEYCODE_ENTER ||
-            code == AndroidKeyEvent.KEYCODE_NUMPAD_ENTER
-        val longPressKey = code == LONG_PRESS_KEY_CODE
-
-        if (event.type == KeyEventType.KeyUp) {
-            if ((centerKey || longPressKey) && swallowCenterUp) {
-                swallowCenterUp = false
-                return true
-            }
-            return false
-        }
-        if (event.type != KeyEventType.KeyDown) return false
-
-        val isLongPress = longPressKey || (centerKey && native.isLongPress)
-        if (!isLongPress || qrLink == null) return false
-
-        swallowCenterUp = true
-        onShowQrCode(qrLink)
-        return true
-    }
-
-    private companion object {
-        /** 部分盒子的「长按确认」键码（与 DeleteMode 保持一致） */
-        const val LONG_PRESS_KEY_CODE = 763
-    }
+    CommentActionHost(actions, onOpenReplies = ::openReplies)
 }
