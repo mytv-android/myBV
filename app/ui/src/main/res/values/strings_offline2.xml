@@ -1,0 +1,169 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 入口 -->
+    <string name="offline_cache">缓存</string>
+    <string name="offline_title">离线缓存</string>
+
+    <!-- 列表页 -->
+    <string name="offline_tab_all">全部 %1$d</string>
+    <string name="offline_tab_done">已缓存 %1$d</string>
+    <string name="offline_tab_active">下载中 %1$d</string>
+    <string name="offline_section_active">正在下载</string>
+    <string name="offline_section_done">已缓存</string>
+    <string name="offline_pause_all">全部暂停</string>
+    <string name="offline_resume_all">全部继续</string>
+    <string name="offline_pending_more">还有 %1$d 个</string>
+    <string name="offline_search">搜索</string>
+    <string name="offline_search_hint">搜标题、分集、UP 主、av 或 BV 号</string>
+    <string name="offline_search_episode_hint">搜分集</string>
+    <string name="offline_empty">还没有缓存。在视频页点「缓存」，没网也能看。</string>
+    <string name="offline_empty_search">没有找到</string>
+    <string name="offline_empty_active">没有正在下载的</string>
+    <string name="offline_empty_done">还没有下载完的</string>
+    <string name="offline_space_used">myBV 占 %1$s</string>
+    <string name="offline_hint_play">确认键 播放</string>
+    <string name="offline_hint_toggle">确认键 暂停或继续</string>
+    <string name="offline_hint_menu">长按确认键 移除和更多操作</string>
+
+    <!-- 分组页 -->
+    <string name="offline_episodes">选集</string>
+    <string name="offline_order_asc">正序</string>
+    <string name="offline_order_desc">倒序</string>
+    <string name="offline_count_episodes">%1$d 话</string>
+    <string name="offline_count_videos">%1$d 个视频</string>
+    <string name="offline_pending_active">正在下载 %1$d</string>
+    <string name="offline_pending_failed">%1$d 个没下完</string>
+    <string name="offline_pending_paused">已暂停 %1$d</string>
+
+    <!-- 状态 -->
+    <string name="offline_state_queued">排队中</string>
+    <string name="offline_state_resolving">正在准备</string>
+    <string name="offline_state_downloading">%1$s，%2$s</string>
+    <string name="offline_state_extras">正在存弹幕和字幕</string>
+    <string name="offline_state_moving">正在搬到别的位置 %1$s</string>
+    <string name="offline_state_exporting">正在导出 %1$s</string>
+    <string name="offline_state_wait_network">没有网络，联网后继续</string>
+    <string name="offline_state_wait_wifi">等 Wi-Fi 再下载</string>
+    <string name="offline_state_wait_storage">存储没插上，插上后继续</string>
+    <string name="offline_state_paused">已暂停</string>
+    <string name="offline_state_paused_at">已暂停，%1$s</string>
+    <string name="offline_remaining_soon">马上就好</string>
+    <string name="offline_remaining_minutes">还要 %1$d 分钟</string>
+    <string name="offline_remaining_hours">还要 %1$d 小时 %2$d 分钟</string>
+    <string name="offline_watched_none">没看过</string>
+    <string name="offline_watched_done">已看完</string>
+    <string name="offline_watched_at">看到 %1$s</string>
+    <string name="offline_watched_to">看到%1$s</string>
+
+    <!-- 失败原因 -->
+    <string name="offline_error_preview">只能试看，不能缓存</string>
+    <string name="offline_error_region">所在地区不能看，不能缓存</string>
+    <string name="offline_error_encrypted">内容加密，不能缓存</string>
+    <string name="offline_error_no_space">空间不足，差 %1$s</string>
+    <string name="offline_error_full">空间不足</string>
+    <string name="offline_error_address">播放地址打不开，请重试</string>
+    <string name="offline_error_network">网络不稳定，请重试</string>
+    <string name="offline_error_storage">存储读写失败</string>
+    <string name="offline_error_missing">文件不见了，点重试重新下载</string>
+    <string name="offline_error_unknown">下载失败，请重试</string>
+
+    <!-- 操作 -->
+    <string name="offline_play">播放</string>
+    <string name="offline_pause">暂停</string>
+    <string name="offline_resume">继续</string>
+    <string name="offline_select">多选</string>
+    <string name="offline_use_metered">用流量下载</string>
+    <string name="offline_update_extras">更新弹幕和字幕</string>
+    <string name="offline_update_title">更新 %1$d 个视频的</string>
+    <string name="offline_update_all">全部</string>
+    <string name="offline_extra_danmaku">弹幕</string>
+    <string name="offline_extra_subtitle">字幕</string>
+    <string name="offline_extra_segments">空降片段</string>
+    <string name="offline_extra_cover">封面</string>
+    <string name="offline_updating">正在更新</string>
+    <string name="offline_updated">更新好了</string>
+    <string name="offline_update_failed">%1$d 个没更新成功</string>
+    <string name="offline_move">换存储位置</string>
+    <string name="offline_move_title">把 %1$d 个搬到</string>
+    <string name="offline_move_text">共 %1$s</string>
+    <string name="offline_moved">搬好了 %1$d 个</string>
+    <string name="offline_move_no_space">空间不足，%1$d 个没搬过去</string>
+    <string name="offline_move_failed">%1$d 个没搬过去</string>
+    <string name="offline_export">导出到相册</string>
+    <string name="offline_exporting">正在导出 %1$d 个</string>
+    <string name="offline_exported">已存到相册 %1$d 个</string>
+    <string name="offline_export_partial">%1$d 个没导出：%2$s</string>
+    <string name="offline_export_no_permission">没有存储权限，不能导出</string>
+    <string name="offline_export_no_space">空间不足，不能导出</string>
+    <string name="offline_export_unsupported">这种编码不能合并成 MP4</string>
+    <string name="offline_remove_count">移除 %1$d 个</string>
+    <string name="offline_remove_title">移除 %1$d 个离线缓存？</string>
+    <string name="offline_remove_text">会腾出 %1$s，要再看得重新下载。</string>
+    <string name="offline_removed">移除了 %1$d 个</string>
+
+    <!-- 更多 -->
+    <string name="offline_more">更多</string>
+    <string name="offline_sort">排序</string>
+    <string name="offline_sort_recent">最近缓存</string>
+    <string name="offline_sort_title">标题</string>
+    <string name="offline_sort_size">大小</string>
+    <string name="offline_sort_played">最近观看</string>
+    <string name="offline_parallel">同时下载</string>
+    <string name="offline_parallel_value">%1$d 个</string>
+    <string name="offline_metered">用流量时</string>
+    <string name="offline_metered_ask">每次先问</string>
+    <string name="offline_metered_never">等 Wi-Fi</string>
+    <string name="offline_metered_always">直接下载</string>
+    <string name="offline_default_volume">存到</string>
+
+    <!-- 存储位置 -->
+    <string name="offline_volume_internal">本机</string>
+    <string name="offline_volume_removable">U 盘或存储卡</string>
+    <string name="offline_volume_free">还剩 %1$s</string>
+    <string name="offline_volume_unplugged">没插上</string>
+    <string name="offline_volume_line">%1$s，%2$s</string>
+
+    <!-- 流量询问 -->
+    <string name="offline_metered_title">正在用流量</string>
+    <string name="offline_metered_text">还要下载约 %1$s，现在用流量下吗？</string>
+    <string name="offline_metered_text_unknown">现在用流量下载吗？</string>
+    <string name="offline_metered_remember">记住这次选择</string>
+    <string name="offline_metered_wait">等 Wi-Fi</string>
+
+    <!-- 选集弹层 -->
+    <string name="offline_pick_title">缓存到这台设备</string>
+    <string name="offline_pick_all">全选</string>
+    <string name="offline_pick_none">全不选</string>
+    <string name="offline_pick_quality">画质</string>
+    <string name="offline_pick_audio">音质</string>
+    <string name="offline_pick_codec">编码</string>
+    <string name="offline_pick_volume">存到</string>
+    <string name="offline_pick_section_parts">分 P</string>
+    <string name="offline_pick_section_main">正片</string>
+    <string name="offline_pick_estimate">约 %1$s</string>
+    <string name="offline_pick_cached">已缓存</string>
+    <string name="offline_pick_queued">下载中</string>
+    <string name="offline_pick_empty">没有能缓存的视频</string>
+    <string name="offline_pick_extras">一起存弹幕和字幕</string>
+    <string name="offline_pick_extras_desc">离线时也能看</string>
+    <string name="offline_pick_space">%1$s。</string>
+    <string name="offline_pick_ask_metered">流量下载前会再问一次。</string>
+    <string name="offline_pick_wait_wifi">正在用流量，连上 Wi-Fi 才会开始下载。</string>
+    <string name="offline_pick_no_space">%1$s，空间不足，差 %2$s。少选几个或降低画质。</string>
+    <string name="offline_pick_confirm_none">选择要缓存的视频</string>
+    <string name="offline_pick_confirm">缓存 %1$d 个</string>
+    <string name="offline_pick_confirm_size">缓存 %1$d 个，约 %2$s</string>
+    <string name="offline_pick_all_title">缓存全部 %1$d 个？</string>
+    <string name="offline_pick_all_text">约 %1$s，%2$s。</string>
+    <string name="offline_pick_added">%1$d 个已加入离线缓存</string>
+
+    <!-- 离线播放 -->
+    <string name="offline_play_not_found">这个缓存已经移除了</string>
+    <string name="offline_play_storage_removed">存着它的 U 盘或存储卡没插上</string>
+    <string name="offline_play_file_missing">文件不见了，回到离线缓存点重试重新下载</string>
+
+    <!-- 通知 -->
+    <string name="offline_channel">离线缓存下载</string>
+    <string name="offline_notify_count">正在缓存 %1$d 个视频</string>
+    <string name="offline_notify_preparing">正在准备下载</string>
+</resources>

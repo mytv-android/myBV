@@ -7,7 +7,6 @@
     <string name="video_detail_tab_comments_plain">评论</string>
     <string name="video_detail_tab_related">相关推荐</string>
     <string name="video_detail_send_danmaku">发弹幕</string>
-    <string name="video_detail_send_danmaku_unsupported">暂不支持发送弹幕</string>
     <string name="video_detail_follow">关注</string>
     <string name="video_detail_followed">已关注</string>
     <string name="video_detail_follow_season">追番</string>
@@ -42,12 +41,6 @@
     <string name="video_detail_to_view">稍后再看</string>
     <string name="video_detail_share">分享</string>
     <string name="video_detail_share_to">分享到</string>
-    <string name="video_detail_download">下载</string>
-    <string name="video_detail_download_title">选择清晰度</string>
-    <string name="video_detail_download_note">视频与音频会分成两个文件，保存到「下载/myBV」</string>
-    <string name="video_detail_download_started">已开始下载</string>
-    <string name="video_detail_download_failed">下载启动失败</string>
-    <string name="video_detail_download_no_quality">清晰度信息还没加载好，稍后再试</string>
     <string name="video_detail_up">UP 主</string>
     <string name="video_detail_more">更多</string>
     <string name="video_detail_back">返回</string>

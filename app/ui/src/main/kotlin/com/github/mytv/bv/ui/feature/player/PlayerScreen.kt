@@ -1,7 +1,6 @@
 package com.github.mytv.bv.ui.feature.player
 
 import android.content.pm.ActivityInfo
-import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -22,17 +21,15 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.res.stringResource
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.navigation.NavController
+import com.github.mytv.bv.offline.OfflineTarget
 import dev.aaa1115910.biliapi.repositories.VideoDetailRepository
 import dev.aaa1115910.biliapi.util.toBv
-import com.github.mytv.bv.appui.R
-import com.github.mytv.bv.download.VideoDownloader
 import com.github.mytv.bv.entity.proxy.ProxyArea
 import com.github.mytv.bv.player.danmaku.DanmakuView
 import com.github.mytv.bv.ui.designsystem.adaptive.DeviceLayout
@@ -61,7 +58,6 @@ fun PlayerScreen(nav: NavController, route: PlayerRoute) {
     val playerVm: VideoPlayerV3ViewModel = koinViewModel()
     val commentVm: CommentViewModel = koinViewModel()
     val videoDetailRepository: VideoDetailRepository = koinInject()
-    val downloader: VideoDownloader = koinInject()
     val profile = LocalDeviceProfile.current
     val isTv = profile.isTv
     val context = LocalContext.current
@@ -106,15 +102,7 @@ fun PlayerScreen(nav: NavController, route: PlayerRoute) {
         }
         shareVideo(context, playerVm.title, url)
     }
-    val noQualityText = stringResource(R.string.video_detail_download_no_quality)
-    val onDownload: () -> Unit = {
-        // 清晰度列表为空时没有可选的档位，直接提示，别弹一个空列表
-        if (playerVm.availableQuality.isEmpty()) {
-            Toast.makeText(context, noQualityText, Toast.LENGTH_SHORT).show()
-        } else {
-            showDownload = true
-        }
-    }
+    val onDownload: () -> Unit = { showDownload = true }
 
     DisposableEffect(videoPlayer) {
         playerVm.videoPlayer = videoPlayer
@@ -279,39 +267,19 @@ fun PlayerScreen(nav: NavController, route: PlayerRoute) {
                 onPlaybackStateChange = { playerIsPlaying = it },
             )
             if (showDownload) {
-                VideoDownloadDialog(
-                    qualities = playerVm.availableQuality,
-                    currentQuality = playerVm.currentQuality,
-                    onConfirm = { quality ->
-                        showDownload = false
-                        scope.launch {
-                            val result = downloader.download(
-                                context = context,
-                                request = VideoDownloader.Request(
-                                    aid = playerVm.playingAid,
-                                    cid = playerVm.currentCid,
-                                    epid = playerVm.playingEpid.takeIf { it != 0 },
-                                    title = playerVm.title,
-                                    partTitle = playerVm.partTitle,
-                                    quality = quality,
-                                    // 港台番剧必须跟着播放时的区域，否则解析到大陆 CDN 会 403
-                                    proxyArea = playerVm.proxyArea,
-                                ),
-                            )
-                            val text = when (result) {
-                                is VideoDownloader.Result.Started ->
-                                    context.getString(R.string.video_detail_download_started)
-                                // 下载器给的是可操作原因（需要购买 / 没有流 / 系统服务不可用）
-                                is VideoDownloader.Result.Failed ->
-                                    result.message.ifBlank {
-                                        context.getString(R.string.video_detail_download_failed)
-                                    }
-                            }
-                            Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
-                        }
-                    },
-                    onDismiss = { showDownload = false },
-                )
+                val target = remember {
+                    OfflineTarget(
+                        aid = playerVm.playingAid,
+                        cid = playerVm.currentCid,
+                        epid = playerVm.playingEpid,
+                        seasonId = if (playerVm.playingEpid != 0) playerVm.seasonId else 0,
+                        title = playerVm.title,
+                        cover = launchExtras?.cover.orEmpty(),
+                        author = launchExtras?.ownerName.orEmpty(),
+                        proxyArea = playerVm.proxyArea,
+                    )
+                }
+                VideoDownloadDialog(target = target, onDismiss = { showDownload = false })
             }
         }
         if (isTv && showComments) {
