@@ -127,6 +127,7 @@ internal fun MePhone(nav: NavController, state: MeState, onLogout: () -> Unit) {
                 iconContainerColor = iconContainer,
                 onClick = { nav.navigate(FollowingRoute) },
             )
+            IncognitoRow(iconContainer)
             BvListItem(
                 title = stringResource(R.string.me_accounts),
                 subtitle = state.subtitle(MeEntry.Accounts),

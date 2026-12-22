@@ -58,6 +58,7 @@ import com.github.mytv.bv.ui.designsystem.adaptive.LocalDeviceProfile
 import com.github.mytv.bv.ui.designsystem.component.BvButton
 import com.github.mytv.bv.ui.designsystem.component.BvButtonStyle
 import com.github.mytv.bv.ui.designsystem.theme.BvType
+import com.github.mytv.bv.util.Incognito
 import com.github.mytv.bv.util.Prefs
 import com.github.mytv.bv.util.fInfo
 import com.github.mytv.bv.util.fWarn
@@ -272,7 +273,7 @@ internal class ShortsPlayerPool(
     fun bind(vm: ShortsViewModel, maxQuality: () -> Resolution?) {
         viewModel = vm
         this.maxQuality = maxQuality
-        incognito = runCatching { Prefs.incognitoMode }.getOrDefault(false)
+        incognito = runCatching { Incognito.enabled }.getOrDefault(false)
     }
 
     fun slotFor(aid: Long): ShortsPlayerSlot? = slots.firstOrNull { it.item?.aid == aid }

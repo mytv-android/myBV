@@ -15,6 +15,9 @@ import com.github.mytv.bv.BVApp
 import com.github.mytv.bv.appui.R
 import com.github.mytv.bv.puremode.PureModeRepository
 import com.github.mytv.bv.repository.UserRepository
+import com.github.mytv.bv.util.AppScope
+import com.github.mytv.bv.util.Incognito
+import com.github.mytv.bv.util.IncognitoMode
 import com.github.mytv.bv.util.Prefs
 import com.github.mytv.bv.ui.PreferenceWrites
 import com.github.mytv.bv.ui.puremode.refreshLaunchersAfterPureModeChanged
@@ -26,7 +29,7 @@ import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
 
 /**
- * 「账号与安全」：多账号管理（AccountsRoute）、用户锁（UserLockRoute）、无痕模式（Prefs.incognitoMode）、纯净模式。
+ * 「账号与安全」：多账号管理（AccountsRoute）、用户锁（UserLockRoute）、无痕模式、纯净模式。
  */
 private data class AccountPrefs(
     val incognito: Boolean,
@@ -49,7 +52,7 @@ internal fun AccountSettings(
     val scope = rememberCoroutineScope()
     val initial = rememberPreferenceSnapshot {
         AccountPrefs(
-            incognito = Prefs.incognitoMode,
+            incognito = Incognito.enabled,
             disableRcmd = Prefs.disableRcmd,
             teenagersMode = Prefs.teenagersMode,
         )
@@ -116,7 +119,7 @@ internal fun AccountSettings(
             checked = incognito,
             onCheckedChange = {
                 incognito = it
-                PreferenceWrites.enqueue { Prefs.incognitoMode = it }
+                AppScope.launch { Incognito.set(if (it) IncognitoMode.Always else IncognitoMode.Off) }
             },
         )
 

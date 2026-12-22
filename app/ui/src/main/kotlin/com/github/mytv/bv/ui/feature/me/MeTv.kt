@@ -39,13 +39,12 @@ import com.github.mytv.bv.ui.designsystem.focus.TvRowPivot
 import com.github.mytv.bv.ui.feature.timeline.tryRequestFocus
 import com.github.mytv.bv.ui.navigation.AccountsRoute
 import com.github.mytv.bv.ui.navigation.LoginRoute
-import com.github.mytv.bv.ui.navigation.UserLockRoute
 import com.github.mytv.bv.ui.puremode.LocalPureMode
 
 /**
  * 电视「我的」（原型 meTv），导航轨叠在左侧，内容从 x = 96 开始：
- * - 顶部 Row at (96, 27, 48)，spacedBy 20：资料头 + Spacer +「切换账号」「用户锁」（tonal），已登录时另有「退出登录」；
- * - 4 个彩色入口卡 at (96, 118, 48)，4 列 spacedBy 14，聚焦放大 1.05（ColorTile 自带），第一个为初始焦点；
+ * - 顶部 Row at (96, 27, 48)，spacedBy 12：资料头 + Spacer +「消息」「无痕」「切换账号」，已登录时另有「退出登录」；用户锁在账号页里；
+ * - 5 个彩色入口卡 at (96, 118, 48)，一行 spacedBy 14，聚焦放大 1.05（ColorTile 自带），第一个为初始焦点；
  * - 「继续观看」at (96, 300)：SectionHeader + VideoCard(190, 进度, 无副信息) 横排。
  */
 @Composable
@@ -75,7 +74,7 @@ internal fun MeTv(nav: NavController, state: MeState, onLogout: () -> Unit) {
                 Modifier
                     .focusRestorer()
                     .focusGroup(),
-                horizontalArrangement = Arrangement.spacedBy(20.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 BvButton(
                     text = stringResource(R.string.me_messages),
@@ -83,17 +82,12 @@ internal fun MeTv(nav: NavController, state: MeState, onLogout: () -> Unit) {
                     style = BvButtonStyle.Tonal,
                     icon = painterResource(R.drawable.ic_mail_24),
                 )
+                IncognitoButton()
                 BvButton(
                     text = stringResource(R.string.me_switch_account),
                     onClick = { nav.navigate(AccountsRoute) },
                     style = BvButtonStyle.Tonal,
                     icon = painterResource(R.drawable.ic_person_24),
-                )
-                BvButton(
-                    text = stringResource(R.string.me_user_lock),
-                    onClick = { nav.navigate(UserLockRoute) },
-                    style = BvButtonStyle.Tonal,
-                    icon = painterResource(R.drawable.ic_shield_24),
                 )
                 if (state.isLogin) {
                     BvButton(

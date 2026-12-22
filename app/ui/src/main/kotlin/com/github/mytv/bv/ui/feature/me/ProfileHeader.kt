@@ -5,7 +5,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -30,6 +32,7 @@ import com.github.mytv.bv.ui.designsystem.component.BvAvatar
 import com.github.mytv.bv.ui.designsystem.component.BvButton
 import com.github.mytv.bv.ui.designsystem.component.toComposeShape
 import com.github.mytv.bv.ui.designsystem.theme.BvType
+import com.github.mytv.bv.util.IncognitoMode
 import java.util.Locale
 
 /** 数量：≥ 1 万显示「1.2万」。 */
@@ -79,6 +82,9 @@ internal fun ProfileHeader(
                     overflow = TextOverflow.Ellipsis,
                 )
                 if (level != null) LevelBadge(level)
+                if (rememberIncognitoMode() != IncognitoMode.Off) {
+                    IncognitoBadge()
+                }
             }
             if (stats != null) {
                 Text(
@@ -91,6 +97,20 @@ internal fun ProfileHeader(
             }
         }
     }
+}
+
+@Composable
+private fun IncognitoBadge() {
+    Text(
+        stringResource(R.string.me_incognito_badge),
+        modifier = Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(MaterialTheme.colorScheme.tertiaryContainer)
+            .padding(horizontal = 8.dp, vertical = 3.dp),
+        style = BvType.Meta.copy(fontWeight = FontWeight.Bold),
+        color = MaterialTheme.colorScheme.onTertiaryContainer,
+        maxLines = 1,
+    )
 }
 
 /** 等级徽章：30dp Sunny 形状，secondaryContainer，数字 11sp Bold。 */

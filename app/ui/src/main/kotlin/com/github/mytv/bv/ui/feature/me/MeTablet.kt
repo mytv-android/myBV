@@ -138,6 +138,7 @@ internal fun MeTablet(nav: NavController, state: MeState, onLogout: () -> Unit, 
                     )
                 }
             }
+            IncognitoRow(scheme.surfaceContainerHigh)
             if (state.isLogin) {
                 BvListItem(
                     title = stringResource(R.string.me_logout),
