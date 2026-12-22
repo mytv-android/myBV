@@ -9,6 +9,7 @@ import dev.aaa1115910.biliapi.http.util.encApiSign
 import dev.aaa1115910.biliapi.http.util.encAppUrl
 import dev.aaa1115910.biliapi.http.util.encWbi
 import dev.aaa1115910.biliapi.http.util.markAppRequest
+import dev.aaa1115910.biliapi.http.util.skipAddBuvid3Cookie
 import dev.aaa1115910.biliapi.repositories.AuthRepository
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
@@ -126,6 +127,7 @@ class BiliSessionApi(private val authRepository: AuthRepository) {
      * @param anonymous 不带登录 Cookie（核对评论是否公开时用）
      * @param wbi 路径里没有 wbi 字样但需要 WBI 签名时传 true
      * @param app 按 App 端规则签名（自动带 access_key 和公共参数）
+     * @param bare 不带任何 Cookie，连自动附加的设备标识也不带（未登录搜索带上它反而会被风控）
      */
     suspend fun get(
         path: String,
@@ -136,6 +138,7 @@ class BiliSessionApi(private val authRepository: AuthRepository) {
         wbi: Boolean = false,
         app: Boolean = false,
         referer: String = "https://www.bilibili.com/",
+        bare: Boolean = false,
     ): JsonElement {
         if (login && !isLoggedIn) throw notLoggedIn()
         return execute(write = false) {
@@ -143,7 +146,13 @@ class BiliSessionApi(private val authRepository: AuthRepository) {
             url(host + path)
             params.forEach { (key, value) -> value?.let { parameter(key, it.toString()) } }
             header(HttpHeaders.Referrer, referer)
-            if (app) markAppRequest() else if (!anonymous) attachSession()
+            if (bare) {
+                skipAddBuvid3Cookie()
+            } else if (app) {
+                markAppRequest()
+            } else if (!anonymous) {
+                attachSession()
+            }
             if (wbi && !path.contains("wbi")) encWbi()
         }
     }

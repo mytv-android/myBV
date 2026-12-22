@@ -25,6 +25,7 @@ import dev.aaa1115910.biliapi.util.long
 import dev.aaa1115910.biliapi.util.text
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import org.koin.core.annotation.Single
 import java.net.HttpURLConnection
@@ -117,7 +118,7 @@ class SearchRepository(
 
             else -> emptyMap()
         }
-        val data = session.get(
+        val data = searchGet(
             "/x/web-interface/wbi/search/type",
             mapOf(
                 "search_type" to query.type.webType,
@@ -126,7 +127,6 @@ class SearchRepository(
                 "page_size" to WEB_PAGE_SIZE,
                 "platform" to "pc",
             ) + filters,
-            referer = WEB_REFERER,
         ).asObject() ?: throw emptyReply()
         val items = data.items("result").mapNotNull { parse(query.type, it) }
         return SearchPage(
@@ -139,10 +139,9 @@ class SearchRepository(
 
     /** 每类各有多少结果，加上第一页视频。 */
     suspend fun getOverview(keyword: String): SearchOverview {
-        val data = session.get(
+        val data = searchGet(
             "/x/web-interface/wbi/search/all/v2",
             mapOf("keyword" to keyword, "page" to 1, "page_size" to WEB_PAGE_SIZE, "platform" to "pc"),
-            referer = WEB_REFERER,
         ).asObject() ?: throw emptyReply()
         val counts = data.child("pageinfo") ?: JsonObject(emptyMap())
         val videoTotal = counts.child(SearchType.Video.webType)?.int("numResults") ?: 0
@@ -161,6 +160,21 @@ class SearchRepository(
                 next = SearchCursor(webPage = 2).takeIf { videos.isNotEmpty() && videoTotal > WEB_PAGE_SIZE },
             ),
         )
+    }
+
+    /**
+     * 搜索接口对“有设备标识、没登录”的请求直接要求人机验证，什么 Cookie 都不带反而正常
+     * （2026-12 用同一签名反复对比过）。所以没登录时不带；登录后被拦也按不带的方式再试一次。
+     */
+    private suspend fun searchGet(path: String, params: Map<String, Any?>): JsonElement {
+        if (session.isLoggedIn) {
+            try {
+                return session.get(path, params, referer = WEB_REFERER)
+            } catch (e: BiliApiException) {
+                if (e.kind != BiliErrorKind.Captcha) throw e
+            }
+        }
+        return session.get(path, params, referer = WEB_REFERER, bare = true)
     }
 
     private fun emptyReply() = BiliApiException(0, "搜索没有返回内容", BiliErrorKind.Server)
