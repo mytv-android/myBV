@@ -85,8 +85,10 @@ myBV 参考并改写了以下上游项目的代码，三者均使用 MIT 许可�
 - [Frost819/newBV](https://github.com/Frost819/newBV) — [MIT License](https://github.com/Frost819/newBV/blob/main/LICENSE)
 - [fantasytyx/bv](https://github.com/fantasytyx/bv) — [MIT License](https://github.com/fantasytyx/bv/blob/develop/LICENSE)
 
-各项目的版权归其原作者所有。
+各项目的版权归其原作者所有，原有的 MIT 声明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
 
 ## License
 
-[MIT](LICENSE) © aaa1115910
+myBV 以 [GNU Affero General Public License v3.0](LICENSE)（AGPL-3.0）发布。分发修改版，或让别人通过网络使用修改版时，都要按同一许可证提供完整源代码。
+
+2026-12-22 之前公开的提交和版本以 MIT 许可证发布，仍可按 MIT 使用。
