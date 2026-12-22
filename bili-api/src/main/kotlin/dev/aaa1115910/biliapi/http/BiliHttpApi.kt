@@ -82,6 +82,7 @@ import dev.aaa1115910.biliapi.http.util.BiliDns
 import dev.aaa1115910.biliapi.http.util.encApiSign
 import dev.aaa1115910.biliapi.http.util.encAppUrl
 import dev.aaa1115910.biliapi.http.util.markAppRequest
+import dev.aaa1115910.biliapi.http.util.shouldRefreshWbiKeys
 import dev.aaa1115910.biliapi.http.util.skipAddBuvid3Cookie
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
@@ -101,6 +102,7 @@ import io.ktor.client.statement.bodyAsChannel
 import io.ktor.client.statement.bodyAsText
 import io.ktor.client.statement.readRawBytes
 import io.ktor.http.ContentType
+import io.ktor.http.HttpMethod
 import io.ktor.http.Parameters
 import io.ktor.http.URLProtocol
 import io.ktor.http.content.TextContent
@@ -108,6 +110,8 @@ import io.ktor.serialization.kotlinx.json.json
 import io.ktor.utils.io.InternalAPI
 import io.ktor.utils.io.jvm.javaio.toInputStream
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.json.Json
@@ -165,9 +169,13 @@ object BiliHttpApi {
         prettyPrint = true
     }
 
+    @Volatile
     var wbiImgKey: String? = null
+    @Volatile
     var wbiSubKey: String? = null
+    @Volatile
     private var wbiLastRefreshDate = 0L
+    private val wbiMutex = Mutex()
 
     /**
      * 预热 [client] 与 WBI keys。
@@ -197,7 +205,10 @@ object BiliHttpApi {
                 gzip(0.9F)
             }
             install(HttpRequestRetry) {
-                retryOnException(maxRetries = 2)
+                // 只重试幂等请求：POST 可能已经到达服务端，重放会导致重复点赞/投币/心跳
+                retryOnExceptionIf(maxRetries = 2) { request, _ ->
+                    request.method == HttpMethod.Get || request.method == HttpMethod.Head
+                }
             }
             // OkHttp 引擎默认无整体超时，慢速滴流的响应可能永久挂起
             install(HttpTimeout) {
@@ -227,7 +238,7 @@ object BiliHttpApi {
     ): BiliResponse<PopularVideoData> = client.get("/x/web-interface/popular") {
         parameter("pn", pageNumber)
         parameter("ps", pageSize)
-        header("Cookie", "SESSDATA=$sessData;")
+        attachCookies(sessData = sessData)
     }.body()
 
     /**
@@ -240,7 +251,7 @@ object BiliHttpApi {
     ): BiliResponse<VideoInfo> = client.get("/x/web-interface/view") {
         parameter("aid", av)
         parameter("bvid", bv)
-        sessData?.let { header("Cookie", "SESSDATA=$sessData;") }
+        attachCookies(sessData = sessData)
     }.body()
 
     /**
@@ -255,7 +266,7 @@ object BiliHttpApi {
         parameter("aid", av)
         parameter("bvid", bv)
         parameter("cid", cid)
-        sessData?.let { header("Cookie", "SESSDATA=$sessData;") }
+        attachCookies(sessData = sessData)
     }.body()
 
     /**
@@ -270,7 +281,7 @@ object BiliHttpApi {
         parameter("bvid", bvid)
         parameter("graph_version", graphVersion)
         parameter("edge_id", edgeId)
-        sessData?.let { header("Cookie", "SESSDATA=$sessData;") }
+        attachCookies(sessData = sessData)
         header("referer", "https://www.bilibili.com")
     }.body()
 
@@ -286,7 +297,7 @@ object BiliHttpApi {
         parameter("bvid", bv)
         // 不带 referer 会被风控返回 -352（data 里只有 v_voucher），反序列化随即失败
         header("referer", "https://www.bilibili.com")
-        sessData?.let { header("Cookie", "SESSDATA=$sessData;") }
+        attachCookies(sessData = sessData)
     }.body()
 
     /**
@@ -323,15 +334,15 @@ object BiliHttpApi {
             parameter("type", type)
             parameter("platform", platform)
             parameter("try_look", if (tryLook) 1 else null)
-            val cookieParts = mutableListOf<String>()
-            sessData?.let { cookieParts.add("SESSDATA=$it") }
-            dedeUserID?.let { cookieParts.add("DedeUserID=$it") }
             gaiaVtoken?.takeIf { it.isNotBlank() }?.let {
                 parameter("gaia_vtoken", it)
                 header("x-bili-gaia-vtoken", it)
-                cookieParts.add("x-bili-gaia-vtoken=$it")
             }
-            if (cookieParts.isNotEmpty()) header("Cookie", cookieParts.joinToString(";") + ";")
+            attachCookies(
+                sessData = sessData,
+                dedeUserId = dedeUserID,
+                gaiaVtoken = gaiaVtoken,
+            )
         }.bodyAsText()
         checkForVVoucher(bodyText)
         return json.decodeFromString(bodyText)
@@ -369,15 +380,15 @@ object BiliHttpApi {
             parameter("fourk", fourk)
             parameter("session", session)
             parameter("try_look", if (tryLook) 1 else null)
-            val cookieParts = mutableListOf<String>()
-            sessData?.let { cookieParts.add("SESSDATA=$it") }
-            dedeUserID?.let { cookieParts.add("DedeUserID=$it") }
             gaiaVtoken?.takeIf { it.isNotBlank() }?.let {
                 parameter("gaia_vtoken", it)
                 header("x-bili-gaia-vtoken", it)
-                cookieParts.add("x-bili-gaia-vtoken=$it")
             }
-            if (cookieParts.isNotEmpty()) header("Cookie", cookieParts.joinToString(";") + ";")
+            attachCookies(
+                sessData = sessData,
+                dedeUserId = dedeUserID,
+                gaiaVtoken = gaiaVtoken,
+            )
         }.bodyAsText()
         checkForVVoucher(bodyText)
         return json.decodeFromString(bodyText)
@@ -418,15 +429,15 @@ object BiliHttpApi {
             supportMultiAudio?.let { parameter("support_multi_audio", it) }
             drmTechType?.let { parameter("drm_tech_type", it) }
             fromClient?.let { parameter("from_client", it) }
-            val cookieParts = mutableListOf<String>()
-            sessData?.let { cookieParts.add("SESSDATA=$it") }
-            dedeUserID?.let { cookieParts.add("DedeUserID=$it") }
             gaiaVtoken?.takeIf { it.isNotBlank() }?.let {
                 parameter("gaia_vtoken", it)
                 header("x-bili-gaia-vtoken", it)
-                cookieParts.add("x-bili-gaia-vtoken=$it")
             }
-            if (cookieParts.isNotEmpty()) header("Cookie", cookieParts.joinToString(";") + ";")
+            attachCookies(
+                sessData = sessData,
+                dedeUserId = dedeUserID,
+                gaiaVtoken = gaiaVtoken,
+            )
             //必须得加上 referer 才能通过账号身份验证
             header("referer", "https://www.bilibili.com")
         }.bodyAsText()
@@ -464,7 +475,7 @@ object BiliHttpApi {
         supportMultiAudio?.let { parameter("support_multi_audio", it) }
         drmTechType?.let { parameter("drm_tech_type", it) }
         fromClient?.let { parameter("from_client", it) }
-        sessData?.let { header("Cookie", "SESSDATA=$sessData;") }
+        attachCookies(sessData = sessData)
         //必须得加上 referer 才能通过账号身份验证
         header("referer", "https://www.bilibili.com")
     }.body()
@@ -492,7 +503,7 @@ object BiliHttpApi {
                     }
                 )
             )
-            sessData?.let { header("Cookie", "SESSDATA=$it;") }
+            attachCookies(sessData = sessData, biliJct = csrf)
             header("referer", "https://www.bilibili.com")
         }
         return response.body()
@@ -530,7 +541,7 @@ object BiliHttpApi {
                     }
                 )
             )
-            sessData?.let { header("Cookie", "SESSDATA=$it;") }
+            attachCookies(sessData = sessData, biliJct = csrf)
             header("referer", "https://www.bilibili.com")
         }
         return response.body()
@@ -545,7 +556,7 @@ object BiliHttpApi {
     ): DanmakuResponse {
         val xmlChannel = client.get("/x/v1/dm/list.so") {
             parameter("oid", cid)
-            header("Cookie", "SESSDATA=$sessData;")
+            attachCookies(sessData = sessData)
         }.bodyAsChannel()
 
         val dbFactory = DocumentBuilderFactory.newInstance()
@@ -601,7 +612,7 @@ object BiliHttpApi {
             // 不带 referer 容易被风控返回 -352（见 getVideoDetail）
             header("referer", "https://www.bilibili.com/")
             // 没有会话时不要发 "SESSDATA=;"，空 cookie 会让后面的 Web 指纹 cookie 也白带
-            if (sessData.isNotEmpty()) header("Cookie", "SESSDATA=$sessData;")
+            attachCookies(sessData = sessData)
         }.bodyAsText()
         // -352 响应的 data 里常只有 v_voucher，直接按目标实体反序列化会抛
         // MissingFieldException，先检查原始响应体把凭证带出来
@@ -635,7 +646,7 @@ object BiliHttpApi {
             // 空 offset 不带上去：首页带一个空游标容易被服务端当成非法分页参数
             offset?.takeIf { it.isNotEmpty() }?.let { parameter("offset", it) }
             header("referer", "https://space.bilibili.com/$hostMid/dynamic")
-            if (sessData.isNotEmpty()) header("Cookie", "SESSDATA=$sessData;")
+            attachCookies(sessData = sessData)
         }.bodyAsText()
         checkForVVoucher(bodyText)
         return json.decodeFromString(bodyText)
@@ -658,7 +669,7 @@ object BiliHttpApi {
             features?.let { parameter("features", it) }
             // 详情页来源是 t.bilibili.com，referer 保持一致，否则被风控返回 -352
             header("referer", "https://t.bilibili.com/")
-            header("Cookie", "SESSDATA=$sessData;")
+            attachCookies(sessData = sessData)
         }.bodyAsText()
         checkForVVoucher(bodyText)
         return json.decodeFromString(bodyText)
@@ -672,7 +683,7 @@ object BiliHttpApi {
         sessData: String = ""
     ): BiliResponse<UserInfoData> = client.get("/x/space/acc/info") {
         parameter("mid", uid)
-        header("Cookie", "SESSDATA=$sessData;")
+        attachCookies(sessData = sessData)
     }.body()
 
 
@@ -689,7 +700,7 @@ object BiliHttpApi {
     ): BiliResponse<UserCardData> = client.get("/x/web-interface/card") {
         parameter("mid", uid)
         parameter("photo", photo)
-        header("Cookie", "SESSDATA=$sessData;")
+        attachCookies(sessData = sessData)
     }.body()
 
     /**
@@ -698,7 +709,7 @@ object BiliHttpApi {
     suspend fun getUserSelfInfo(
         sessData: String = ""
     ): BiliResponse<MyInfoData> = client.get("/x/space/myinfo") {
-        header("Cookie", "SESSDATA=$sessData;")
+        attachCookies(sessData = sessData)
     }.body()
 
     /**
@@ -718,7 +729,7 @@ object BiliHttpApi {
         parameter("business", business)
         parameter("view_at", viewAt)
         parameter("ps", pageSize)
-        header("Cookie", "SESSDATA=$sessData;")
+        attachCookies(sessData = sessData)
     }.body()
 
     /**
@@ -740,7 +751,7 @@ object BiliHttpApi {
                     append("csrf", csrf)
                 }
             ))
-        header("Cookie", "SESSDATA=$sessData; bili_jct=$csrf;")
+        attachCookies(sessData = sessData, biliJct = csrf)
     }.body()
 
     /**
@@ -759,7 +770,7 @@ object BiliHttpApi {
                     append("csrf", csrf)
                 }
             ))
-        header("Cookie", "SESSDATA=$sessData; bili_jct=$csrf;")
+        attachCookies(sessData = sessData, biliJct = csrf)
     }.body()
 
     /**
@@ -779,7 +790,7 @@ object BiliHttpApi {
         // parameter("view_at", viewAt)
         // parameter("ps", pageSize)
         accessKey?.takeIf { it.isNotBlank() }?.let { parameter("access_key", it) }
-        if (sessData.isNotBlank()) header("Cookie", "SESSDATA=$sessData;")
+        attachCookies(sessData = sessData)
     }.body()
 
     /**
@@ -805,7 +816,7 @@ object BiliHttpApi {
         checkToken(accessKey, sessData)
         parameter("media_id", mediaId)
         accessKey?.let { parameter("access_key", it) }
-        sessData?.let { header("Cookie", "SESSDATA=$it;") }
+        attachCookies(sessData = sessData)
     }.body()
 
     /**
@@ -826,7 +837,7 @@ object BiliHttpApi {
         parameter("type", type)
         parameter("rid", rid)
         accessKey?.let { parameter("access_key", it) }
-        sessData?.let { header("Cookie", "SESSDATA=$it;") }
+        attachCookies(sessData = sessData)
     }.body()
 
     /**
@@ -862,7 +873,7 @@ object BiliHttpApi {
         parameter("pn", pageNumber)
         parameter("platform", platform)
         accessKey?.let { parameter("access_key", it) }
-        sessData?.let { header("Cookie", "SESSDATA=$it;") }
+        attachCookies(sessData = sessData)
     }.body()
 
     /**
@@ -878,7 +889,7 @@ object BiliHttpApi {
         parameter("media_id", mediaId)
         parameter("platform", platform)
         accessKey?.let { parameter("access_key", it) }
-        sessData?.let { header("Cookie", "SESSDATA=$it;") }
+        attachCookies(sessData = sessData)
     }.body()
 
     /**
@@ -937,7 +948,7 @@ object BiliHttpApi {
                     csrf?.let { append("csrf", it) }
                 }
             ))
-        header("Cookie", "SESSDATA=$sessData;")
+        attachCookies(sessData = sessData, biliJct = csrf)
     }.bodyAsText()
 
     suspend fun sendHeartbeat(
@@ -997,7 +1008,7 @@ object BiliHttpApi {
     ): BiliResponse<VideoMoreInfo> = client.get("/x/player/wbi/v2") {
         parameter("aid", avid)
         parameter("cid", cid)
-        header("Cookie", "buvid3=$buvid3; SESSDATA=$sessData;")
+        attachCookies(sessData = sessData, buvid3 = buvid3)
     }.body()
 
     /**
@@ -1025,7 +1036,7 @@ object BiliHttpApi {
                         append("csrf", csrf)
                     }
                 ))
-            header("Cookie", "SESSDATA=$sessData;")
+            attachCookies(sessData = sessData, biliJct = csrf)
         }.body<BiliResponseWithoutData>()
         return Pair(response.code == 0, response.message)
     }
@@ -1042,7 +1053,7 @@ object BiliHttpApi {
             require(avid != null || bvid != null) { "avid and bvid cannot be null at the same time" }
             avid?.let { parameter("aid", it) }
             bvid?.let { parameter("bvid", it) }
-            header("Cookie", "SESSDATA=$sessData;")
+            attachCookies(sessData = sessData)
         }.body<BiliResponse<Int>>()
         return runCatching {
             response.getResponseData() == 1
@@ -1077,7 +1088,7 @@ object BiliHttpApi {
                         append("csrf", csrf)
                     }
                 ))
-            header("Cookie", "SESSDATA=$sessData;")
+            attachCookies(sessData = sessData, biliJct = csrf)
         }.body<BiliResponse<AddCoin>>()
         return Pair(response.code == 0, response.message)
     }
@@ -1094,7 +1105,7 @@ object BiliHttpApi {
             require(avid != null || bvid != null) { "avid and bvid cannot be null at the same time" }
             avid?.let { parameter("aid", it) }
             bvid?.let { parameter("bvid", it) }
-            header("Cookie", "SESSDATA=$sessData;")
+            attachCookies(sessData = sessData)
         }.body<BiliResponse<CheckSentCoin>>()
         return runCatching {
             response.getResponseData().multiply != 0
@@ -1129,7 +1140,7 @@ object BiliHttpApi {
                         accessKey?.let { append("access_key", it) }
                     }
                 ))
-            sessData?.let { header("Cookie", "SESSDATA=$it;") }
+            attachCookies(sessData = sessData, biliJct = csrf)
         }.body<BiliResponse<SetVideoFavorite>>()
         check(response.code == 0) { response.message }
     }
@@ -1146,7 +1157,7 @@ object BiliHttpApi {
         val response = client.get("/x/v2/fav/video/favoured") {
             parameter("aid", avid)
             accessKey?.let { parameter("access_key", it) }
-            sessData?.let { header("Cookie", "SESSDATA=$it;") }
+            attachCookies(sessData = sessData)
         }.body<BiliResponse<CheckVideoFavoured>>()
         return runCatching {
             response.getResponseData().favoured
@@ -1183,7 +1194,7 @@ object BiliHttpApi {
         parameter("dm_img_str", "V2ViR0wgMS4wIChPcGVuR0wgRVMgMi4wIENocm9taXVtKQ")
         parameter("dm_cover_img_str", "QU5HTEUgKEFNRCwgQU1EIFJhZGVvbiA3ODBNIEdyYXBoaWNzICgweDAwMDAxNUJGKSBEaXJlY3QzRDExIHZzXzVfMCBwc181XzAsIEQzRDExKUdvb2dsZSBJbmMuIChBTU")
         parameter("dm_img_inter", "{\"ds\":[],\"wh\":[4769,2793,43],\"of\":[285,570,285]}")
-        header("Cookie", "SESSDATA=$sessData;DedeUserID=$dedeUserID;")
+        attachCookies(sessData = sessData, dedeUserId = dedeUserID)
         header("referer", "https://space.bilibili.com")
     }.body()
 
@@ -1217,7 +1228,7 @@ object BiliHttpApi {
         require(seasonId != null || epId != null) { "seasonId and epId cannot be null at the same time" }
         seasonId?.let { parameter("season_id", it) }
         epId?.let { parameter("ep_id", it) }
-        header("Cookie", "SESSDATA=$sessData;")
+        attachCookies(sessData = sessData)
         //必须得加上 referer 才能通过账号身份验证
         header("referer", "https://www.bilibili.com")
     }.body()
@@ -1285,7 +1296,7 @@ object BiliHttpApi {
                     append("csrf", csrf)
                 }
             ))
-        header("Cookie", "SESSDATA=$sessData;")
+        attachCookies(sessData = sessData, biliJct = csrf)
         //必须得加上 referer 才能通过账号身份验证
         header("referer", "https://www.bilibili.com")
     }.body()
@@ -1321,7 +1332,7 @@ object BiliHttpApi {
                     append("csrf", csrf)
                 }
             ))
-        header("Cookie", "SESSDATA=$sessData;")
+        attachCookies(sessData = sessData, biliJct = csrf)
         //必须得加上 referer 才能通过账号身份验证
         header("referer", "https://www.bilibili.com")
     }.body()
@@ -1350,7 +1361,7 @@ object BiliHttpApi {
         sessData: String
     ): BiliResponse<WebSeasonData.UserStatus> = client.get("/pgc/view/web/season/user/status") {
         parameter("season_id", seasonId)
-        header("Cookie", "SESSDATA=$sessData;")
+        attachCookies(sessData = sessData)
         //必须得加上 referer 才能通过账号身份验证
         header("referer", "https://www.bilibili.com")
     }.body()
@@ -1366,7 +1377,7 @@ object BiliHttpApi {
         require(avid != null || bvid != null) { "avid and bvid cannot be null at the same time" }
         avid?.let { parameter("aid", it) }
         bvid?.let { parameter("bvid", it) }
-        header("Cookie", "SESSDATA=$sessData;")
+        attachCookies(sessData = sessData)
     }.body()
 
     /**
@@ -1440,7 +1451,7 @@ object BiliHttpApi {
         orderType?.let { parameter("order_type", orderType) }
         parameter("ps", pageSize)
         parameter("pn", pageNumber)
-        sessData?.let { header("Cookie", "SESSDATA=$sessData;") }
+        attachCookies(sessData = sessData)
         accessKey?.let { parameter("access_key", accessKey) }
     }.body()
 
@@ -1466,7 +1477,7 @@ object BiliHttpApi {
                     csrf?.let { append("csrf", csrf) }
                 }
             ))
-        sessData?.let { header("Cookie", "SESSDATA=$sessData;") }
+        attachCookies(sessData = sessData, biliJct = csrf)
     }.body()
 
     /**
@@ -1484,7 +1495,7 @@ object BiliHttpApi {
         checkToken(accessKey, sessData)
         parameter("mid", mid)
         accessKey?.let { parameter("access_key", accessKey) }
-        sessData?.let { header("Cookie", "SESSDATA=$sessData;") }
+        attachCookies(sessData = sessData)
     }.body()
 
     /**
@@ -1497,7 +1508,7 @@ object BiliHttpApi {
     ): BiliResponse<RelationStat> = client.get("x/relation/stat") {
         parameter("vmid", mid)
         accessKey?.let { parameter("access_key", accessKey) }
-        sessData?.let { header("Cookie", "SESSDATA=$sessData;") }
+        attachCookies(sessData = sessData)
     }.body()
 
     /**
@@ -1559,7 +1570,8 @@ object BiliHttpApi {
         term: String,
         mainVer: String = "v1",
         highlight: String? = null,
-        buvid: String
+        buvid: String,
+        sessData: String? = null
     ): KeywordSuggest {
         // 需手动解析 json，因为返回的 Content-Type 为 null，会导致 Ktor 抛出异常
         // io.ktor.client.call.NoTransformationFoundException: Expected response body of the type 'class dev.aaa1115910.biliapi.http.entity.search.KeywordSuggest (Kotlin reflection is not available)' but was 'class io.ktor.utils.io.ByteBufferChannel (Kotlin reflection is not available)'
@@ -1572,6 +1584,7 @@ object BiliHttpApi {
             parameter("main_ver", mainVer)
             highlight?.let { parameter("highlight", it) }
             parameter("buvid", buvid)
+            attachCookies(sessData = sessData)
         }.readRawBytes().toString(Charsets.UTF_8)
         val keywordSuggest = json.decodeFromString<KeywordSuggest>(responseText)
         val result = json.decodeFromJsonElement<KeywordSuggest.Result>(keywordSuggest.result!!)
@@ -1588,14 +1601,15 @@ object BiliHttpApi {
         tid: Int? = null,
         order: String? = null,
         duration: Int? = null,
-        buvid3: String? = null
+        buvid3: String? = null,
+        sessData: String? = null
     ): BiliResponse<SearchResultData> = client.get("/x/web-interface/wbi/search/all/v2") {
         parameter("keyword", keyword)
         parameter("page", page)
         tid?.let { parameter("tids", it) }
         order?.let { parameter("order", it) }
         duration?.let { parameter("duration", it) }
-        header("Cookie", "buvid3=$buvid3;")
+        attachCookies(sessData = sessData, buvid3 = buvid3)
     }.body()
 
     /**
@@ -1608,7 +1622,8 @@ object BiliHttpApi {
         tid: Int? = null,
         order: String? = null,
         duration: Int? = null,
-        buvid3: String? = null
+        buvid3: String? = null,
+        sessData: String? = null
     ): BiliResponse<SearchResultData> {
         val bodyText = client.get("/x/web-interface/wbi/search/type") {
             parameter("keyword", keyword)
@@ -1617,7 +1632,7 @@ object BiliHttpApi {
             tid?.let { parameter("tids", it) }
             order?.let { parameter("order", it) }
             duration?.let { parameter("duration", it) }
-            header("Cookie", "buvid3=$buvid3;")
+            attachCookies(sessData = sessData, buvid3 = buvid3)
             // 搜索接口的 referer 必须是 search.bilibili.com，用 www 会被风控返回空结果
             header("referer", "https://search.bilibili.com/")
         }.bodyAsText()
@@ -1695,7 +1710,7 @@ object BiliHttpApi {
         parameter("pn", pageNumber)
         parameter("ps", pageSize)
         parameter("vmid", mid)
-        header("Cookie", "SESSDATA=$sessData;")
+        attachCookies(sessData = sessData)
     }.body()
 
     /**
@@ -1731,26 +1746,30 @@ object BiliHttpApi {
         client.get("/x/web-interface/nav").body()
 
     /**
-     * 更新 wbi keys
+     * 更新 wbi keys。key 缺失或超过 TTL 才真正请求 nav，并发调用串行化并做二次检查；
+     * 刷新失败时保留旧 key，下次签名请求再重试，避免一次网络抖动让所有 WBI 接口失效。
      */
     suspend fun updateWbi() {
-        val needToUpdate =
-            wbiImgKey == null || wbiSubKey == null || System.currentTimeMillis() - wbiLastRefreshDate < 2 * 60 * 60 * 1000L
-        if (!needToUpdate) {
-            println("Skip update wbi keys")
-            return
-        }
+        fun needsRefresh() = shouldRefreshWbiKeys(
+            hasKeys = wbiImgKey != null && wbiSubKey != null,
+            lastRefreshMs = wbiLastRefreshDate,
+        )
+        if (!needsRefresh()) return
 
-        println("Updating wbi keys...")
-        runCatching {
-            val wbiData = getWebInterfaceNav().data!!.wbiImg
-            wbiImgKey = wbiData.getImgKey()
-            wbiSubKey = wbiData.getSubKey()
-            wbiLastRefreshDate = System.currentTimeMillis()
-        }.onSuccess {
-            println("Update wbi data success")
-        }.onFailure {
-            println("Update wbi data failed: ${it.stackTraceToString()}")
+        wbiMutex.withLock {
+            if (!needsRefresh()) return
+            println("Updating wbi keys...")
+            runCatching {
+                val wbiData = getWebInterfaceNav().data!!.wbiImg
+                wbiData.getImgKey() to wbiData.getSubKey()
+            }.onSuccess { (imgKey, subKey) ->
+                wbiImgKey = imgKey
+                wbiSubKey = subKey
+                wbiLastRefreshDate = System.currentTimeMillis()
+                println("Update wbi data success")
+            }.onFailure {
+                println("Update wbi data failed: ${it.stackTraceToString()}")
+            }
         }
     }
 
@@ -1767,7 +1786,7 @@ object BiliHttpApi {
         parameter("ps", pageSize)
         parameter("fresh_idx", idx)
         parameter("fresh_idx_1h", idx)
-        sessData?.let { header("Cookie", "SESSDATA=$it;") }
+        attachCookies(sessData = sessData)
     }.body()
 
     /**
@@ -2168,7 +2187,7 @@ object BiliHttpApi {
         sessData: String
     ): BiliResponse<Equip> = client.get("/x/garb/user/equip") {
         parameter("part", part.value)
-        header("Cookie", "SESSDATA=$sessData;")
+        attachCookies(sessData = sessData)
     }.body()
 
     /**
@@ -2227,7 +2246,7 @@ object BiliHttpApi {
         sessData: String? = null
     ): RegionLocs = client.get("/x/web-show/res/locs") {
         parameter("ids", ids.joinToString(","))
-        sessData?.let { header("Cookie", "SESSDATA=$it;") }
+        attachCookies(sessData = sessData)
     }.body()
 
     /**
@@ -2246,8 +2265,8 @@ object BiliHttpApi {
         //webLocation: Int = 1815875,
         sessData: String? = null,
         buvid3: String? = null
-    ): BiliResponse<CommentData> =
-        client.get("/x/v2/reply/wbi/main") {
+    ): BiliResponse<CommentData> {
+        val bodyText = client.get("/x/v2/reply/wbi/main") {
             parameter("type", type)
             parameter("oid", oid)
             parameter("mode", mode)
@@ -2257,9 +2276,12 @@ object BiliHttpApi {
             if (sessData.isNullOrBlank()) {
                 skipAddBuvid3Cookie()
             } else {
-                header("Cookie", "SESSDATA=$sessData;buvid3=$buvid3;")
+                attachCookies(sessData = sessData, buvid3 = buvid3)
             }
-        }.body()
+        }.bodyAsText()
+        checkForVVoucher(bodyText)
+        return json.decodeFromString(bodyText)
+    }
 
     suspend fun getCommentReplies(
         oid: Long,
@@ -2275,7 +2297,7 @@ object BiliHttpApi {
         parameter("root", root)
         parameter("ps", pageSize)
         parameter("pn", pageNumber)
-        sessData?.takeIf { it.isNotBlank() }?.let { header("Cookie", "SESSDATA=$it;buvid3=${buvid3.orEmpty()};") }
+        attachCookies(sessData = sessData, buvid3 = buvid3)
     }.body()
 
     suspend fun getSeasonIdByAvid(
@@ -2325,7 +2347,7 @@ object BiliHttpApi {
         parameter("from_region", fromRegion)
         parameter("device", device)
         parameter("plat", plat)
-        sessData?.let { header("Cookie", "SESSDATA=$it;") }
+        attachCookies(sessData = sessData)
     }.body()
 
     /**
@@ -2379,7 +2401,7 @@ object BiliHttpApi {
                     append("csrf", csrf)
                 }
             ))
-        header("Cookie", "SESSDATA=$sessData; bili_jct=$csrf;")
+        attachCookies(sessData = sessData, biliJct = csrf)
     }.body()
 
     /**
@@ -2400,7 +2422,7 @@ object BiliHttpApi {
                     append("csrf", csrf)
                 }
             ))
-        header("Cookie", "SESSDATA=$sessData; bili_jct=$csrf;")
+        attachCookies(sessData = sessData, biliJct = csrf)
     }.body()
 
     /**
@@ -2419,7 +2441,7 @@ object BiliHttpApi {
                     append("csrf", csrf)
                 }
             ))
-        header("Cookie", "SESSDATA=$sessData; bili_jct=$csrf;")
+        attachCookies(sessData = sessData, biliJct = csrf)
     }.body()
 
     /**
@@ -2434,7 +2456,7 @@ object BiliHttpApi {
             require(avid != null || bvid != null) { "avid and bvid cannot be null at the same time" }
             avid?.let { parameter("aid", it) }
             bvid?.let { parameter("bvid", it) }
-            header("Cookie", "SESSDATA=$sessData;")
+            attachCookies(sessData = sessData)
         }.body<BiliResponse<CheckSentCoin>>()
         return response.getResponseData().multiply
     }

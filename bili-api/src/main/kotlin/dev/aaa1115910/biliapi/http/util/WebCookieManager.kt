@@ -225,9 +225,10 @@ object WebCookieManager {
         if (!existing.isNullOrBlank() && existingExpires * 1000L - nowMs > 6 * 60 * 60 * 1000L) {
             return
         }
-        biliTicketCheckedEpochDay = epochDay
 
         ticketMutex.withLock {
+            // 并发调用只签发一次；签发失败不占用当日额度，下次请求还能重试
+            if (biliTicketCheckedEpochDay == epochDay) return@withLock
             runCatching {
                 val ts = (nowMs / 1000).toString()
                 val hexsign = hmacSha256Hex(key = BILI_TICKET_HMAC_KEY, message = "ts$ts")
@@ -252,6 +253,7 @@ object WebCookieManager {
                         "bili_ticket_expires" to (createdAt + ttl).toString()
                     )
                 )
+                biliTicketCheckedEpochDay = epochDay
             }.onFailure {
                 logger.warn(it) { "GenWebTicket failed" }
             }

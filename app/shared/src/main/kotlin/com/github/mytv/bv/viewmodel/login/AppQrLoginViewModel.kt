@@ -96,7 +96,9 @@ class AppQrLoginViewModel(
                         sid = qrLoginResult.cookies!!.sid,
                         biliJct = qrLoginResult.cookies!!.biliJct,
                         sessData = qrLoginResult.cookies!!.sessData,
-                        tokenExpiredData = qrLoginResult.cookies!!.expiredDate.time,
+                        // access_token 过期时间以登录响应的 expires_in 为准；缺失时才回退到 cookie 过期时间
+                        tokenExpiredData = qrLoginResult.accessTokenExpiresAt
+                            ?: qrLoginResult.cookies!!.expiredDate.time,
                         accessToken = qrLoginResult.accessToken.orEmpty(),
                         refreshToken = qrLoginResult.refreshToken.orEmpty()
                     )

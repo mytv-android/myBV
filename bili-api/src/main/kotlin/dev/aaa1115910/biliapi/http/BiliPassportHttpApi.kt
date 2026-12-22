@@ -16,6 +16,8 @@ import dev.aaa1115910.biliapi.http.util.encApiSign
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.engine.okhttp.OkHttp
+import io.ktor.client.plugins.HttpRequestRetry
+import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.compression.ContentEncoding
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.plugins.defaultRequest
@@ -26,6 +28,7 @@ import io.ktor.client.request.post
 import io.ktor.client.request.setBody
 import io.ktor.http.Cookie
 import io.ktor.http.Parameters
+import io.ktor.http.HttpMethod
 import io.ktor.http.URLProtocol
 import io.ktor.http.setCookie
 import io.ktor.serialization.kotlinx.json.json
@@ -51,6 +54,17 @@ object BiliPassportHttpApi {
             install(ContentEncoding) {
                 deflate(1.0F)
                 gzip(0.9F)
+            }
+            install(HttpRequestRetry) {
+                // 登录/刷新等 POST 不自动重放；GET 轮询与配置拉取可重试
+                retryOnExceptionIf(maxRetries = 2) { request, _ ->
+                    request.method == HttpMethod.Get || request.method == HttpMethod.Head
+                }
+            }
+            install(HttpTimeout) {
+                requestTimeoutMillis = 20_000L
+                connectTimeoutMillis = 10_000L
+                socketTimeoutMillis = 20_000L
             }
             defaultRequest {
                 url {

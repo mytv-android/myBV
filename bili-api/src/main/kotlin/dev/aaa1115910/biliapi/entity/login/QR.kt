@@ -23,6 +23,8 @@ data class QrLoginResult(
     val state: QrLoginState,
     val accessToken: String? = null,
     val refreshToken: String? = null,
+    /** access_token 的到期时间戳（毫秒）；Web 扫码没有 App token 时为 null */
+    val accessTokenExpiresAt: Long? = null,
     val cookies: WebCookies? = null
 )
 

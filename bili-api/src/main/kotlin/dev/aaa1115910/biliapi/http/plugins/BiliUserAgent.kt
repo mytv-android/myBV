@@ -63,6 +63,20 @@ class BiliUserAgentConfig(
         value.map { if (it.code in 0x20..0x7e) it else '?' }.joinToString("")
 }
 
+/**
+ * 与 ApiSign.shouldAppSign 保持一致：passport 只有 App 登录 POST 走 App UA，
+ * Web 扫码/验证码等 GET 仍然使用 Web UA，避免同一客户端在 Web 登录链路里混用两套画像。
+ */
+internal fun isAppRequestForUserAgent(
+    host: String,
+    method: HttpMethod,
+    hasAccessKey: Boolean,
+    markedApp: Boolean,
+): Boolean = markedApp ||
+    host == "app.bilibili.com" ||
+    hasAccessKey ||
+    (host == "passport.bilibili.com" && method == HttpMethod.Post)
+
 val BiliUserAgent: ClientPlugin<BiliUserAgentConfig> =
     createClientPlugin("BiliUserAgent", ::BiliUserAgentConfig) {
         pluginConfig.buildUserAgents()
@@ -70,11 +84,14 @@ val BiliUserAgent: ClientPlugin<BiliUserAgentConfig> =
         val appUserAgentShort = pluginConfig.appUserAgentShort
         val webUserAgent = pluginConfig.webUserAgent
         onRequest { request, _ ->
-            val isAppRequest = request.host == "app.bilibili.com" ||
-                request.host == "passport.bilibili.com" ||
-                request.url.parameters.contains("access_key") ||
-                (request.body as? FormDataContent)?.formData?.contains("access_key") == true ||
-                request.isMarkedAppRequest()
+            val hasAccessKey = request.url.parameters.contains("access_key") ||
+                (request.body as? FormDataContent)?.formData?.contains("access_key") == true
+            val isAppRequest = isAppRequestForUserAgent(
+                host = request.host,
+                method = request.method,
+                hasAccessKey = hasAccessKey,
+                markedApp = request.isMarkedAppRequest(),
+            )
             val userAgent = when {
                 !isAppRequest -> webUserAgent
                 request.method == HttpMethod.Get -> appUserAgent

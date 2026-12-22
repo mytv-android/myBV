@@ -35,13 +35,21 @@ import io.grpc.Metadata as GrpcMetadata
 
 private const val RPC_TIMEOUT_SECONDS = 10L
 
+/** 单次 gRPC 调用实际使用的身份信息。 */
+data class GrpcCredentials(
+    val accessKey: String,
+    val buvid: String,
+    val mid: Long?,
+)
+
 fun generateChannel(
     accessKey: String,
     buvid: String,
     mid: Long? = null,
     endPoint: String = BiliAppConf.GRPC_HOST,
     port: Int = BiliAppConf.GRPC_PORT,
-    enableTransportSecurity: Boolean = true
+    enableTransportSecurity: Boolean = true,
+    credentialsProvider: () -> GrpcCredentials = { GrpcCredentials(accessKey, buvid, mid) }
 ): ManagedChannel {
     val builder = if (BiliAppConf.ipv4Only) {
         // grpc 自带 DNS 解析没有 IPv4 过滤入口：先解析出 A 记录 IP 直连，
@@ -62,14 +70,12 @@ fun generateChannel(
     return builder
         .apply { if (enableTransportSecurity) useTransportSecurity() else usePlaintext() }
         .executor(Dispatchers.IO.asExecutor())
-        .intercept(MetadataInterceptor(accessKey, buvid, mid))
+        .intercept(MetadataInterceptor(credentialsProvider))
         .build()
 }
 
 private class MetadataInterceptor(
-    private val accessKey: String,
-    private val buvid: String,
-    private val mid: Long?
+    private val credentialsProvider: () -> GrpcCredentials
 ) : ClientInterceptor {
     override fun <ReqT, RespT> interceptCall(
         method: MethodDescriptor<ReqT, RespT>, callOptions: CallOptions, next: Channel
@@ -77,18 +83,20 @@ private class MetadataInterceptor(
         val options = callOptions.withDeadlineAfter(RPC_TIMEOUT_SECONDS, TimeUnit.SECONDS)
         return object : SimpleForwardingClientCall<ReqT, RespT>(next.newCall(method, options)) {
             override fun start(responseListener: Listener<RespT>, headers: GrpcMetadata) {
+                // 凭据在每次调用开始时读取，token 刷新/换号不需要重建整个 channel
+                val credentials = credentialsProvider()
                 headers.apply {
-                    if (accessKey.isNotBlank()) putAuthorization(accessKey)
-                    putMetadataBin(accessKey, buvid)
-                    putDeviceBin(buvid)
+                    if (credentials.accessKey.isNotBlank()) putAuthorization(credentials.accessKey)
+                    putMetadataBin(credentials.accessKey, credentials.buvid)
+                    putDeviceBin(credentials.buvid)
                     putLocaleBin()
                     putNetworkBin()
                     putRestrictionBin()
                     putExpsBin()
                     putFawkesBin()
                     putTraceId()
-                    putBuvidHeader(buvid)
-                    putMidHeader(mid)
+                    putBuvidHeader(credentials.buvid)
+                    putMidHeader(credentials.mid)
                 }
                 super.start(responseListener, headers)
             }

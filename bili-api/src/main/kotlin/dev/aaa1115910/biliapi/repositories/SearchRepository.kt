@@ -95,6 +95,7 @@ class SearchRepository(
             ApiType.Web -> BiliHttpApi.getKeywordSuggest(
                 term = keyword,
                 buvid = authRepository.buvid ?: "",
+                sessData = authRepository.sessionData,
             ).suggests.map { it.value }
 
             //TODO 返回的关键词提示中可能包含通过avid/bvid/专栏id等的直达跳转结果项，需要过滤掉或进行单独处理
@@ -129,7 +130,8 @@ class SearchRepository(
                         tid = tid,
                         order = order.httpOrderParam,
                         duration = duration.httpDurationParam,
-                        buvid3 = authRepository.buvid3!!,
+                        buvid3 = authRepository.buvid3,
+                        sessData = authRepository.sessionData,
                     )
                 } else {
                     BiliHttpApi.searchType(
@@ -139,7 +141,8 @@ class SearchRepository(
                         tid = tid,
                         order = order.httpOrderParam,
                         duration = duration.httpDurationParam,
-                        buvid3 = authRepository.buvid3!!,
+                        buvid3 = authRepository.buvid3,
+                        sessData = authRepository.sessionData,
                     )
                 }.getResponseData()
                 SearchTypeResult.fromSearchTypeResult(response)

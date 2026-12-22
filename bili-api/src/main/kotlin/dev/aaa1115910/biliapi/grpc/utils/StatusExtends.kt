@@ -35,24 +35,34 @@ fun Status.getDetail(): Any {
 }
 
 fun handleGrpcException(it: Throwable) {
-    when (it) {
-        is StatusException -> {
-            val statusDetailsKey = Metadata.Key.of(
-                "grpc-status-details-bin", Metadata.BINARY_BYTE_MARSHALLER
-            )
-            val data = it.trailers[statusDetailsKey]
-            val status = Status.parseFrom(data).getDetail()
-            when (status) {
-                is bilibili.rpc.Status -> {
-                    throw IllegalStateException(status.message)
-                }
+    if (it !is StatusException) throw it
 
-                is common.ErrorProto -> {
-                    throw IllegalStateException(status.message)
+    val parsedStatus = runCatching {
+        val key = Metadata.Key.of("grpc-status-details-bin", Metadata.BINARY_BYTE_MARSHALLER)
+        val data = it.trailers.get(key) ?: return@runCatching null
+        if (data.isEmpty()) null else Status.parseFrom(data)
+    }.getOrNull()
+
+    val detailMessage = parsedStatus?.detailsList.orEmpty()
+        .asSequence()
+        .mapNotNull { detail ->
+            runCatching {
+                val className = detail.typeUrl.substringAfterLast('/')
+                if (className.isBlank()) return@runCatching null
+                val clazz = Class.forName(className) as Class<Message>
+                when (val unpacked = detail.unpack(clazz)) {
+                    is bilibili.rpc.Status -> unpacked.message
+                    is common.ErrorProto -> unpacked.message
+                    else -> null
                 }
-            }
+            }.getOrNull()?.takeIf { it.isNotBlank() }
         }
+        .firstOrNull()
 
-        else -> throw it
-    }
+    val message = detailMessage
+        ?: parsedStatus?.message?.takeIf { it.isNotBlank() }
+        ?: it.status.description?.takeIf { it.isNotBlank() }
+        ?: it.message?.takeIf { it.isNotBlank() }
+        ?: "gRPC request failed"
+    throw IllegalStateException(message, it)
 }

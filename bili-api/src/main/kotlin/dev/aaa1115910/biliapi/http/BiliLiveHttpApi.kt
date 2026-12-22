@@ -21,12 +21,15 @@ import io.github.oshai.kotlinlogging.KotlinLogging
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.engine.okhttp.OkHttp
+import io.ktor.client.plugins.HttpRequestRetry
+import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.compression.ContentEncoding
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.plugins.defaultRequest
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.parameter
+import io.ktor.http.HttpMethod
 import io.ktor.http.URLProtocol
 import io.ktor.serialization.kotlinx.json.json
 import kotlinx.serialization.json.Json
@@ -54,6 +57,16 @@ object BiliLiveHttpApi {
                 deflate(1.0F)
                 gzip(0.9F)
             }
+            install(HttpRequestRetry) {
+                retryOnExceptionIf(maxRetries = 2) { request, _ ->
+                    request.method == HttpMethod.Get || request.method == HttpMethod.Head
+                }
+            }
+            install(HttpTimeout) {
+                requestTimeoutMillis = 20_000L
+                connectTimeoutMillis = 10_000L
+                socketTimeoutMillis = 20_000L
+            }
             defaultRequest {
                 url {
                     host = "api.live.bilibili.com"
@@ -80,9 +93,7 @@ object BiliLiveHttpApi {
             parameter("web_location", "444.8")
             // token 与鉴权时的 uid 必须对应：登录态下带上 SESSDATA，
             // 否则 token 发给游客、鉴权却报登录 mid，服务端会拒绝导致无弹幕
-            WebCookieManager.sessDataProvider()
-                .takeIf { it.isNotBlank() }
-                ?.let { header("Cookie", "SESSDATA=$it;") }
+            attachCookies(sessData = WebCookieManager.sessDataProvider())
         }.body()
 
     /**
@@ -123,7 +134,7 @@ object BiliLiveHttpApi {
     suspend fun getFollowLive(sessData: String? = null): BiliResponse<FollowLiveResponse> =
         client.get("/xlive/web-ucenter/v1/xfetter/GetWebList") {
             parameter("hit_ab", false)
-            sessData?.takeIf { it.isNotBlank() }?.let { header("Cookie", "SESSDATA=$it;") }
+            attachCookies(sessData = sessData)
         }.body()
 
     /**
@@ -204,7 +215,7 @@ object BiliLiveHttpApi {
             parameter("qn", qn)
             parameter("platform", "web")
             parameter("ptype", 8)
-            sessData?.takeIf { it.isNotBlank() }?.let { header("Cookie", "SESSDATA=$it;") }
+            attachCookies(sessData = sessData)
         }.body()
 
     /**

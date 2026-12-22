@@ -56,10 +56,51 @@ private val mixinKeyEncTab = listOf(
     20, 34, 44, 52
 )
 
+internal fun mixinKey(imgKey: String, subKey: String): String {
+    val orig = imgKey + subKey
+    require(orig.length >= 64) { "invalid wbi keys length: ${orig.length}" }
+    return mixinKeyEncTab.fold("") { s, i -> s + orig[i] }.substring(0, 32)
+}
+
+/** WBI keys 每 2 小时刷新一次，与 BiliTVNative 的缓存窗口一致。 */
+internal const val WBI_KEY_TTL_MS = 2 * 60 * 60 * 1000L
+
+internal fun shouldRefreshWbiKeys(
+    hasKeys: Boolean,
+    lastRefreshMs: Long,
+    nowMs: Long = System.currentTimeMillis(),
+): Boolean = !hasKeys || nowMs - lastRefreshMs >= WBI_KEY_TTL_MS
+
+/**
+ * 计算 WBI 签名参数：`!'()*` 在 URL 编码前从参数值中剔除（与 BiliTVNative / PiliPlus 一致），
+ * 其余按标准 URL 编码排序拼接后加 mixin key 做 MD5。返回 `wts` 与 `w_rid`。
+ */
+internal fun signWbiParams(
+    params: Map<String, String>,
+    imgKey: String,
+    subKey: String,
+    wtsSeconds: Long,
+): Pair<String, String> {
+    val wts = wtsSeconds.toString()
+    val sorted = params
+        .filterKeys { it != "wts" && it != "w_rid" }
+        .plus("wts" to wts)
+        .toSortedMap()
+        .entries
+        .joinToString("&") { (key, value) ->
+            val filtered = value.filter { it !in "!'()*" }
+            "${encode(key)}=${encode(filtered)}"
+        }
+    val wRid = MessageDigest.getInstance("MD5")
+        .digest((sorted + mixinKey(imgKey, subKey)).toByteArray())
+        .joinToString("") { "%02x".format(it) }
+    return wts to wRid
+}
+
 private fun appSecret(appkey: String) = APP_SECRETS[appkey] ?: DEFAULT_APP_SECRET
 
 /** 与文档一致的 URL 编码：空格 %20、`*` 编码、`~` 不编码。 */
-private fun encode(value: String): String =
+internal fun encode(value: String): String =
     URLEncoder.encode(value, "UTF-8")
         .replace("+", "%20")
         .replace("*", "%2A")
@@ -195,33 +236,37 @@ private fun HttpRequestBuilder.encAppPost() {
 }
 
 suspend fun HttpRequestBuilder.encWbi() {
-    val getMixinKey: (orig: String) -> String = { orig ->
-        val mixinKey = mixinKeyEncTab.fold("") { s, i -> s + orig[i] }
-        mixinKey.substring(0, 32)
-    }
+    BiliHttpApi.updateWbi()
+    val imgKey = BiliHttpApi.wbiImgKey
+    val subKey = BiliHttpApi.wbiSubKey
+    require(imgKey != null && subKey != null) { "Wbi keys can't be null!" }
 
-    if (BiliHttpApi.wbiImgKey == null || BiliHttpApi.wbiSubKey == null) BiliHttpApi.updateWbi()
-    require(BiliHttpApi.wbiImgKey != null && BiliHttpApi.wbiSubKey != null) { "Wbi keys can't be null!" }
-    val mixinKey = getMixinKey(BiliHttpApi.wbiImgKey + BiliHttpApi.wbiSubKey)
-
-    val wts = (System.currentTimeMillis() / 1000).toInt()
+    val params = url.parameters.entries().associate { it.key to it.value.first() }
+    val (wts, wRid) = signWbiParams(
+        params = params,
+        imgKey = imgKey,
+        subKey = subKey,
+        wtsSeconds = System.currentTimeMillis() / 1000L,
+    )
+    url.parameters.remove("wts")
+    url.parameters.remove("w_rid")
     parameter("wts", wts)
-
-    val sortedParams = url.encodedParameters.entries()
-        .associate { it.key to it.value.first() }
-        .toSortedMap()
-        .map { (key, value) ->
-            // 服务端计算 w_rid 前会剔除参数值里的 !'()* ，这里必须同步剔除，
-            // 否则关键词里带这些字符（如 "NBA(2024)"）时签名对不上，返回 -400/被风控
-            val filteredValue = value.filter { c -> c !in setOf('!', '\'', '(', ')', '*') }
-            "$key=$filteredValue"
-        }
-        .joinToString("&")
-
-    val wRid = MessageDigest.getInstance("MD5").digest((sortedParams + mixinKey).toByteArray())
-        .joinToString("") { "%02x".format(it) }
     parameter("w_rid", wRid)
 }
+
+private val ASSET_HOST_SUFFIXES = listOf(
+    ".hdslb.com",
+    "hdslb.com",
+    ".biliimg.com",
+    "biliimg.com",
+    ".bilivideo.com",
+    "bilivideo.com",
+    ".akamaized.net",
+    "akamaized.net",
+)
+
+private fun shouldAttachWebCookies(host: String): Boolean =
+    host.isNotBlank() && ASSET_HOST_SUFFIXES.none { host == it.trimStart('.') || host.endsWith(it) }
 
 fun HttpClient.encApiSign() = plugin(HttpSend)
     .intercept { request ->
@@ -245,8 +290,9 @@ fun HttpClient.encApiSign() = plugin(HttpSend)
             request.hasAccessKeyInQueryOrBody()
         val skipBuvid3Cookie = request.attributes.getOrNull(SkipAddBuvid3CookieKey) == true
         // Web 接口（含 WBI 签名接口）需要与 Web 端一致的 buvid 指纹，
-        // 否则同一个账号在 App 与 Web 之间来回请求会触发风控
-        if (!isAppRequest && !skipBuvid3Cookie) {
+        // 否则同一个账号在 App 与 Web 之间来回请求会触发风控。
+        // 图片/视频等 CDN 域名不携带 B 站 Cookie，避免把会话指纹泄露给静态资源主机。
+        if (!isAppRequest && !skipBuvid3Cookie && shouldAttachWebCookies(request.url.host)) {
             val extraCookies = WebCookieManager.cookieHeader()
                 ?.split(";")
                 ?.map { it.trim() }

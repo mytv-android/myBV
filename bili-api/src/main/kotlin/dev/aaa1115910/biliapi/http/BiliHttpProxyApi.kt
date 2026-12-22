@@ -10,6 +10,7 @@ import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.HttpRequestRetry
+import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.compression.ContentEncoding
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.plugins.defaultRequest
@@ -17,6 +18,7 @@ import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.parameter
 import io.ktor.client.statement.bodyAsText
+import io.ktor.http.HttpMethod
 import io.ktor.http.URLProtocol
 import io.ktor.serialization.kotlinx.json.json
 import kotlinx.serialization.decodeFromString
@@ -48,7 +50,14 @@ object BiliHttpProxyApi {
                 gzip(0.9F)
             }
             install(HttpRequestRetry) {
-                retryOnException(maxRetries = 2)
+                retryOnExceptionIf(maxRetries = 2) { request, _ ->
+                    request.method == HttpMethod.Get || request.method == HttpMethod.Head
+                }
+            }
+            install(HttpTimeout) {
+                requestTimeoutMillis = 20_000L
+                connectTimeoutMillis = 10_000L
+                socketTimeoutMillis = 20_000L
             }
             defaultRequest {
                 url {
@@ -105,14 +114,12 @@ object BiliHttpProxyApi {
             supportMultiAudio?.let { parameter("support_multi_audio", it) }
             drmTechType?.let { parameter("drm_tech_type", it) }
             fromClient?.let { parameter("from_client", it) }
-            val cookieParts = mutableListOf<String>()
-            sessData?.let { cookieParts.add("SESSDATA=$it") }
-            dedeUserID?.let { cookieParts.add("DedeUserID=$it") }
-            gaiaVtoken?.takeIf { it.isNotBlank() }?.let {
-                parameter("gaia_vtoken", it)
-                cookieParts.add("x-bili-gaia-vtoken=$it")
-            }
-            if (cookieParts.isNotEmpty()) header("Cookie", cookieParts.joinToString(";") + ";")
+            gaiaVtoken?.takeIf { it.isNotBlank() }?.let { parameter("gaia_vtoken", it) }
+            attachCookies(
+                sessData = sessData,
+                dedeUserId = dedeUserID,
+                gaiaVtoken = gaiaVtoken,
+            )
             //必须得加上 referer 才能通过账号身份验证
             header("referer", "https://www.bilibili.com")
         }?.bodyAsText() ?: throw IllegalStateException("no proxy server")
@@ -130,7 +137,8 @@ object BiliHttpProxyApi {
         tid: Int? = null,
         order: String? = null,
         duration: Int? = null,
-        buvid3: String? = null
+        buvid3: String? = null,
+        sessData: String? = null
     ): BiliResponse<SearchResultData> = client?.get("/x/web-interface/wbi/search/type") {
         parameter("keyword", keyword)
         parameter("search_type", type)
@@ -138,7 +146,7 @@ object BiliHttpProxyApi {
         tid?.let { parameter("tids", it) }
         order?.let { parameter("order", it) }
         duration?.let { parameter("duration", it) }
-        header("Cookie", "buvid3=$buvid3;")
+        attachCookies(sessData = sessData, buvid3 = buvid3)
         // 搜索接口的 referer 必须是 search.bilibili.com，用 www 会被风控返回空结果
         header("referer", "https://search.bilibili.com/")
     }?.body() ?: throw IllegalStateException("no proxy server")

@@ -6,12 +6,14 @@ import dev.aaa1115910.biliapi.http.plugins.BiliUserAgent
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.HttpRequestRetry
+import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.compression.ContentEncoding
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.plugins.defaultRequest
 import io.ktor.client.request.get
 import io.ktor.client.request.parameter
 import io.ktor.client.statement.bodyAsText
+import io.ktor.http.HttpMethod
 import io.ktor.http.URLProtocol
 import io.ktor.serialization.kotlinx.json.json
 import kotlinx.serialization.json.Json
@@ -45,7 +47,14 @@ object BiliPlusHttpApi {
                 gzip(0.9F)
             }
             install(HttpRequestRetry) {
-                retryOnException(maxRetries = 2)
+                retryOnExceptionIf(maxRetries = 2) { request, _ ->
+                    request.method == HttpMethod.Get || request.method == HttpMethod.Head
+                }
+            }
+            install(HttpTimeout) {
+                requestTimeoutMillis = 20_000L
+                connectTimeoutMillis = 10_000L
+                socketTimeoutMillis = 20_000L
             }
             defaultRequest {
                 url {

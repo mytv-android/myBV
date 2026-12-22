@@ -4,7 +4,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
-import dev.aaa1115910.biliapi.http.util.generateBuvid
 import dev.aaa1115910.biliapi.repositories.LoginRepository
 import dev.aaa1115910.biliapi.repositories.SendSmsState
 import com.github.mytv.bv.BVApp
@@ -36,7 +35,8 @@ class SmsLoginViewModel(
     var geetestChallenge: String? = null
     var geetestValidate: String? = null
     private var geetestGt: String? = null
-    private val buvid = generateBuvid()
+    // 登录链路用的设备 buvid 必须与本机持久化的 buvid 一致，不能每次进入页面重新随机
+    private val buvid = Prefs.buvid
     private var captchaKey: String? = null
 
     suspend fun sendSms(

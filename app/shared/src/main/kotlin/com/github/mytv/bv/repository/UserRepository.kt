@@ -108,8 +108,9 @@ class UserRepository(
         val tokens = runCatching {
             loginRepository.refreshAccessToken(access, refresh)
         }.getOrNull() ?: return
-        accessToken = tokens.first
-        refreshToken = tokens.second
+        accessToken = tokens.accessKey
+        refreshToken = tokens.refreshToken
+        tokens.expiresAt?.let { expiredDate = Date(it) }
         logger.info { "Refresh access token success" }
         saveToPrefs()
     }

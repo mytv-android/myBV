@@ -287,8 +287,10 @@ object Prefs {
             if (id != "") {
                 id
             } else {
+                // App 侧 Buvid 必须自己持久化；Web 侧 buvid3/buvid4 由 finger/spi 成对签发，
+                // 两者是独立边界，不能互相覆盖。
                 val randomBuvid = generateBuvid()
-                buvid3 = randomBuvid
+                buvid = randomBuvid
                 randomBuvid
             }
         }

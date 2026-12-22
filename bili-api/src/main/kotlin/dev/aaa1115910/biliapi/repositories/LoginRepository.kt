@@ -100,21 +100,28 @@ class LoginRepository {
         )
         println(response)
         var resultCookies: WebCookies? = null
+        var accessTokenExpiresAt: Long? = null
         val resultState = when (response.code) {
             0 -> {
+                val data = response.getResponseData()
                 resultCookies = WebCookies(
-                    dedeUserId = response.getResponseData().cookieInfo.cookies.find { it.name == "DedeUserID" }?.value?.toLong()
+                    dedeUserId = data.cookieInfo.cookies.find { it.name == "DedeUserID" }?.value?.toLong()
                         ?: throw IllegalArgumentException("Cookie DedeUserID not found"),
-                    dedeUserIdCkMd5 = response.getResponseData().cookieInfo.cookies.find { it.name == "DedeUserID__ckMd5" }?.value
+                    dedeUserIdCkMd5 = data.cookieInfo.cookies.find { it.name == "DedeUserID__ckMd5" }?.value
                         ?: throw IllegalArgumentException("Cookie DedeUserID__ckMd5 not found"),
-                    sid = response.getResponseData().cookieInfo.cookies.find { it.name == "sid" }?.value
+                    sid = data.cookieInfo.cookies.find { it.name == "sid" }?.value
                         ?: throw IllegalArgumentException("Cookie sid not found"),
-                    biliJct = response.getResponseData().cookieInfo.cookies.find { it.name == "bili_jct" }?.value
+                    biliJct = data.cookieInfo.cookies.find { it.name == "bili_jct" }?.value
                         ?: throw IllegalArgumentException("Cookie bili_jct not found"),
-                    sessData = response.getResponseData().cookieInfo.cookies.find { it.name == "SESSDATA" }?.value
+                    sessData = data.cookieInfo.cookies.find { it.name == "SESSDATA" }?.value
                         ?: throw IllegalArgumentException("Cookie SESSDATA not found"),
-                    expiredDate = Date(response.getResponseData().cookieInfo.cookies.first().expires * 1000L)
+                    expiredDate = Date(data.cookieInfo.cookies.first().expires * 1000L)
                 )
+                val expiresIn = data.tokenInfo?.expiresIn?.takeIf { it > 0 }
+                    ?: data.expiresIn.takeIf { it > 0 }
+                if (expiresIn != null) {
+                    accessTokenExpiresAt = System.currentTimeMillis() + expiresIn * 1000L
+                }
                 QrLoginState.Success
             }
 
@@ -127,6 +134,7 @@ class LoginRepository {
             state = resultState,
             accessToken = response.data?.accessToken ?: response.data?.tokenInfo?.accessToken,
             refreshToken = response.data?.refreshToken ?: response.data?.tokenInfo?.refreshToken,
+            accessTokenExpiresAt = accessTokenExpiresAt,
             cookies = resultCookies
         )
     }
@@ -208,11 +216,11 @@ class LoginRepository {
         return SmsLoginResult.fromSmsLoginResponse(response)
     }
 
-    /** 文档 §6.4：access_key 续期；返回新的 token 对。 */
+    /** 文档 §6.4：access_key 续期；返回新的 token 对和可选的到期时间。 */
     suspend fun refreshAccessToken(
         accessKey: String,
         refreshToken: String
-    ): Pair<String, String>? {
+    ): RefreshedToken? {
         if (accessKey.isBlank() || refreshToken.isBlank()) return null
         val data = BiliPassportHttpApi.refreshToken(
             accessKey = accessKey,
@@ -221,7 +229,12 @@ class LoginRepository {
         val tokenInfo = data.tokenInfo
         val newAccess = data.accessToken ?: tokenInfo?.accessToken ?: return null
         val newRefresh = data.refreshToken ?: tokenInfo?.refreshToken ?: refreshToken
-        return newAccess to newRefresh
+        val expiresIn = tokenInfo?.expiresIn?.takeIf { it > 0 } ?: data.expiresIn?.takeIf { it > 0 }
+        return RefreshedToken(
+            accessKey = newAccess,
+            refreshToken = newRefresh,
+            expiresAt = expiresIn?.let { System.currentTimeMillis() + it * 1000L },
+        )
     }
 
     /** 文档 §6.4：退出前注销 access_key；失败由调用方忽略。 */
@@ -238,6 +251,12 @@ class LoginRepository {
         )
     }
 }
+
+data class RefreshedToken(
+    val accessKey: String,
+    val refreshToken: String,
+    val expiresAt: Long?,
+)
 
 data class SendSmsResult(
     val state: SendSmsState,
