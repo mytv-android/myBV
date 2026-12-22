@@ -1,242 +1,250 @@
 package com.github.mytv.bv.viewmodel.search
 
-import android.content.Context
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import dev.aaa1115910.biliapi.http.entity.RiskControlException
-import dev.aaa1115910.biliapi.repositories.SearchFilterDuration
-import dev.aaa1115910.biliapi.repositories.SearchFilterOrderType
-import dev.aaa1115910.biliapi.repositories.SearchRepository
-import dev.aaa1115910.biliapi.repositories.SearchType
-import dev.aaa1115910.biliapi.repositories.SearchTypePage
-import dev.aaa1115910.biliapi.repositories.SearchTypeResult
-import com.github.mytv.bv.R
 import com.github.mytv.bv.util.Partition
 import com.github.mytv.bv.util.Prefs
-import com.github.mytv.bv.util.fException
-import com.github.mytv.bv.util.fInfo
 import com.github.mytv.bv.util.fWarn
+import dev.aaa1115910.biliapi.entity.ApiType
+import dev.aaa1115910.biliapi.entity.search.SearchItem
+import dev.aaa1115910.biliapi.http.entity.BiliApiException
+import dev.aaa1115910.biliapi.repositories.SearchArticleSort
+import dev.aaa1115910.biliapi.repositories.SearchCursor
+import dev.aaa1115910.biliapi.repositories.SearchDuration
+import dev.aaa1115910.biliapi.repositories.SearchPage
+import dev.aaa1115910.biliapi.repositories.SearchQuery
+import dev.aaa1115910.biliapi.repositories.SearchRepository
+import dev.aaa1115910.biliapi.repositories.SearchType
+import dev.aaa1115910.biliapi.repositories.SearchUserSort
+import dev.aaa1115910.biliapi.repositories.SearchUserType
+import dev.aaa1115910.biliapi.repositories.SearchVideoSort
 import io.github.oshai.kotlinlogging.KotlinLogging
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.koin.android.annotation.KoinViewModel
 
+/** 发布时间。[days] 从现在往前算；Custom 用自己选的起止日期。 */
+enum class SearchPeriod(val days: Int) { Any(0), Day(1), Week(7), HalfYear(180), Custom(0) }
+
+/** 三类结果各自的筛选条件，换关键词时全部清空。 */
+data class SearchFilters(
+    val videoSort: SearchVideoSort = SearchVideoSort.Default,
+    val duration: SearchDuration = SearchDuration.All,
+    val period: SearchPeriod = SearchPeriod.Any,
+    /** 自选日期的头一天和最后一天的零点，毫秒 */
+    val customFrom: Long = 0L,
+    val customTo: Long = 0L,
+    val partition: Partition? = null,
+    val childPartition: Partition? = null,
+    val userSort: SearchUserSort = SearchUserSort.Default,
+    val userType: SearchUserType = SearchUserType.All,
+    val articleSort: SearchArticleSort = SearchArticleSort.Default,
+    /** 0 = 全部 */
+    val articleCategory: Int = 0,
+) {
+    internal fun toQuery(keyword: String, type: SearchType): SearchQuery {
+        val now = System.currentTimeMillis() / 1000
+        return SearchQuery(
+            keyword = keyword,
+            type = type,
+            videoSort = videoSort,
+            duration = duration,
+            tid = (childPartition ?: partition)?.tid ?: 0,
+            pubFrom = when (period) {
+                SearchPeriod.Any -> 0L
+                SearchPeriod.Custom -> customFrom / 1000
+                else -> now - period.days * DAY_SECONDS
+            },
+            pubTo = when (period) {
+                SearchPeriod.Any -> 0L
+                // 最后一天算到 23:59:59
+                SearchPeriod.Custom -> customTo / 1000 + DAY_SECONDS - 1
+                else -> now
+            },
+            userSort = userSort,
+            userType = userType,
+            articleSort = articleSort,
+            articleCategory = articleCategory,
+        )
+    }
+
+    private companion object {
+        const val DAY_SECONDS = 86_400L
+    }
+}
+
+/** 一类结果目前取到了哪里。 */
+data class SearchSection(
+    val items: List<SearchItem> = emptyList(),
+    /** 一共多少条，App 接口不给 */
+    val total: Int? = null,
+    /** null = 没有更多 */
+    val next: SearchCursor? = SearchCursor(),
+    val loading: Boolean = false,
+    /** 最近一次请求失败的原因；已经取到的 [items] 还在 */
+    val error: Throwable? = null,
+)
+
+/**
+ * 搜索结果。每类结果点到才取，不一次全发：B 站把短时间内的多次搜索当成风控，
+ * 会返回没有内容的响应。
+ */
 @KoinViewModel
 class SearchResultViewModel(
     private val searchRepository: SearchRepository
 ) : ViewModel() {
-    companion object {
-        private val logger = KotlinLogging.logger { }
+    private val logger = KotlinLogging.logger { }
 
-        /** 风控降级响应的最多尝试次数与重试间隔（隔一会儿再请求通常就能拿到结果）。 */
-        private const val RiskControlAttempts = 3
-        private const val RiskControlRetryDelayMs = 1000L
-    }
+    val apiType: ApiType = Prefs.apiType
 
+    /** 当前结果对应的关键词，空 = 还没搜过 */
     var keyword by mutableStateOf("")
-    var searchType by mutableStateOf(SearchType.Video)
+        private set
+    var filters by mutableStateOf(SearchFilters())
+        private set
 
-    var videoSearchResult by mutableStateOf(SearchResult(SearchType.Video))
-    var mediaBangumiSearchResult by mutableStateOf(SearchResult(SearchType.MediaBangumi))
-    var mediaFtSearchResult by mutableStateOf(SearchResult(SearchType.MediaFt))
-    var biliUserSearchResult by mutableStateOf(SearchResult(SearchType.BiliUser))
+    private val sections = mutableStateMapOf<SearchType, SearchSection>()
+    private var counts by mutableStateOf<Map<SearchType, Int>>(emptyMap())
+    private val jobs = mutableMapOf<SearchType, Job>()
+    private var overviewJob: Job? = null
 
-    var selectedOrder by mutableStateOf(SearchFilterOrderType.MostClicks)
-    var selectedDuration by mutableStateOf(SearchFilterDuration.All)
-    var selectedPartition: Partition? by mutableStateOf(null)
-    var selectedChildPartition: Partition? by mutableStateOf(null)
+    /** 总览的第一页视频还能不能用：视频已经按别的条件重新搜过就不能了 */
+    private var overviewFillsVideo = false
 
-    private var updating = false
-    val hasMore = true
+    /** 正在看「综合」，要把 UP 主、番剧、影视一起带出来 */
+    private var showingAll = false
 
-    /** 每次 [update] 自增：关键词 / 筛选换掉后，旧批次回来的响应要丢弃。 */
-    @Volatile
-    private var generation = 0
+    fun section(type: SearchType): SearchSection = sections[type] ?: SearchSection()
 
-    var enableProxySearchResult = false
+    /** 这一类有多少条，还不知道时为 null。 */
+    fun countOf(type: SearchType): Int? = section(type).total ?: counts[type]
 
-    /** [types] 是这次要请求的结果类型；默认四类全要，纯净模式只搜 UP 主。 */
-    fun update(types: List<SearchType> = SearchType.entries) {
-        generation++
-        resetPages()
-        clearResults()
-        types.forEach { loadMore(it, true) }
+    /** 搜一个新的词。[userOnly]：纯净模式只搜 UP 主。 */
+    fun open(keyword: String, userOnly: Boolean = false) {
+        overviewJob?.cancel()
+        jobs.values.forEach { it.cancel() }
+        jobs.clear()
+        sections.clear()
+        counts = emptyMap()
+        filters = SearchFilters()
+        showingAll = false
+        this.keyword = keyword
+        if (userOnly) load(SearchType.User) else loadOverview()
     }
 
-    private fun resetPages() {
-        videoSearchResult.resetPage()
-        mediaBangumiSearchResult.resetPage()
-        mediaFtSearchResult.resetPage()
-        biliUserSearchResult.resetPage()
+    /** 打开了某一类，没取过就去取。 */
+    fun ensure(type: SearchType) {
+        if (section(type) == SearchSection()) load(type)
     }
 
-    private fun clearResults() {
-        videoSearchResult.clearResult()
-        mediaBangumiSearchResult.clearResult()
-        mediaFtSearchResult.clearResult()
-        biliUserSearchResult.clearResult()
+    /** 打开了「综合」。 */
+    fun ensureAll() {
+        ensure(SearchType.Video)
+        showingAll = true
+        loadExtras()
     }
 
-    fun loadMore(
-        searchType: SearchType,
-        ignoreUpdating: Boolean = false
-    ) {
-        if (!hasMore) return
-        if (updating && !ignoreUpdating) return
+    fun loadMore(type: SearchType) {
+        if (section(type).error == null) load(type)
+    }
 
-        // 请求参数在发起时固定：期间用户换了关键词 / 筛选，旧响应回来要丢弃，
-        // 否则会混进新关键词的结果里（协程真正开始时 keyword 可能已经变了）
-        val requestGeneration = generation
-        val requestKeyword = keyword
-        val page = when (searchType) {
-            SearchType.Video -> videoSearchResult.page
-            SearchType.MediaBangumi -> mediaBangumiSearchResult.page
-            SearchType.MediaFt -> mediaFtSearchResult.page
-            SearchType.BiliUser -> biliUserSearchResult.page
+    /** 失败后用户点了「重试」。 */
+    fun retry(type: SearchType) {
+        val needsOverview = type == SearchType.Video && counts.isEmpty() &&
+            apiType == ApiType.Web && filters == SearchFilters()
+        if (needsOverview) loadOverview() else load(type)
+    }
+
+    /** 换筛选条件，重新搜 [type] 这一类。 */
+    fun applyFilters(type: SearchType, value: SearchFilters) {
+        if (value == filters) return
+        filters = value
+        if (type == SearchType.Video) overviewFillsVideo = false
+        jobs.remove(type)?.cancel()
+        sections[type] = SearchSection()
+        load(type)
+    }
+
+    /** 各类的数量，Web 接口顺便带回第一页视频。 */
+    private fun loadOverview() {
+        overviewFillsVideo = apiType == ApiType.Web
+        if (overviewFillsVideo) {
+            sections[SearchType.Video] = SearchSection(loading = true)
+        } else {
+            load(SearchType.Video)
         }
-        val tid = selectedChildPartition?.tid ?: selectedPartition?.tid
-        val order = selectedOrder
-        val duration = selectedDuration
-
-        updating = true
-        viewModelScope.launch(Dispatchers.IO) {
-            logger.fInfo { "Load search result: [keyword=$requestKeyword, type=$searchType, page=$page]" }
-            runCatching {
-                val searchResultResponse = withRiskControlRetry(
-                    // 关键词 / 筛选已经换掉就别再替旧请求重试，免得继续压风控
-                    shouldRetry = { requestGeneration == generation }
-                ) {
-                    searchRepository.searchType(
-                        keyword = requestKeyword,
-                        type = searchType,
-                        page = page,
-                        tid = tid,
-                        order = order,
-                        duration = duration,
-                        preferApiType = Prefs.apiType,
-                        enableProxy = enableProxySearchResult
-                    )
-                }
-                withContext(Dispatchers.Main) {
-                    if (requestGeneration != generation) return@withContext
-                    when (searchType) {
-                        SearchType.Video -> {
-                            videoSearchResult =
-                                videoSearchResult.appendSearchResultData(searchResultResponse)
-                            videoSearchResult.page = searchResultResponse.page
-                        }
-
-                        SearchType.MediaBangumi -> {
-                            mediaBangumiSearchResult =
-                                mediaBangumiSearchResult.appendSearchResultData(searchResultResponse)
-                            mediaBangumiSearchResult.page = searchResultResponse.page
-                        }
-
-                        SearchType.MediaFt -> {
-                            mediaFtSearchResult =
-                                mediaFtSearchResult.appendSearchResultData(searchResultResponse)
-                            mediaFtSearchResult.page = searchResultResponse.page
-                        }
-
-                        SearchType.BiliUser -> {
-                            biliUserSearchResult =
-                                biliUserSearchResult.appendSearchResultData(searchResultResponse)
-                            biliUserSearchResult.page = searchResultResponse.page
-                        }
-                    }
-                }
-            }.onFailure {
-                logger.fException(it) { "Load search result failed [searchType=$searchType, keyword=$requestKeyword, page=$page]" }
-            }
-            updating = false
-        }
-    }
-
-    /**
-     * B 站会把短时间内的重复搜索当成风控，返回 code=0、data 里只有 v_voucher 的
-     * 降级响应；隔一会儿再请求通常就能拿到结果。
-     */
-    private suspend fun <T> withRiskControlRetry(
-        shouldRetry: () -> Boolean = { true },
-        request: suspend () -> T,
-    ): T {
-        var attempt = 1
-        while (true) {
+        val word = keyword
+        overviewJob = viewModelScope.launch {
             try {
-                return request()
-            } catch (e: RiskControlException) {
-                if (attempt >= RiskControlAttempts || !shouldRetry()) throw e
-                attempt++
-                logger.fWarn { "Search request risk controlled, retrying [attempt=$attempt/$RiskControlAttempts]" }
-                delay(RiskControlRetryDelayMs)
+                val overview = request { searchRepository.getOverview(word) }
+                counts = overview.counts
+                if (overviewFillsVideo) sections[SearchType.Video] = SearchSection().plus(overview.videos)
+                if (showingAll) loadExtras()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                logger.fWarn { "Load search overview failed: ${e.message}" }
+                if (overviewFillsVideo) sections[SearchType.Video] = SearchSection(error = e)
             }
         }
     }
 
-    data class SearchResult(
-        var type: SearchType,
-        var videos: List<SearchTypeResult.Video> = emptyList(),
-        var mediaBangumis: List<SearchTypeResult.Pgc> = emptyList(),
-        var mediaFts: List<SearchTypeResult.Pgc> = emptyList(),
-        var biliUsers: List<SearchTypeResult.User> = emptyList(),
-        var page: SearchTypePage = SearchTypePage()
-    ) {
-        val count get() = videos.size + mediaBangumis.size + mediaFts.size + biliUsers.size
-
-        fun resetPage() {
-            page = SearchTypePage()
+    private fun loadExtras() {
+        // Web 接口先等总览：没有结果的分类不用再搜
+        if (counts.isEmpty() && apiType == ApiType.Web) return
+        listOf(SearchType.User, SearchType.Bangumi, SearchType.Cinema).forEach { type ->
+            if (counts[type] != 0) ensure(type)
         }
+    }
 
-        fun clearResult() {
-            videos = emptyList()
-            mediaBangumis = emptyList()
-            mediaFts = emptyList()
-            biliUsers = emptyList()
-        }
-
-        fun appendSearchResultData(searchTypeResult: SearchTypeResult): SearchResult {
-            return when (type) {
-                SearchType.Video -> {
-                    SearchResult(type).apply {
-                        this.videos = this@SearchResult.videos + searchTypeResult.videos
-                    }
-                }
-
-                SearchType.MediaBangumi -> {
-                    SearchResult(type).apply {
-                        this.mediaBangumis = this@SearchResult.mediaBangumis + searchTypeResult.pgcs
-                    }
-                }
-
-                SearchType.MediaFt -> {
-                    SearchResult(type).apply {
-                        this.mediaFts = this@SearchResult.mediaFts + searchTypeResult.pgcs
-                    }
-                }
-
-                SearchType.BiliUser -> {
-                    SearchResult(type).apply {
-                        this.biliUsers = this@SearchResult.biliUsers + searchTypeResult.users
-                    }
-                }
+    private fun load(type: SearchType) {
+        val section = section(type)
+        val cursor = section.next ?: return
+        if (keyword.isEmpty() || section.loading) return
+        sections[type] = section.copy(loading = true, error = null)
+        val query = filters.toQuery(keyword, type)
+        jobs[type] = viewModelScope.launch {
+            sections[type] = try {
+                section.plus(request { searchRepository.search(query, cursor, apiType) })
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                logger.fWarn { "Search failed: [type=$type, cursor=$cursor] ${e.message}" }
+                section.copy(error = e)
             }
         }
     }
-}
 
-enum class SearchResultType(
-    val type: String,
-    private val strRes: Int
-) {
-    Video(type = "video", strRes = R.string.search_result_type_name_video),
-    MediaBangumi(type = "media_bangumi", R.string.search_result_type_name_media_bangumi),
-    MediaFt(type = "media_ft", strRes = R.string.search_result_type_name_media_ft),
-    BiliUser(type = "bili_user", strRes = R.string.search_result_type_name_bili_user);
+    private fun SearchSection.plus(page: SearchPage) = SearchSection(
+        items = (items + page.items).distinctBy { it.key },
+        total = page.total ?: total,
+        next = page.next,
+    )
 
-    fun getDisplayName(context: Context) = context.getString(strRes)
+    /** 被风控时（只返回一个凭证）隔一会儿再试，通常就能拿到结果。 */
+    private suspend fun <T> request(block: suspend () -> T): T = withContext(Dispatchers.IO) {
+        repeat(RISK_CONTROL_RETRIES) {
+            try {
+                return@withContext block()
+            } catch (e: BiliApiException) {
+                if (e.vVoucher == null) throw e
+                logger.fWarn { "Search request risk controlled, retry later" }
+            }
+            delay(RISK_CONTROL_DELAY_MS)
+        }
+        block()
+    }
+
+    private companion object {
+        const val RISK_CONTROL_RETRIES = 2
+        const val RISK_CONTROL_DELAY_MS = 1_000L
+    }
 }

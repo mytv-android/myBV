@@ -1,136 +1,94 @@
 package com.github.mytv.bv.ui.feature.search
 
-import android.content.Context
-import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
-import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
-import androidx.compose.ui.platform.LocalContext
-import dev.aaa1115910.biliapi.entity.ApiType
-import dev.aaa1115910.biliapi.repositories.SearchFilterDuration
-import dev.aaa1115910.biliapi.repositories.SearchFilterOrderType
-import dev.aaa1115910.biliapi.repositories.SearchType
-import dev.aaa1115910.biliapi.repositories.SearchTypeResult
-import dev.aaa1115910.biliapi.repositories.VideoActionRepository
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import com.github.mytv.bv.appui.R
-import com.github.mytv.bv.entity.carddata.VideoCardData
 import com.github.mytv.bv.ui.navigation.SearchRoute
-import com.github.mytv.bv.util.Partition
-import com.github.mytv.bv.util.Prefs
-import com.github.mytv.bv.util.removeHtmlTags
+import com.github.mytv.bv.ui.puremode.LocalPureMode
 import com.github.mytv.bv.viewmodel.search.SearchInputViewModel
 import com.github.mytv.bv.viewmodel.search.SearchResultViewModel
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
+import com.github.mytv.bv.viewmodel.search.SearchSection
+import dev.aaa1115910.biliapi.repositories.SearchType
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.filter
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import org.koin.androidx.compose.koinViewModel
-import org.koin.compose.koinInject
-import com.github.mytv.bv.puremode.FollowedUpRepository
-import com.github.mytv.bv.ui.puremode.LocalPureMode
-import java.util.Locale
 
-/** 结果分类（原型的分类标签：综合 视频 番剧 影视 UP 主）。 */
+/** 结果分类。「直播」下面再分直播间和主播。 */
 internal enum class SearchCategory(@StringRes val label: Int) {
     All(R.string.search_category_all),
     Video(R.string.search_category_video),
     Bangumi(R.string.search_category_bangumi),
     Ft(R.string.search_category_ft),
+    Live(R.string.search_category_live),
     User(R.string.search_category_user),
+    Article(R.string.search_category_article),
 }
 
-/** 请求发出后最多等这么久就不再显示「加载中」（ViewModel 失败时只打日志，没有错误状态）。 */
-private const val PendingTimeoutMs = 10_000L
-
-/** 默认排序，与 SearchResultViewModel.selectedOrder 的初值一致。 */
-internal val DefaultSearchOrder = SearchFilterOrderType.MostClicks
-
 /**
- * 搜索页三端共享的状态：
- * - 输入、联想、历史、热搜来自 [SearchInputViewModel]；
- * - 四类结果来自 [SearchResultViewModel]（数据逻辑与旧电视版 SearchResultScreen 相同：update() 同时请求四类，
- *   loadMore(type) 加载下一页，筛选改变后重新 update()）。
- * 两个 ViewModel 跟随返回栈保留，所以从详情页返回时结果仍在；[editing] / [category] 用 rememberSaveable 保存。
+ * 五种布局共享的搜索状态。两个 ViewModel 跟随返回栈保留，从详情页返回时结果仍在；
+ * 选中的分类等用 rememberSaveable 保存。
  */
 @Stable
 internal class SearchUiState(
     val input: SearchInputViewModel,
     val result: SearchResultViewModel,
-    private val scope: CoroutineScope,
+    /** 纯净模式只搜 UP 主：要能找到并关注新的博主，别的结果都不请求 */
+    val pureMode: Boolean,
     editingState: MutableState<Boolean>,
     categoryState: MutableState<SearchCategory>,
-    pureMode: Boolean = false,
+    anchorsState: MutableState<Boolean>,
 ) {
-    /**
-     * 纯净模式只搜 UP 主：要能找到并关注新的博主，但视频 / 番剧 / 影视结果都不请求。
-     * 分类标签同步隐藏（见 SearchCategoryChips）。
-     */
-    private val searchTypes: List<SearchType> =
-        if (pureMode) listOf(SearchType.BiliUser) else SearchType.entries
-
-    /** 手机 / 平板：true 时显示联想（有输入）或历史 + 热搜（无输入），false 时显示结果。 */
+    /** true 时显示联想（有输入）或历史和热搜（没输入），false 时显示结果 */
     var editing by editingState
 
     var category by categoryState
 
-    val apiType: ApiType = runCatching { Prefs.apiType }.getOrDefault(ApiType.Web)
+    /** 「直播」里看的是主播，否则是直播间 */
+    var showAnchors by anchorsState
 
-    /** 可选的排序：Web 和 App 接口支持的排序不同。 */
-    val orderFilters: List<SearchFilterOrderType> =
-        if (apiType == ApiType.Web) SearchFilterOrderType.webFilters else SearchFilterOrderType.allFilters
+    val categories: List<SearchCategory> =
+        if (pureMode) listOf(SearchCategory.User) else SearchCategory.entries
 
-    /** 时长和分区只有 Web 接口支持；App 接口（gRPC SearchByType）只能排序，这两组置灰。 */
-    val fullFilters: Boolean = apiType == ApiType.Web
-
-    /** 当前结果对应的关键词（"" = 还没有搜索过）。 */
+    /** 当前结果对应的关键词，空 = 还没搜过 */
     val submitted: String get() = result.keyword
 
-    /** 每类结果「请求发出时」的结果对象；结果对象被替换（请求成功）后就不再是加载中。 */
-    private val pending = mutableStateMapOf<SearchType, Any>()
-
-    fun resultOf(type: SearchType): SearchResultViewModel.SearchResult = when (type) {
-        SearchType.Video -> result.videoSearchResult
-        SearchType.MediaBangumi -> result.mediaBangumiSearchResult
-        SearchType.MediaFt -> result.mediaFtSearchResult
-        SearchType.BiliUser -> result.biliUserSearchResult
-    }
-
-    fun isLoading(type: SearchType): Boolean {
-        val base = pending[type] ?: return false
-        return resultOf(type) === base
-    }
-
-    fun isLoading(category: SearchCategory): Boolean = when (category) {
-        SearchCategory.All -> searchTypes.any { isLoading(it) }
-        SearchCategory.Video -> isLoading(SearchType.Video)
-        SearchCategory.Bangumi -> isLoading(SearchType.MediaBangumi)
-        SearchCategory.Ft -> isLoading(SearchType.MediaFt)
-        SearchCategory.User -> isLoading(SearchType.BiliUser)
-    }
-
-    private fun track(type: SearchType) {
-        val base = resultOf(type)
-        pending[type] = base
-        scope.launch {
-            delay(PendingTimeoutMs)
-            if (pending[type] === base) pending.remove(type)
+    /** 正在看的这一类；「综合」里能筛选和翻页的是视频 */
+    val type: SearchType
+        get() = when (category) {
+            SearchCategory.All, SearchCategory.Video -> SearchType.Video
+            SearchCategory.Bangumi -> SearchType.Bangumi
+            SearchCategory.Ft -> SearchType.Cinema
+            SearchCategory.Live -> if (showAnchors) SearchType.Anchor else SearchType.LiveRoom
+            SearchCategory.User -> SearchType.User
+            SearchCategory.Article -> SearchType.Article
         }
+
+    val section: SearchSection get() = result.section(type)
+
+    /** 分类标签上的数量，还不知道时为 null */
+    fun countOf(category: SearchCategory): Int? = when (category) {
+        SearchCategory.All -> null
+        SearchCategory.Video -> result.countOf(SearchType.Video)
+        SearchCategory.Bangumi -> result.countOf(SearchType.Bangumi)
+        SearchCategory.Ft -> result.countOf(SearchType.Cinema)
+        SearchCategory.Live -> {
+            val rooms = result.countOf(SearchType.LiveRoom)
+            val anchors = result.countOf(SearchType.Anchor)
+            if (rooms == null && anchors == null) null else (rooms ?: 0) + (anchors ?: 0)
+        }
+
+        SearchCategory.User -> result.countOf(SearchType.User)
+        SearchCategory.Article -> result.countOf(SearchType.Article)
     }
 
     fun onInput(text: String) {
@@ -138,83 +96,42 @@ internal class SearchUiState(
         editing = true
     }
 
-    /** 提交搜索：写入历史、切到结果。 */
+    /** 提交搜索。同一个词已经有结果时不再请求：重复搜索会被当成风控。 */
     fun search(keyword: String, addHistory: Boolean = true) {
-        val kw = keyword.trim()
-        if (kw.isEmpty()) return
-        input.keyword = kw
-        if (addHistory) input.addSearchHistory(kw)
+        val word = keyword.trim()
+        if (word.isEmpty()) return
+        input.keyword = word
+        if (addHistory) input.addSearchHistory(word)
         editing = false
-        // 同一关键词已经在请求中就别再发一轮：B 站会把重复搜索当风控处理，
-        // 返回 data 里只有 v_voucher 的降级响应，页面就变成「没有找到相关结果」
-        val loading = searchTypes.any { isLoading(it) }
-        if (kw != submitted || (!loading && searchTypes.all { resultOf(it).count == 0 })) refresh(kw)
+        if (word != submitted) result.open(word, userOnly = pureMode)
+        show()
     }
 
-    /** 重新请求各类结果（旧电视版：关键词或筛选变化时 update()）。 */
-    fun refresh(keyword: String = submitted) {
-        val kw = keyword.trim()
-        if (kw.isEmpty()) return
-        result.keyword = kw
-        result.update(searchTypes)
-        searchTypes.forEach(::track)
+    /** 边输入边出结果（电视），不算提交：不写历史，也不离开输入页。 */
+    fun preview(keyword: String) {
+        val word = keyword.trim()
+        if (word.isNotEmpty() && word != submitted) result.open(word, userOnly = pureMode)
     }
 
-    fun loadMore(type: SearchType) {
-        // 纯净模式只搜 UP 主：其余类型的触底加载直接忽略
-        if (type !in searchTypes) return
-        if (submitted.isEmpty() || isLoading(type)) return
-        result.loadMore(type)
-        track(type)
+    /** 正在看的这一类没取过就去取。 */
+    fun show() {
+        if (submitted.isEmpty()) return
+        if (category == SearchCategory.All) result.ensureAll() else result.ensure(type)
     }
 
-    fun loadMore(category: SearchCategory) = when (category) {
-        SearchCategory.All, SearchCategory.Video -> loadMore(SearchType.Video)
-        SearchCategory.Bangumi -> loadMore(SearchType.MediaBangumi)
-        SearchCategory.Ft -> loadMore(SearchType.MediaFt)
-        SearchCategory.User -> loadMore(SearchType.BiliUser)
+    /** 不改了，回到刚才的结果。 */
+    fun cancelEditing() {
+        input.keyword = submitted
+        editing = false
     }
 
-    // ---------- 筛选（旧电视版 SearchResultVideoFilter） ----------
+    fun loadMore() = result.loadMore(type)
 
-    fun setOrder(order: SearchFilterOrderType) {
-        if (result.selectedOrder == order) return
-        result.selectedOrder = order
-        refresh()
-    }
+    fun retry() = result.retry(type)
 
-    fun setDuration(duration: SearchFilterDuration) {
-        if (result.selectedDuration == duration) return
-        result.selectedDuration = duration
-        refresh()
-    }
-
-    fun setPartition(partition: Partition?) {
-        result.selectedPartition = partition
-        result.selectedChildPartition = null
-        refresh()
-    }
-
-    fun setChildPartition(partition: Partition) {
-        result.selectedChildPartition = if (partition != result.selectedChildPartition) partition else null
-        refresh()
-    }
-
-    /** 相对默认值改过的筛选项数（排序 / 时长 / 分区），显示在手机筛选条的「筛选」上。 */
-    val filterCount: Int
-        get() = listOf(
-            result.selectedOrder != DefaultSearchOrder,
-            result.selectedDuration != SearchFilterDuration.All,
-            result.selectedPartition != null,
-        ).count { it }
-
-    fun resetFilters() {
-        if (filterCount == 0) return
-        result.selectedOrder = DefaultSearchOrder
-        result.selectedDuration = SearchFilterDuration.All
-        result.selectedPartition = null
-        result.selectedChildPartition = null
-        refresh()
+    /** 打开结果时把关键词记下来（电视的结果不经过「提交」）。 */
+    fun recordSubmitted() {
+        if (submitted.isNotEmpty()) input.addSearchHistory(submitted)
     }
 }
 
@@ -222,31 +139,34 @@ internal class SearchUiState(
 internal fun rememberSearchUiState(route: SearchRoute): SearchUiState {
     val input: SearchInputViewModel = koinViewModel()
     val result: SearchResultViewModel = koinViewModel()
-    val scope = rememberCoroutineScope()
     val pureMode = LocalPureMode.current.enabled
-    // 纯净模式只有「UP 主」一类结果，分类固定在它上面
     val editing = rememberSaveable { mutableStateOf(route.query.isBlank()) }
     val category = rememberSaveable { mutableStateOf(if (pureMode) SearchCategory.User else SearchCategory.All) }
+    val anchors = rememberSaveable { mutableStateOf(false) }
     val state = remember(input, result, pureMode) {
-        SearchUiState(input, result, scope, editing, category, pureMode = pureMode)
+        SearchUiState(input, result, pureMode, editing, category, anchors)
     }
     LaunchedEffect(pureMode) {
-        if (pureMode && state.category != SearchCategory.User) state.category = SearchCategory.User
+        if (pureMode) state.category = SearchCategory.User
     }
     // 带关键词进入：直接打开结果（只在第一次进入时；从详情返回时 ViewModel 里已有结果）
     LaunchedEffect(Unit) {
         if (route.query.isNotBlank() && result.keyword.isEmpty()) state.search(route.query)
     }
+    LaunchedEffect(state, state.submitted, state.category, state.showAnchors, state.editing) {
+        if (!state.editing) state.show()
+    }
     return state
 }
 
-/** 输入变化时刷新联想（旧界面在关键词变化时 updateSuggests()；这里加 200ms 防抖）。 */
+/** 输入变化时刷新联想，停下 200ms 才发请求。 */
 @Composable
 internal fun SuggestEffect(state: SearchUiState) {
     val keyword = state.input.keyword
     LaunchedEffect(keyword) {
-        if (keyword.isBlank()) {
+        if (keyword.isBlank() || directTarget(keyword) != null) {
             state.input.suggests.clear()
+            state.input.matchedSearchHistories.clear()
             return@LaunchedEffect
         }
         delay(200)
@@ -254,184 +174,33 @@ internal fun SuggestEffect(state: SearchUiState) {
     }
 }
 
-// ---------- 关注 UP 主 ----------
-
-/** UP 主结果的关注按钮状态：登录后按需查询是否已关注，点击切换。 */
-@Stable
-internal class FollowState(
-    private val repo: VideoActionRepository,
-    private val scope: CoroutineScope,
-    private val context: Context,
-    private val apiType: ApiType,
-    private val followedUps: FollowedUpRepository,
-) {
-    private val states = mutableStateMapOf<Long, Boolean>()
-    private val checking = mutableSetOf<Long>()
-    private val busy = mutableSetOf<Long>()
-
-    val available: Boolean get() = repo.isLoggedIn
-
-    fun followed(mid: Long): Boolean = states[mid] == true
-
-    fun ensure(mid: Long) {
-        if (!repo.isLoggedIn || states.containsKey(mid) || !checking.add(mid)) return
-        scope.launch {
-            val followed = withContext(Dispatchers.IO) {
-                runCatching { repo.checkFollowing(mid, apiType) }.getOrNull()
+/** 收起键盘并提交；填的是链接或编号时直接打开，不当成关键词。 */
+@Composable
+internal fun rememberSearchSubmit(state: SearchUiState, actions: SearchActions): (String) -> Unit {
+    val focusManager = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    return remember(state, actions, focusManager, keyboard) {
+        { text: String ->
+            if (text.isNotBlank()) {
+                focusManager.clearFocus()
+                keyboard?.hide()
+                val target = directTarget(text)
+                if (target != null) actions.openTarget(target) else state.search(text)
             }
-            if (followed != null) states[mid] = followed
-            checking.remove(mid)
-        }
-    }
-
-    fun toggle(mid: Long) {
-        if (!busy.add(mid)) return
-        val follow = states[mid] != true
-        scope.launch {
-            val ok = withContext(Dispatchers.IO) {
-                runCatching {
-                    if (follow) repo.followUser(mid, apiType) else repo.unfollowUser(mid, apiType)
-                }.getOrDefault(false)
-            }
-            if (ok) {
-                states[mid] = follow
-                // 纯净模式的关注名单跟着变
-                followedUps.onFollowChanged(mid, follow)
-            }
-            Toast.makeText(
-                context,
-                when {
-                    !ok -> R.string.search_follow_failed
-                    follow -> R.string.search_follow_done
-                    else -> R.string.search_unfollow_done
-                },
-                Toast.LENGTH_SHORT
-            ).show()
-            busy.remove(mid)
         }
     }
 }
 
+/** 已经有结果时又去改搜索词：返回键先回到结果。 */
 @Composable
-internal fun rememberFollowState(apiType: ApiType): FollowState {
-    val repo: VideoActionRepository = koinInject()
-    val scope = rememberCoroutineScope()
-    val context = LocalContext.current
-    val followedUps: FollowedUpRepository = koinInject()
-    return remember(repo, scope, context, apiType, followedUps) {
-        FollowState(repo, scope, context, apiType, followedUps)
+internal fun rememberCancelEditing(state: SearchUiState): () -> Unit {
+    val focusManager = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    val cancel: () -> Unit = {
+        focusManager.clearFocus()
+        keyboard?.hide()
+        state.cancelEditing()
     }
-}
-
-// ---------- 结果 → 卡片数据 ----------
-
-internal fun SearchTypeResult.Video.toCard() = VideoCardData(
-    avid = aid,
-    title = title.removeHtmlTags(),
-    cover = cover,
-    upName = author,
-    play = play,
-    danmaku = danmaku,
-    time = duration * 1000L,
-    pubTime = pubDate,
-)
-
-internal data class PgcItem(
-    val seasonId: Int,
-    val title: String,
-    val cover: String,
-    val rating: String?,
-    val bangumi: Boolean,
-)
-
-internal fun SearchTypeResult.Pgc.toItem(bangumi: Boolean) = PgcItem(
-    seasonId = seasonId,
-    title = title.removeHtmlTags(),
-    cover = cover,
-    rating = if (star > 0f) String.format(Locale.getDefault(), "%.1f", star) else null,
-    bangumi = bangumi,
-)
-
-internal data class UserItem(
-    val mid: Long,
-    val name: String,
-    val avatar: String,
-    val sign: String,
-)
-
-internal fun SearchTypeResult.User.toItem() = UserItem(
-    mid = mid,
-    name = name.removeHtmlTags(),
-    avatar = avatar,
-    sign = sign,
-)
-
-@Composable
-internal fun SearchUiState.videoCards(): List<VideoCardData> {
-    val list = result.videoSearchResult.videos
-    return remember(list) { list.map { it.toCard() } }
-}
-
-@Composable
-internal fun SearchUiState.bangumiItems(): List<PgcItem> {
-    val list = result.mediaBangumiSearchResult.mediaBangumis
-    return remember(list) { list.map { it.toItem(bangumi = true) } }
-}
-
-@Composable
-internal fun SearchUiState.ftItems(): List<PgcItem> {
-    val list = result.mediaFtSearchResult.mediaFts
-    return remember(list) { list.map { it.toItem(bangumi = false) } }
-}
-
-@Composable
-internal fun SearchUiState.userItems(): List<UserItem> {
-    val list = result.biliUserSearchResult.biliUsers
-    return remember(list) { list.map { it.toItem() } }
-}
-
-@StringRes
-internal fun SearchFilterOrderType.labelRes(): Int = when (this) {
-    SearchFilterOrderType.ComprehensiveSort -> R.string.search_order_default
-    SearchFilterOrderType.MostClicks -> R.string.search_order_click
-    SearchFilterOrderType.LatestPublish -> R.string.search_order_pubdate
-    SearchFilterOrderType.MostDanmaku -> R.string.search_order_danmaku
-    SearchFilterOrderType.MostFavorites -> R.string.search_order_favorite
-    SearchFilterOrderType.MostComment -> R.string.search_order_comment
-    SearchFilterOrderType.MostLikes -> R.string.search_order_like
-}
-
-@StringRes
-internal fun SearchFilterDuration.labelRes(): Int = when (this) {
-    SearchFilterDuration.All -> R.string.search_duration_all
-    SearchFilterDuration.LessThan10Minutes -> R.string.search_duration_lt10
-    SearchFilterDuration.Between10And30Minutes -> R.string.search_duration_10_30
-    SearchFilterDuration.Between30And60Minutes -> R.string.search_duration_30_60
-    SearchFilterDuration.MoreThan60Minutes -> R.string.search_duration_gt60
-}
-
-// ---------- 快到底部时加载更多（最后可见项索引 > 总数 − 6） ----------
-
-@Composable
-internal fun LazyGridState.OnNearEnd(onLoadMore: () -> Unit) {
-    val latest by rememberUpdatedState(onLoadMore)
-    LaunchedEffect(this) {
-        snapshotFlow {
-            val info = layoutInfo
-            val last = info.visibleItemsInfo.lastOrNull()?.index ?: -1
-            (info.totalItemsCount > 0 && last > info.totalItemsCount - 6) to info.totalItemsCount
-        }.distinctUntilChanged().filter { it.first }.collect { latest() }
-    }
-}
-
-@Composable
-internal fun LazyListState.OnNearEnd(onLoadMore: () -> Unit) {
-    val latest by rememberUpdatedState(onLoadMore)
-    LaunchedEffect(this) {
-        snapshotFlow {
-            val info = layoutInfo
-            val last = info.visibleItemsInfo.lastOrNull()?.index ?: -1
-            (info.totalItemsCount > 0 && last > info.totalItemsCount - 6) to info.totalItemsCount
-        }.distinctUntilChanged().filter { it.first }.collect { latest() }
-    }
+    BackHandler(enabled = state.editing && state.submitted.isNotEmpty(), onBack = cancel)
+    return cancel
 }

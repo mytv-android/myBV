@@ -1,6 +1,7 @@
 package dev.aaa1115910.biliapi.repositories
 
 import dev.aaa1115910.biliapi.entity.ApiType
+import dev.aaa1115910.biliapi.http.BiliSessionApi
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Test
 import java.io.File
@@ -28,7 +29,7 @@ class SearchRepositoryTest {
 
     private val authRepository = AuthRepository()
     private val channelRepository = ChannelRepository()
-    private val searchRepository = SearchRepository(authRepository, channelRepository)
+    private val searchRepository = SearchRepository(authRepository, channelRepository, BiliSessionApi(authRepository))
 
     init {
         channelRepository.initDefaultChannel(
@@ -80,15 +81,23 @@ class SearchRepositoryTest {
 
     @Test
     fun `search type test`() = runBlocking {
-        val reply = searchRepository.searchType(
-            keyword = "fate",
-            type = SearchType.Video,
-            page = SearchTypePage(),
-            tid = 0,
-            order = SearchFilterOrderType.MostComment,
-            duration = SearchFilterDuration.All,
+        val reply = searchRepository.search(
+            SearchQuery("fate", SearchType.Video, videoSort = SearchVideoSort.MostComment),
             preferApiType = ApiType.App
         )
         println(reply)
+    }
+
+    @Test
+    fun `search every type with web api`() = runBlocking {
+        SearchType.entries.forEach { type ->
+            val page = searchRepository.search(SearchQuery("fate", type))
+            println("$type: ${page.total} ${page.items.firstOrNull()}")
+        }
+    }
+
+    @Test
+    fun `search overview`() = runBlocking {
+        println(searchRepository.getOverview("fate").counts)
     }
 }

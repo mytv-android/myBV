@@ -1,16 +1,119 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- UP 主空间（第 9.11 节） -->
-    <string name="space_title">UP 主空间</string>
-    <string name="space_follow">关注</string>
-    <string name="space_followed">已关注</string>
-    <string name="space_follow_done">已关注</string>
-    <string name="space_unfollow_done">已取消关注</string>
-    <string name="space_follow_failed">操作失败</string>
-    <string name="space_stats">粉丝 %1$s · 关注 %2$s · 投稿 %3$s</string>
-    <string name="space_empty">还没有投稿</string>
+    <!-- UP 主空间 -->
+    <string name="space_fans">%1$s 粉丝</string>
+    <string name="space_following">%1$s 关注</string>
+    <string name="space_archives">%1$s 个视频</string>
+    <string name="space_likes">%1$s 获赞</string>
+    <string name="space_level">LV%1$d</string>
+    <string name="space_senior">硬核会员</string>
+    <string name="space_banned">账号已封禁</string>
+    <string name="space_notice">公告：%1$s</string>
+    <string name="space_message">私信</string>
+    <string name="space_search">搜 TA 的视频</string>
+    <string name="space_search_result">“%1$s”的结果</string>
+    <string name="space_search_clear">清除搜索</string>
+    <string name="space_private">没有公开</string>
     <!-- 正在直播 -->
     <string name="space_live_playing">正在直播</string>
     <string name="space_live_round">轮播</string>
     <string name="space_live_enter">进入直播间</string>
+    <!-- 标签 -->
+    <string name="space_tab_videos">投稿</string>
+    <string name="space_tab_collections">合集</string>
+    <string name="space_tab_dynamics">动态</string>
+    <string name="space_tab_favorites">收藏夹</string>
+    <string name="space_tab_seasons">追番</string>
+    <string name="space_feed_opus">图文</string>
+    <string name="space_feed_article">专栏</string>
+    <string name="space_feed_audio">音频</string>
+    <string name="space_seasons_bangumi">番剧</string>
+    <string name="space_seasons_cinema">影视</string>
+    <string name="space_all_videos">全部视频</string>
+    <string name="space_video_count">%1$d 个视频</string>
+    <string name="space_partition_option">%1$s %2$d</string>
+    <string name="space_view_all">查看全部</string>
+    <string name="space_like_count">%1$s 赞</string>
+    <string name="space_empty">还没有投稿</string>
+    <string name="space_empty_search">没有找到</string>
+    <string name="space_empty_collections">还没有合集</string>
+    <string name="space_empty_dynamics">还没有动态</string>
+    <string name="space_empty_opus">还没有图文</string>
+    <string name="space_empty_articles">还没有专栏</string>
+    <string name="space_empty_audios">还没有音频</string>
+    <string name="space_empty_folders">没有公开的收藏夹</string>
+    <string name="space_empty_folder">这个收藏夹是空的</string>
+    <string name="space_empty_seasons">还没有追番</string>
+    <string name="space_empty_cinema">还没有追剧</string>
+    <!-- 合集 -->
+    <string name="space_play_from_here">从这一集开始连播</string>
+    <string name="space_play_collection">播放这个合集</string>
+    <string name="space_continue">接着看</string>
+    <string name="space_order_forward">正序</string>
+    <string name="space_order_reversed">倒序</string>
+    <!-- 更多 -->
+    <string name="space_common">共同关注</string>
+    <string name="space_common_empty">没有共同关注的人</string>
+    <string name="space_guards">大航海名单</string>
+    <string name="space_guards_empty">还没有人上船</string>
+    <string name="space_guard_governor">总督</string>
+    <string name="space_guard_admiral">提督</string>
+    <string name="space_guard_captain">舰长</string>
+    <string name="space_guard_days">%1$s · 陪伴 %2$d 天</string>
+    <string name="space_chargers">充电名单</string>
+    <string name="space_chargers_empty">还没有人充电</string>
+    <string name="space_charger_days">充电 %1$d 天</string>
+    <string name="space_block">拉黑</string>
+    <string name="space_unblock">解除拉黑</string>
+    <string name="space_block_title">拉黑“%1$s”？</string>
+    <string name="space_block_text">会同时取消关注，TA 不能再给你评论和发私信。可以随时解除。</string>
+    <string name="space_block_done">已拉黑</string>
+    <string name="space_unblock_done">已解除拉黑</string>
+    <string name="space_remove_fan">移除粉丝</string>
+    <string name="space_remove_fan_title">把“%1$s”从粉丝里移除？</string>
+    <string name="space_remove_fan_text">TA 不会收到通知，之后还可以再关注你。</string>
+    <string name="space_remove_fan_done">已移除粉丝</string>
+    <!-- 举报 -->
+    <string name="space_report">举报</string>
+    <string name="space_report_title">举报“%1$s”</string>
+    <string name="space_report_hint">哪里有问题，可以多选</string>
+    <string name="space_report_avatar">头像</string>
+    <string name="space_report_name">昵称</string>
+    <string name="space_report_sign">签名</string>
+    <string name="space_report_reason">原因，可以不选</string>
+    <string name="space_report_vulgar">色情低俗</string>
+    <string name="space_report_false">不实信息</string>
+    <string name="space_report_illegal">违禁</string>
+    <string name="space_report_attack">人身攻击</string>
+    <string name="space_report_gambling">赌博诈骗</string>
+    <string name="space_report_diversion">违规引流外链</string>
+    <string name="space_report_submit">提交举报</string>
+    <string name="space_report_done">已举报</string>
+    <!-- 关注 -->
+    <string name="space_follow">关注</string>
+    <string name="space_followed">已关注</string>
+    <string name="space_mutual">已互粉</string>
+    <string name="space_follow_done">已关注</string>
+    <string name="space_unfollow">取消关注</string>
+    <string name="space_unfollow_done">已取消关注</string>
+    <string name="space_special">特别关注</string>
+    <string name="space_special_on">已设为特别关注</string>
+    <string name="space_special_off">已取消特别关注</string>
+    <string name="space_whisper">悄悄关注</string>
+    <string name="space_whisper_desc">别人看不到你关注了 TA</string>
+    <string name="space_whisper_on">已改为悄悄关注</string>
+    <string name="space_whisper_off">已改回普通关注</string>
+    <string name="space_whisper_unknown">已提交，没读到结果，请稍后看一下</string>
+    <string name="space_whisper_rejected">B 站没有接受，关注方式没变</string>
+    <string name="space_set_groups">设置分组</string>
+    <!-- 关注分组弹层 -->
+    <string name="space_groups_title">把“%1$s”放进</string>
+    <string name="space_groups_hint">可以选多个，不选就在默认分组</string>
+    <string name="space_groups_will_follow">保存后会同时关注 TA</string>
+    <string name="space_groups_saved">分组已保存</string>
+    <string name="space_step_failed">%1$s：%2$s</string>
+    <string name="space_group_count">%1$d 人</string>
+    <string name="space_group_new">新建分组</string>
+    <string name="space_group_name">分组名</string>
+    <string name="space_group_create">创建</string>
 </resources>

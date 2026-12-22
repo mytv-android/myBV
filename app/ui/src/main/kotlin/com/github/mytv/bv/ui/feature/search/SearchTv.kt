@@ -10,9 +10,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,9 +22,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
@@ -61,14 +62,16 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.navigation.NavController
-import dev.aaa1115910.biliapi.repositories.SearchType
 import com.github.mytv.bv.appui.R
 import com.github.mytv.bv.entity.db.SearchHistoryDB
+import com.github.mytv.bv.ui.designsystem.component.BvAction
+import com.github.mytv.bv.ui.designsystem.component.BvActionMenu
 import com.github.mytv.bv.ui.designsystem.component.BvButton
 import com.github.mytv.bv.ui.designsystem.component.BvButtonStyle
 import com.github.mytv.bv.ui.designsystem.component.BvListItem
-import com.github.mytv.bv.ui.designsystem.component.VideoCard
+import com.github.mytv.bv.ui.designsystem.component.BvOverlay
+import com.github.mytv.bv.ui.designsystem.component.BvOverlayHeader
+import com.github.mytv.bv.ui.designsystem.component.BvTvHints
 import com.github.mytv.bv.ui.designsystem.component.safeLazyKey
 import com.github.mytv.bv.ui.designsystem.focus.BvKey
 import com.github.mytv.bv.ui.designsystem.focus.TvRowPivot
@@ -77,6 +80,10 @@ import com.github.mytv.bv.ui.designsystem.focus.focusContainerColor
 import com.github.mytv.bv.ui.designsystem.focus.focusContentColor
 import com.github.mytv.bv.ui.designsystem.focus.onBvKey
 import com.github.mytv.bv.ui.designsystem.theme.BvType
+import com.github.mytv.bv.ui.feature.home.LoadMoreEffect
+import com.github.mytv.bv.ui.feature.message.focusSoon
+import com.github.mytv.bv.ui.feature.timeline.tryRequestFocus
+import dev.aaa1115910.biliapi.repositories.SearchType
 import kotlinx.coroutines.delay
 
 /** 屏幕键盘：A–Z、1–9、0，6 列。 */
@@ -85,100 +92,78 @@ private val TvKeys = "ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890".map { it.toString() 
 /** 中列（联想 / 历史）与右列（热搜）最多显示的条数。 */
 private const val TvColumnItems = 6
 
-/** 中列搜索历史最多显示的条数（末尾还要放「清除搜索历史」行）。 */
+/** 中列搜索历史最多显示的条数，末尾还有「管理搜索历史」一行。 */
 private const val TvHistoryItems = TvColumnItems - 1
 
 private enum class TvFocusArea { Keyboard, Results }
 
-/** requestFocus 不抛异常且成功时返回 true。 */
-private fun FocusRequester.tryFocus(): Boolean =
-    runCatching { requestFocus(FocusDirection.Enter) }.getOrDefault(false)
-
 /**
- * 电视搜索（原型 searchTv）：外壳在左侧叠 TvRail（选中「搜索」），内容从 x = 96 开始。
- * - 左列 (96, 27) 宽 300：搜索框（52 高，已输入字母 + primary 光标）、6 列键盘（初始焦点「A」）、空格 / 删除 / 清空、语音按钮；
- * - 中列 (430, 27) 宽 190：联想（无输入时显示搜索历史）；右列 (650, 27) 宽 262：热搜；
- * - 结果行 (430, 330)：输入变化 500ms 防抖后刷新；↓ 进入结果行；菜单键打开「完整结果」页（4 列网格 + 顶部分类标签）。
+ * 电视搜索。输入页（[SearchUiState.editing]）从 x = 96 开始：左列键盘、中列联想或历史、右列热搜，
+ * 下面一行是边输入边出的结果；选中一个词或按菜单键进入完整结果，在结果里按左键或返回键回到输入页。
  */
 @Composable
-internal fun SearchTv(nav: NavController, state: SearchUiState, follow: FollowState, initialFull: Boolean) {
-    var full by rememberSaveable { mutableStateOf(initialFull) }
+internal fun SearchTv(state: SearchUiState, actions: SearchActions) {
     var lastArea by rememberSaveable { mutableStateOf(TvFocusArea.Keyboard) }
-    var showFilter by remember { mutableStateOf(false) }
-    val openers = rememberSearchOpeners(nav, state)
     val keyword = state.input.keyword
+    val filters = rememberSearchFilterUi(state)
 
     SuggestEffect(state)
-    // 输入变化 500ms 防抖后刷新结果（拼音首字母直接作为关键词，B 站接口支持拼音联想）
+    // 停下 500ms 才刷新结果（拼音首字母直接当关键词，接口支持拼音联想）
     LaunchedEffect(keyword) {
-        val kw = keyword.trim()
-        if (kw.isEmpty()) return@LaunchedEffect
+        if (!state.editing || keyword.isBlank() || directTarget(keyword) != null) return@LaunchedEffect
         delay(500)
-        if (kw != state.submitted) state.refresh(kw)
+        state.preview(keyword)
     }
-
-    BackHandler(enabled = full) { full = false }
+    BackHandler(enabled = !state.editing) { state.editing = true }
 
     Box(
         Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.surface)
             .onBvKey { key ->
-                if (key == BvKey.Menu && !full && state.submitted.isNotEmpty() && state.input.keyword.isNotBlank()) {
-                    state.input.addSearchHistory(state.submitted)
-                    full = true
+                if (key == BvKey.Menu && state.editing && keyword.isNotBlank() && state.submitted.isNotEmpty()) {
+                    state.recordSubmitted()
+                    lastArea = TvFocusArea.Results
+                    state.editing = false
                     true
                 } else {
                     false
                 }
             }
     ) {
-        if (full) {
-            SearchTvFull(state, follow, openers, onFilter = { showFilter = true })
+        if (state.editing) {
+            SearchTvInput(state, actions, filters, lastArea, onArea = { lastArea = it })
         } else {
-            SearchTvInput(
+            SearchTvResults(
                 state = state,
-                openers = openers,
-                lastArea = lastArea,
-                onArea = { lastArea = it },
-                onEnterFull = { full = true },
-                onFilter = { showFilter = true },
+                actions = actions,
+                filters = filters,
+                onBackToInput = {
+                    lastArea = TvFocusArea.Keyboard
+                    state.editing = true
+                },
             )
         }
     }
-    if (showFilter) SearchFilterDialog(state, onDismiss = { showFilter = false })
 }
 
 @Composable
 private fun SearchTvInput(
     state: SearchUiState,
-    openers: SearchOpeners,
+    actions: SearchActions,
+    filters: SearchFilterUi?,
     lastArea: TvFocusArea,
     onArea: (TvFocusArea) -> Unit,
-    onEnterFull: () -> Unit,
-    onFilter: () -> Unit,
 ) {
     val context = LocalContext.current
     val keyword = state.input.keyword
     val keyRequester = remember { FocusRequester() }
     val imeRequester = remember { FocusRequester() }
     val resultsRequester = remember { FocusRequester() }
-    val cards = state.videoCards()
-    val rowState = rememberLazyListState()
-    val showResults = keyword.isNotBlank() && state.submitted.isNotEmpty()
-
-    // 搜索历史：菜单键删单条、末尾「清除搜索历史」一键清空
-    val histories = state.input.searchHistories
-    var confirmClear by remember { mutableStateOf(false) }
-    var deleteTarget by remember { mutableStateOf<SearchHistoryDB?>(null) }
-    var pendingRefocus by remember { mutableStateOf(false) }
-    val historyFocusRequester = remember { FocusRequester() }
-    // 删除是异步写库，列表真正变短后再把焦点还给中列（全删光了就回搜索框）
-    LaunchedEffect(histories.size) {
-        if (!pendingRefocus) return@LaunchedEffect
-        pendingRefocus = false
-        if (histories.isEmpty()) keyRequester.tryFocus() else historyFocusRequester.tryFocus()
-    }
+    // 边输入边出的是视频；纯净模式只搜 UP 主
+    val previewType = if (state.pureMode) SearchType.User else SearchType.Video
+    val preview = state.result.section(previewType)
+    val showPreview = keyword.isNotBlank() && state.submitted.isNotEmpty()
 
     val voiceAvailable = remember(context) {
         Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).resolveActivity(context.packageManager) != null
@@ -190,26 +175,28 @@ private fun SearchTvInput(
             }
         }
     }
-    // 搜索按钮 / 联想 / 热搜 / 历史：直接进入全屏结果，省掉遥控器在结果行里找按钮的步骤。
-    // 走 search() 而不是 refresh()：防抖已经自动搜过同一个关键词时不再重复请求，
-    // 否则连续两次相同请求会被 B 站风控成「没有找到相关结果」
     val pick: (String) -> Unit = { word ->
-        state.search(word)
-        // 从全屏结果返回时把焦点还给结果行
-        onArea(TvFocusArea.Results)
-        onEnterFull()
+        val target = directTarget(word)
+        if (target != null) {
+            actions.openTarget(target)
+        } else if (word.isNotBlank()) {
+            // 从完整结果按返回键回来时，焦点还给结果行
+            onArea(TvFocusArea.Results)
+            state.search(word)
+        }
     }
 
     // 左列最下面一行按 ↓ 直接进入结果行（结果行在右下方，不在默认的焦点搜索方向上）
     val downToResults = Modifier.focusProperties {
-        if (showResults && cards.isNotEmpty()) down = resultsRequester
+        if (showPreview && preview.items.isNotEmpty()) down = resultsRequester
     }
 
-    // 初始焦点「A」；从详情页 / 完整结果页返回时回到结果行
+    // 初始焦点「A」；从详情页、完整结果返回时回到结果行
     LaunchedEffect(Unit) {
         withFrameNanos { }
-        val restored = lastArea == TvFocusArea.Results && showResults && cards.isNotEmpty() && resultsRequester.tryFocus()
-        if (!restored) keyRequester.tryFocus()
+        val restored = lastArea == TvFocusArea.Results && showPreview && preview.items.isNotEmpty() &&
+            resultsRequester.tryRequestFocus()
+        if (!restored) keyRequester.tryRequestFocus()
     }
 
     // ---------- 左列：搜索框 + 键盘 + 语音 ----------
@@ -223,7 +210,7 @@ private fun SearchTvInput(
         TvQueryField(
             keyword = keyword,
             onKeywordChange = { state.input.keyword = it },
-            onSearch = { keyword.trim().takeIf { it.isNotEmpty() }?.let(pick) },
+            onSearch = { pick(keyword) },
             modifier = Modifier.focusRequester(imeRequester),
         )
         Column(
@@ -270,14 +257,13 @@ private fun SearchTvInput(
             // 聚焦搜索框会拉起系统输入法；保留屏幕键盘给没有输入法的盒子
             TvKey(
                 text = stringResource(R.string.search_tv_ime),
-                onClick = { imeRequester.tryFocus() },
+                onClick = { imeRequester.tryRequestFocus() },
                 modifier = Modifier.weight(1f),
             )
         }
-        // 输入完按 ↓ 到这里：确认直接打开全屏结果
         BvButton(
             text = stringResource(R.string.search_tv_search),
-            onClick = { keyword.trim().takeIf { it.isNotEmpty() }?.let(pick) },
+            onClick = { pick(keyword) },
             modifier = Modifier
                 .fillMaxWidth()
                 .then(if (voiceAvailable) Modifier else downToResults),
@@ -302,14 +288,7 @@ private fun SearchTvInput(
         }
     }
 
-    // ---------- 中列：联想（无输入时为搜索历史，可删单条 / 一键清空） ----------
-    val showHistory = keyword.isBlank()
-    val historyItems = if (showHistory) histories.take(TvHistoryItems) else emptyList()
-    val middleItems = if (showHistory) {
-        emptyList()
-    } else {
-        (state.input.matchedSearchHistories.map { it.keyword } + state.input.suggests).distinct()
-    }.take(TvColumnItems)
+    // ---------- 中列：直达项和联想；没输入时是搜过的 ----------
     Column(
         Modifier
             .padding(start = 430.dp, top = 27.dp)
@@ -319,76 +298,23 @@ private fun SearchTvInput(
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Text(
-            stringResource(if (showHistory) R.string.search_tv_history else R.string.search_tv_suggest),
+            stringResource(if (keyword.isBlank()) R.string.search_history else R.string.search_tv_suggest),
             modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 8.dp),
             style = BvType.Eyebrow,
             color = MaterialTheme.colorScheme.primary,
         )
-        historyItems.forEachIndexed { index, history ->
-            BvListItem(
-                title = history.keyword,
-                onClick = { pick(history.keyword) },
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 9.dp),
-                titleStyle = BvType.CardTitle,
-                modifier = Modifier
-                    .then(if (index == 0) Modifier.focusRequester(historyFocusRequester) else Modifier)
-                    // 菜单键删单条：没输入时根部那个「打开全屏结果」不消费菜单键，事件能落到这里
-                    .onBvKey { key ->
-                        if (key == BvKey.Menu) {
-                            deleteTarget = history
-                            true
-                        } else {
-                            false
-                        }
-                    },
-            )
+        if (keyword.isBlank()) {
+            TvHistory(state, onPick = pick, onEmpty = { keyRequester.tryRequestFocus() })
+        } else {
+            val targets = remember(keyword) { searchTargets(keyword) }
+            targets.forEach { target ->
+                TvColumnItem(target.label(), icon = target.icon) { actions.openTarget(target) }
+            }
+            (state.input.matchedSearchHistories.map { it.keyword } + state.input.suggests)
+                .distinct()
+                .take(TvColumnItems - targets.size)
+                .forEach { word -> TvColumnItem(word) { pick(word) } }
         }
-        if (showHistory && histories.isNotEmpty()) {
-            BvListItem(
-                title = stringResource(R.string.search_tv_history_clear),
-                subtitle = stringResource(R.string.search_tv_history_menu_hint),
-                onClick = { confirmClear = true },
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 9.dp),
-                titleStyle = BvType.CardTitle,
-                leading = {
-                    Icon(
-                        painterResource(R.drawable.ic_delete_sweep_24),
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                        tint = MaterialTheme.colorScheme.error,
-                    )
-                },
-            )
-        }
-        middleItems.forEach { word ->
-            BvListItem(
-                title = word,
-                onClick = { pick(word) },
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 9.dp),
-                titleStyle = BvType.CardTitle,
-            )
-        }
-    }
-    if (confirmClear) {
-        SearchHistoryClearDialog(
-            onDismiss = { confirmClear = false },
-            onConfirm = {
-                confirmClear = false
-                pendingRefocus = true
-                state.input.deleteAllSearchHistories()
-            },
-        )
-    }
-    deleteTarget?.let { history ->
-        SearchHistoryDeleteDialog(
-            keyword = history.keyword,
-            onDismiss = { deleteTarget = null },
-            onConfirm = {
-                deleteTarget = null
-                pendingRefocus = true
-                state.input.deleteSearchHistory(history)
-            },
-        )
     }
 
     // ---------- 右列：热搜 ----------
@@ -401,7 +327,7 @@ private fun SearchTvInput(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text(
-            stringResource(R.string.search_tv_hot),
+            stringResource(R.string.search_hot),
             style = BvType.Eyebrow,
             color = MaterialTheme.colorScheme.primary,
         )
@@ -415,81 +341,94 @@ private fun SearchTvInput(
         }
     }
 
-    // ---------- 结果行 (430, 330) ----------
-    if (showResults) {
-        Column(
+    // ---------- 结果行 ----------
+    if (!showPreview) return
+    Column(
+        Modifier
+            .padding(start = 430.dp, top = 330.dp)
+            .fillMaxWidth()
+    ) {
+        Row(
             Modifier
-                .padding(start = 430.dp, top = 330.dp)
                 .fillMaxWidth()
+                .padding(start = 4.dp, end = 48.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(start = 4.dp, end = 48.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    stringResource(R.string.search_results_for, state.submitted),
-                    modifier = Modifier.weight(1f),
-                    style = BvType.Section,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                // 排序 / 时长 / 分区筛选：原来只有菜单键进的「完整结果」页里有，结果行旁边也放一个
+            Text(
+                stringResource(R.string.search_results_for, state.submitted),
+                modifier = Modifier.weight(1f),
+                style = BvType.Section,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (filters != null && state.type == previewType) {
                 BvButton(
-                    text = stringResource(R.string.search_filter_title),
-                    onClick = onFilter,
+                    text = stringResource(R.string.common_filter),
+                    onClick = filters.open,
                     style = BvButtonStyle.Tonal,
-                    icon = painterResource(R.drawable.ic_tune_24),
-                    height = 40.dp,
-                )
-                BvButton(
-                    text = stringResource(R.string.search_tv_open_full),
-                    onClick = onEnterFull,
-                    style = BvButtonStyle.Tonal,
+                    icon = painterResource(R.drawable.ic_filter_list_24),
                     height = 40.dp,
                 )
             }
-            when {
-                cards.isEmpty() && state.isLoading(SearchType.Video) -> Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .height(150.dp),
-                    contentAlignment = Alignment.Center,
-                ) { LoadingIndicator() }
+            BvButton(
+                text = stringResource(R.string.search_tv_open_full),
+                onClick = { pick(state.submitted) },
+                style = BvButtonStyle.Tonal,
+                height = 40.dp,
+            )
+        }
+        when {
+            preview.items.isEmpty() && preview.loading -> Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(150.dp),
+                contentAlignment = Alignment.Center,
+            ) { LoadingIndicator() }
 
-                cards.isEmpty() -> Text(
-                    stringResource(R.string.search_no_result),
-                    modifier = Modifier.padding(start = 4.dp, top = 24.dp),
+            preview.items.isEmpty() -> Row(
+                Modifier.padding(start = 4.dp, top = 20.dp, end = 48.dp),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    preview.error?.let { searchErrorText(it) } ?: stringResource(R.string.search_no_result),
+                    modifier = Modifier.weight(1f, fill = false),
                     style = BvType.Body,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                if (preview.error != null) {
+                    BvButton(
+                        text = stringResource(R.string.common_retry),
+                        onClick = { state.result.retry(previewType) },
+                        style = BvButtonStyle.Tonal,
+                    )
+                }
+            }
 
-                else -> {
-                    rowState.OnNearEnd { state.loadMore(SearchType.Video) }
-                    TvRowPivot {
-                        LazyRow(
-                            state = rowState,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .focusRequester(resultsRequester)
-                                .focusRestorer()
-                                .focusGroup()
-                                .onFocusChanged { if (it.hasFocus) onArea(TvFocusArea.Results) },
-                            contentPadding = PaddingValues(start = 4.dp, top = 12.dp, end = 48.dp, bottom = 12.dp),
-                            horizontalArrangement = Arrangement.spacedBy(16.dp),
-                        ) {
-                            items(cards.size, key = { index -> safeLazyKey(cards[index].avid, index) }, contentType = { "video" }) { index ->
-                                val card = cards[index]
-                                VideoCard(
-                                    data = card,
-                                    onClick = { openers.video(card) },
-                                    width = 180.dp,
-                                    showMeta = false,
-                                )
-                            }
+            else -> {
+                val rowState = rememberLazyListState()
+                rowState.LoadMoreEffect { state.result.loadMore(previewType) }
+                TvRowPivot {
+                    LazyRow(
+                        state = rowState,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .focusRequester(resultsRequester)
+                            .focusRestorer()
+                            .focusGroup()
+                            .onFocusChanged { if (it.hasFocus) onArea(TvFocusArea.Results) },
+                        contentPadding = PaddingValues(start = 4.dp, top = 12.dp, end = 48.dp, bottom = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
+                        itemsIndexed(preview.items, key = { index, item -> safeLazyKey(item.key, index) }) { _, item ->
+                            SearchItemView(
+                                item = item,
+                                actions = actions,
+                                style = SearchItemStyle.Tv,
+                                width = if (state.pureMode) 300.dp else 180.dp,
+                            )
                         }
                     }
                 }
@@ -498,68 +437,171 @@ private fun SearchTvInput(
     }
 }
 
-/**
- * 「完整结果」页（菜单键打开）：顶部分类标签（聚焦即选中，初始焦点在当前分类）+ 平板布局的电视版网格。
- */
+/** 中列里的一行。 */
 @Composable
-private fun SearchTvFull(
+private fun TvColumnItem(text: String, modifier: Modifier = Modifier, icon: Int? = null, onClick: () -> Unit) {
+    BvListItem(
+        title = text,
+        onClick = onClick,
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 9.dp),
+        titleStyle = BvType.CardTitle,
+        modifier = modifier,
+        leading = if (icon != null) {
+            { Icon(painterResource(icon), contentDescription = null, modifier = Modifier.size(18.dp)) }
+        } else null,
+    )
+}
+
+/** 搜过的词：确认键搜，长按确认键删；最后一行打开历史设置。 */
+@Composable
+private fun TvHistory(state: SearchUiState, onPick: (String) -> Unit, onEmpty: () -> Unit) {
+    val histories = state.input.searchHistories
+    val delete = rememberHistoryDeleter(state)
+    val tools = rememberSearchHistoryTools(state)
+    var menuOf by remember { mutableStateOf<SearchHistoryDB?>(null) }
+    var showSettings by remember { mutableStateOf(false) }
+    val firstRequester = remember { FocusRequester() }
+    // 删除是异步写库，列表真正变短后再把焦点还给中列，全删光了就回键盘
+    var refocus by remember { mutableStateOf(false) }
+    LaunchedEffect(histories.size) {
+        if (!refocus) return@LaunchedEffect
+        refocus = false
+        if (histories.isEmpty()) onEmpty() else firstRequester.focusSoon()
+    }
+    histories.take(TvHistoryItems).forEachIndexed { index, history ->
+        TvColumnItem(
+            text = history.keyword,
+            modifier = Modifier
+                .then(if (index == 0) Modifier.focusRequester(firstRequester) else Modifier)
+                .onBvKey { key ->
+                    if (key == BvKey.CenterLong || key == BvKey.Menu) {
+                        menuOf = history
+                        true
+                    } else {
+                        false
+                    }
+                },
+        ) { onPick(history.keyword) }
+    }
+    TvColumnItem(stringResource(R.string.search_history_settings), icon = R.drawable.ic_tune_24) { showSettings = true }
+
+    menuOf?.let { history ->
+        BvActionMenu(
+            title = history.keyword,
+            onDismiss = { menuOf = null },
+            actions = listOf(
+                BvAction(stringResource(R.string.search_history_delete), R.drawable.ic_delete_outline_24, danger = true) {
+                    refocus = true
+                    delete(history)
+                },
+            ),
+        )
+    }
+    // 问要不要清空时先收起来，答完再回来，焦点就不会停在已经没了的那一行上
+    if (showSettings && !tools.confirmClear) {
+        BvOverlay(onDismiss = { showSettings = false }) {
+            BvOverlayHeader(
+                stringResource(R.string.search_history_settings),
+                subtitle = stringResource(R.string.search_history_count, state.input.historyCount),
+            )
+            SearchHistorySettings(state, tools)
+        }
+    }
+}
+
+/** 完整结果：分类（聚焦即选中）、筛选条、网格。最左边再按左键回到输入页。 */
+@Composable
+private fun SearchTvResults(
     state: SearchUiState,
-    follow: FollowState,
-    openers: SearchOpeners,
-    onFilter: () -> Unit,
+    actions: SearchActions,
+    filters: SearchFilterUi?,
+    onBackToInput: () -> Unit,
 ) {
     val chipRequester = remember { FocusRequester() }
-    LaunchedEffect(Unit) {
+    var hasFocus by remember { mutableStateOf(false) }
+    // 进来时焦点在当前分类；从卡片菜单里改了筛选，那张卡没了，焦点也回到这里
+    LaunchedEffect(state.result.filters) {
         withFrameNanos { }
-        chipRequester.tryFocus()
+        if (!hasFocus) chipRequester.focusSoon()
     }
-    Column(Modifier.fillMaxSize()) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(start = 96.dp, end = 48.dp, top = 27.dp),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            SearchCategoryChips(
-                selected = state.category,
-                onSelect = { state.category = it },
-                selectOnFocus = true,
-                selectedRequester = chipRequester,
-                large = true,
+    val menuExtra = if (filters == null) emptyList() else {
+        listOf(BvAction(stringResource(R.string.common_filter), R.drawable.ic_filter_list_24) { filters.open() })
+    }
+    Box(
+        Modifier
+            .fillMaxSize()
+            .onFocusChanged { hasFocus = it.hasFocus }
+            .focusProperties {
+                onExit = {
+                    if (requestedFocusDirection == FocusDirection.Left) {
+                        cancelFocusChange()
+                        onBackToInput()
+                    }
+                }
+            }
+            .focusGroup()
+    ) {
+        Column(Modifier.fillMaxSize()) {
+            Row(
+                Modifier.padding(start = 96.dp, end = 48.dp, top = 24.dp, bottom = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.Bottom,
+            ) {
+                Text(
+                    stringResource(R.string.search_tv_keyword, state.submitted),
+                    modifier = Modifier.weight(1f, fill = false),
+                    style = BvType.PageTitle,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                state.section.total?.let { total ->
+                    Text(
+                        stringResource(R.string.search_result_total, total),
+                        modifier = Modifier.padding(bottom = 4.dp),
+                        style = BvType.Body,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            if (state.categories.size > 1) {
+                SearchCategoryChips(
+                    state = state,
+                    contentPadding = PaddingValues(start = 96.dp, end = 48.dp, top = 4.dp, bottom = 4.dp),
+                    selectOnFocus = true,
+                    selectedRequester = chipRequester,
+                    large = true,
+                )
+            }
+            SearchSubBar(
+                state,
+                filters,
+                Modifier
+                    .padding(start = 96.dp, end = 48.dp, top = 6.dp)
+                    // 纯净模式只有一类，没有分类那一行，初始焦点放在筛选条
+                    .then(if (state.categories.size > 1) Modifier else Modifier.focusRequester(chipRequester)),
             )
-            Text(
-                stringResource(R.string.search_results_for, state.submitted),
-                modifier = Modifier.weight(1f),
-                style = BvType.Section,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            BvButton(
-                text = stringResource(R.string.search_filter_title),
-                onClick = onFilter,
-                style = BvButtonStyle.Tonal,
-                icon = painterResource(R.drawable.ic_tune_24),
-                height = 44.dp,
+            SearchResultsGrid(
+                state = state,
+                actions = actions,
+                tv = true,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+                contentPadding = PaddingValues(start = 96.dp, end = 48.dp, top = 16.dp, bottom = 56.dp),
+                menuExtra = menuExtra,
             )
         }
-        SearchResultsPane(
-            state = state,
-            follow = follow,
-            openers = openers,
-            tv = true,
-            onFilter = onFilter,
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth(),
-            contentPadding = PaddingValues(start = 96.dp, end = 48.dp, top = 16.dp, bottom = 27.dp),
-        )
+        if (filters != null) {
+            BvTvHints(stringResource(R.string.search_tv_hint_back), stringResource(R.string.search_tv_hint_filter))
+        } else {
+            BvTvHints(stringResource(R.string.search_tv_hint_back), stringResource(R.string.search_tv_hint_menu))
+        }
     }
 }
 
 /**
- * 电视搜索框（原型 `.m-search` 高 52，surfaceContainerHighest）：可聚焦的 [BasicTextField]，
+ * 电视搜索框：可聚焦的 [BasicTextField]，
  * 聚焦时拉起系统 TV 输入法；屏幕键盘输入仍写回同一个 keyword。
  */
 @Composable
@@ -624,7 +666,7 @@ private fun TvQueryField(
     }
 }
 
-/** 键盘键（原型 `.m-key`）：高 34，圆角 10，surfaceContainerHigh，14sp SemiBold 等宽；聚焦放大 + 描边 + inverseSurface。 */
+/** 键盘键：高 34，圆角 10，surfaceContainerHigh，14sp SemiBold 等宽；聚焦放大 + 描边 + inverseSurface。 */
 @Composable
 private fun TvKey(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val interaction = remember { MutableInteractionSource() }
@@ -656,7 +698,7 @@ private fun TvKey(text: String, onClick: () -> Unit, modifier: Modifier = Modifi
     }
 }
 
-/** 语音按钮（原型 `.m-btn.t`，内容左对齐）：高 40，全圆角，secondaryContainer，Mic 20 + 14sp SemiBold。 */
+/** 语音按钮：高 40，全圆角，secondaryContainer，Mic 20 + 14sp SemiBold。 */
 @Composable
 private fun TvWideButton(icon: Painter, text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val interaction = remember { MutableInteractionSource() }

@@ -3,22 +3,25 @@ package com.github.mytv.bv.ui.feature.search
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -35,614 +38,427 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.navigation.NavController
-import dev.aaa1115910.biliapi.entity.ApiType
-import dev.aaa1115910.biliapi.repositories.SearchType
-import dev.aaa1115910.biliapi.repositories.UserRepository
 import com.github.mytv.bv.appui.R
-import com.github.mytv.bv.entity.carddata.VideoCardData
+import com.github.mytv.bv.ui.designsystem.component.BvAction
 import com.github.mytv.bv.ui.designsystem.component.BvAvatar
 import com.github.mytv.bv.ui.designsystem.component.BvButton
 import com.github.mytv.bv.ui.designsystem.component.BvButtonStyle
 import com.github.mytv.bv.ui.designsystem.component.BvChip
-import com.github.mytv.bv.ui.designsystem.component.BvListItem
 import com.github.mytv.bv.ui.designsystem.component.CardFrame
 import com.github.mytv.bv.ui.designsystem.component.FullPageLoading
 import com.github.mytv.bv.ui.designsystem.component.LoadMoreIndicator
 import com.github.mytv.bv.ui.designsystem.component.PageMessage
-import com.github.mytv.bv.ui.designsystem.component.PosterCard
 import com.github.mytv.bv.ui.designsystem.component.SectionHeader
-import com.github.mytv.bv.ui.designsystem.component.VideoCard
-import com.github.mytv.bv.ui.designsystem.component.VideoRow
 import com.github.mytv.bv.ui.designsystem.component.safeLazyKey
 import com.github.mytv.bv.ui.designsystem.focus.TvColumnPivot
 import com.github.mytv.bv.ui.designsystem.focus.TvRowPivot
 import com.github.mytv.bv.ui.designsystem.focus.bvFocus
 import com.github.mytv.bv.ui.designsystem.theme.BvType
-import com.github.mytv.bv.ui.navigation.SeasonRoute
-import com.github.mytv.bv.ui.navigation.SpaceRoute
-import com.github.mytv.bv.ui.navigation.openVideo
-import com.github.mytv.bv.ui.puremode.LocalPureMode
+import com.github.mytv.bv.ui.feature.home.LoadMoreEffect
+import com.github.mytv.bv.ui.feature.live.LiveBadge
+import com.github.mytv.bv.ui.feature.space.FollowButton
+import com.github.mytv.bv.ui.navigation.userMessage
+import com.github.mytv.bv.viewmodel.search.SearchFilters
+import dev.aaa1115910.biliapi.entity.search.SearchItem
+import dev.aaa1115910.biliapi.entity.user.SpaceVideoSort
+import dev.aaa1115910.biliapi.http.entity.BiliApiException
+import dev.aaa1115910.biliapi.http.entity.BiliErrorKind
+import dev.aaa1115910.biliapi.repositories.SearchType
+import dev.aaa1115910.biliapi.repositories.SpaceRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.koin.compose.koinInject
 
-/** 综合结果里排在「影视」块前面的视频个数（平板 / 电视 4 列 × 2 行）。 */
-private const val AllLeadingVideos = 8
+// ---------- 分类 ----------
 
-/** 打开结果：视频 → 详情（openVideo），番剧 / 影视 → SeasonRoute，UP 主 → SpaceRoute。 */
-internal class SearchOpeners(
-    val video: (VideoCardData) -> Unit,
-    val pgc: (PgcItem) -> Unit,
-    val user: (UserItem) -> Unit,
-    val aid: (Long) -> Unit,
-)
+private fun countText(count: Int): String = if (count > 99) "99+" else count.toString()
 
-@Composable
-internal fun rememberSearchOpeners(nav: NavController, state: SearchUiState): SearchOpeners =
-    remember(nav, state) {
-        // 打开结果时把关键词记入历史（电视实时结果不经过「提交」）
-        val record: () -> Unit = { if (state.submitted.isNotEmpty()) state.input.addSearchHistory(state.submitted) }
-        SearchOpeners(
-            video = { record(); nav.openVideo(it) },
-            pgc = { record(); nav.navigate(SeasonRoute(seasonId = it.seasonId)) },
-            user = { record(); nav.navigate(SpaceRoute(it.mid)) },
-            aid = { record(); nav.openVideo(it) },
-        )
-    }
-
-/** 分类标签行：综合 视频 番剧 影视 UP 主。电视上聚焦即选中。纯净模式只有「UP 主」一类，不显示标签。 */
+/** 结果分类，后面跟着各类的数量。电视上聚焦即选中。只有一类时不显示。 */
 @Composable
 internal fun SearchCategoryChips(
-    selected: SearchCategory,
-    onSelect: (SearchCategory) -> Unit,
+    state: SearchUiState,
     modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(0.dp),
     selectOnFocus: Boolean = false,
     selectedRequester: FocusRequester? = null,
     large: Boolean = false,
 ) {
-    val pureMode = LocalPureMode.current.enabled
-    if (pureMode) return
+    if (state.categories.size <= 1) return
     Row(
         modifier
+            .horizontalScroll(rememberScrollState())
+            .padding(contentPadding)
             .focusRestorer()
             .focusGroup(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        SearchCategory.entries.forEach { category ->
-            val isSelected = category == selected
+        state.categories.forEach { category ->
+            val selected = category == state.category
+            val label = stringResource(category.label)
+            val count = state.countOf(category)
             BvChip(
-                text = stringResource(category.label),
-                selected = isSelected,
-                onClick = { onSelect(category) },
+                text = if (count == null) label else "$label ${countText(count)}",
+                selected = selected,
+                onClick = { state.category = category },
+                modifier = if (selected && selectedRequester != null) Modifier.focusRequester(selectedRequester) else Modifier,
                 selectOnFocus = selectOnFocus,
-                modifier = if (isSelected && selectedRequester != null) Modifier.focusRequester(selectedRequester) else Modifier,
-                contentPadding = if (large) PaddingValues(horizontal = 22.dp, vertical = 12.dp) else PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                contentPadding = if (large) PaddingValues(horizontal = 18.dp, vertical = 11.dp) else PaddingValues(horizontal = 14.dp, vertical = 6.dp),
                 textStyle = if (large) BvType.Body.copy(fontWeight = FontWeight.SemiBold) else BvType.Small.copy(fontWeight = FontWeight.Medium),
             )
         }
     }
 }
 
-/** 番剧 / 影视的 Meta：「番剧 · 9.6 分」。 */
+/** 分类下面一行：「直播」分直播间和主播，能筛选的类型是筛选条，其余没有。 */
 @Composable
-internal fun pgcMeta(item: PgcItem): String {
-    val type = stringResource(if (item.bangumi) R.string.search_category_bangumi else R.string.search_category_ft)
-    return if (item.rating != null) stringResource(R.string.search_pgc_meta_rating, type, item.rating) else type
-}
-
-/**
- * 番剧 / 影视横向卡（原型 searchTablet 影视块）：Row(padding 12, 圆角 20, surfaceContainerLow, spacedBy 14)：
- * PosterCard(96) + Column(spacedBy 6)(标题 Bold + Meta + 「▶ 立即观看」高 34)。
- */
-@Composable
-internal fun PgcWideCard(item: PgcItem, onOpen: () -> Unit, modifier: Modifier = Modifier) {
-    Row(
-        modifier
-            .background(MaterialTheme.colorScheme.surfaceContainerLow, RoundedCornerShape(20.dp))
-            .padding(12.dp),
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        PosterCard(
-            title = item.title,
-            cover = item.cover,
-            onClick = onOpen,
-            width = 96.dp,
-            rating = item.rating,
-        )
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(
-                item.title,
-                style = BvType.Body.copy(fontWeight = FontWeight.Bold),
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                pgcMeta(item),
-                style = BvType.Meta,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            BvButton(
-                text = stringResource(R.string.search_watch_now),
-                onClick = onOpen,
-                modifier = Modifier.padding(top = 8.dp),
-                icon = painterResource(R.drawable.ic_play_arrow_24),
-                height = 34.dp,
-            )
-        }
-    }
-}
-
-/** 关注按钮（原型「+ 关注」）。未登录时不显示。 */
-@Composable
-internal fun FollowButton(mid: Long, follow: FollowState, modifier: Modifier = Modifier) {
-    LaunchedEffect(mid) { follow.ensure(mid) }
-    if (!follow.available) return
-    val followed = follow.followed(mid)
-    BvButton(
-        text = stringResource(if (followed) R.string.search_following else R.string.search_follow),
-        onClick = { follow.toggle(mid) },
-        modifier = modifier,
-        style = if (followed) BvButtonStyle.Tonal else BvButtonStyle.Filled,
-        icon = if (followed) painterResource(R.drawable.ic_check_24) else painterResource(R.drawable.ic_add_24),
-    )
-}
-
-/** UP 主结果行：BvListItem（头像 + 名字 + 签名）+ 关注按钮。 */
-@Composable
-internal fun UserResultItem(
-    user: UserItem,
-    follow: FollowState,
-    onOpen: () -> Unit,
+internal fun SearchSubBar(
+    state: SearchUiState,
+    filters: SearchFilterUi?,
     modifier: Modifier = Modifier,
-    contentPadding: PaddingValues = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+    showFilters: Boolean = true,
 ) {
-    BvListItem(
-        title = user.name,
-        modifier = modifier,
-        subtitle = user.sign.ifBlank { null },
-        onClick = onOpen,
-        contentPadding = contentPadding,
-        leading = { BvAvatar(url = user.avatar, size = 44.dp, fallbackText = user.name) },
-        trailing = { FollowButton(user.mid, follow) },
-    )
-}
-
-/**
- * 「综合」第一块：最匹配的 UP 主卡（原型 searchTablet）：Row(padding 16, 圆角 24, surfaceContainer, spacedBy 16)：
- * 头像 72 + Column(名字 16sp Bold + Meta) + 「+ 关注」+ 3 个最新视频封面（120 宽 16:10）。
- * 搜索接口只返回名字、头像、签名，所以 Meta 显示签名；最新视频用 UP 主空间接口取前 3 个。
- */
-@Composable
-internal fun UpHeroCard(
-    user: UserItem,
-    follow: FollowState,
-    apiType: ApiType,
-    onOpen: () -> Unit,
-    onOpenVideo: (Long) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val userRepository: UserRepository = koinInject()
-    var covers by remember(user.mid) { mutableStateOf<List<Pair<Long, String>>>(emptyList()) }
-    LaunchedEffect(user.mid) {
-        covers = withContext(Dispatchers.IO) {
-            runCatching {
-                userRepository.getSpaceVideos(mid = user.mid, preferApiType = apiType)
-                    .videos.take(3).map { it.aid to it.cover }
-            }.getOrDefault(emptyList())
-        }
-    }
-    Row(
-        modifier
-            .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.surfaceContainer, RoundedCornerShape(24.dp))
-            .padding(16.dp),
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+    if (state.category == SearchCategory.Live) {
         Row(
-            Modifier
-                .weight(1f)
-                .bvFocus(scale = 1.04f, corner = 20.dp)
-                .clip(RoundedCornerShape(20.dp))
-                .clickable(onClick = onOpen),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
+            modifier
+                .focusRestorer()
+                .focusGroup(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            BvAvatar(url = user.avatar, size = 72.dp, fallbackText = user.name)
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    user.name,
-                    style = BvType.Title,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+            listOf(
+                Triple(false, R.string.search_live_rooms, SearchType.LiveRoom),
+                Triple(true, R.string.search_live_anchors, SearchType.Anchor),
+            ).forEach { (anchors, label, type) ->
+                val text = stringResource(label)
+                val count = state.result.countOf(type)
+                BvChip(
+                    text = if (count == null) text else "$text ${countText(count)}",
+                    selected = state.showAnchors == anchors,
+                    onClick = { state.showAnchors = anchors },
                 )
-                if (user.sign.isNotBlank()) {
-                    Text(
-                        user.sign,
-                        style = BvType.Meta,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
             }
         }
-        FollowButton(user.mid, follow)
-        if (covers.isNotEmpty()) {
-            Row(
-                Modifier
-                    .focusRestorer()
-                    .focusGroup(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                covers.forEach { (aid, cover) ->
-                    CardFrame(
-                        cover = cover,
-                        aspectRatio = 16f / 10f,
-                        onClick = { onOpenVideo(aid) },
-                        width = 120.dp,
-                    ) {}
-                }
-            }
-        }
+    } else if (filters != null && showFilters) {
+        SearchFilterBar(filters, modifier)
     }
 }
 
-/** 列表为空时：加载中显示整页加载，否则显示「没有找到相关结果」+ 重试。 */
+// ---------- 状态 ----------
+
+/** 风控和普通失败分开说，不能写成「没有结果」。 */
 @Composable
-private fun EmptyResult(loading: Boolean, onRetry: () -> Unit, modifier: Modifier = Modifier) {
+internal fun searchErrorText(error: Throwable): String {
+    val blocked = error is BiliApiException && (error.vVoucher != null ||
+        error.kind == BiliErrorKind.Captcha || error.kind == BiliErrorKind.RateLimited)
+    return if (blocked) stringResource(R.string.search_risk_control) else error.userMessage()
+}
+
+/** 列表最后一行：还在取，或者接着取失败了。 */
+@Composable
+private fun ResultsFooter(loading: Boolean, error: Throwable?, onRetry: () -> Unit) {
     if (loading) {
-        FullPageLoading(modifier)
-    } else {
-        PageMessage(message = stringResource(R.string.search_no_result), modifier = modifier, onRetry = onRetry)
-    }
-}
-
-// ---------- 平板 / 电视「完整结果」：网格 ----------
-
-/**
- * 平板结果区与电视「完整结果」页共用的网格（原型 searchTablet）：
- * 综合 = 匹配的 UP 主卡 + 「视频」(排序) 4 列 + 「影视」横向卡行 + 其余视频；
- * 视频 = 4 列；番剧 / 影视 = 横向卡（电视为 6 列海报）；UP 主 = 列表项网格。
- */
-@Composable
-internal fun SearchResultsPane(
-    state: SearchUiState,
-    follow: FollowState,
-    openers: SearchOpeners,
-    tv: Boolean,
-    onFilter: () -> Unit,
-    modifier: Modifier = Modifier,
-    contentPadding: PaddingValues = PaddingValues(0.dp),
-    spacing: Dp = if (tv) 18.dp else 16.dp,
-) {
-    val category = state.category
-    key(state.submitted, category) {
-        when (category) {
-            SearchCategory.All -> AllResultsGrid(state, follow, openers, tv, onFilter, modifier, contentPadding, spacing)
-            SearchCategory.Video -> VideoResultsGrid(state, openers, tv, onFilter, modifier, contentPadding, spacing)
-            SearchCategory.Bangumi, SearchCategory.Ft -> PgcResultsGrid(state, openers, tv, category, modifier, contentPadding, spacing)
-            SearchCategory.User -> UserResultsGrid(state, follow, openers, tv, modifier, contentPadding, spacing)
+        LoadMoreIndicator()
+    } else if (error != null) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .padding(vertical = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                searchErrorText(error),
+                style = BvType.Small,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+            BvButton(stringResource(R.string.common_retry), onRetry, style = BvButtonStyle.Tonal)
         }
     }
 }
 
-/** 「视频」区块标题：右侧「按播放量 ›」，点击打开筛选。电视上顶部有大号「筛选」按钮，不再显示这个小入口。 */
-@Composable
-private fun VideoSectionHeader(
-    state: SearchUiState,
-    onFilter: () -> Unit,
-    modifier: Modifier = Modifier,
-    showAction: Boolean = true,
+/** 正在看的这一类要显示什么。「综合」最前面带上最匹配的 UP 主、番剧和影视。 */
+private class ShownResults(
+    val user: SearchItem.User?,
+    val pgcs: List<SearchItem.Pgc>,
+    val items: List<SearchItem>,
+    val loading: Boolean,
+    val error: Throwable?,
 ) {
-    SectionHeader(
-        title = stringResource(R.string.search_section_video),
-        modifier = modifier,
-        action = if (showAction) stringResource(R.string.search_sort_action, stringResource(state.result.selectedOrder.labelRes())) else null,
-        onAction = if (showAction) onFilter else null,
+    val isEmpty: Boolean get() = user == null && pgcs.isEmpty() && items.isEmpty()
+
+    /** 单列时从上到下的顺序，番剧影视只放前两部 */
+    fun rows(): List<SearchItem> = listOfNotNull(user) + pgcs.take(2) + items
+}
+
+private fun SearchUiState.shown(): ShownResults {
+    val main = section
+    if (category != SearchCategory.All || result.filters != SearchFilters()) {
+        return ShownResults(null, emptyList(), main.items, main.loading, main.error)
+    }
+    val bangumi = result.section(SearchType.Bangumi)
+    val cinema = result.section(SearchType.Cinema)
+    return ShownResults(
+        user = result.section(SearchType.User).items.firstOrNull() as? SearchItem.User,
+        pgcs = (bangumi.items + cinema.items).filterIsInstance<SearchItem.Pgc>(),
+        items = main.items,
+        loading = main.loading || (main.items.isEmpty() && (bangumi.loading || cinema.loading)),
+        error = main.error,
     )
 }
 
-@Composable
-private fun gridModifier(modifier: Modifier, tv: Boolean): Modifier =
-    if (tv) modifier.focusRestorer().focusGroup() else modifier
+/** 单列结果里从上到下有哪些。 */
+internal fun SearchUiState.resultRows(): List<SearchItem> = shown().rows()
 
+/** 一条结果都没有时占住整块。 */
 @Composable
-private fun AllResultsGrid(
-    state: SearchUiState,
-    follow: FollowState,
-    openers: SearchOpeners,
-    tv: Boolean,
-    onFilter: () -> Unit,
-    modifier: Modifier,
-    contentPadding: PaddingValues,
-    spacing: Dp,
-) {
-    val loading = state.isLoading(SearchCategory.All)
-    val videos = state.videoCards()
-    val bangumi = state.bangumiItems()
-    val ft = state.ftItems()
-    val pgcs = remember(bangumi, ft) { bangumi + ft }
-    val users = state.userItems()
-    if (videos.isEmpty() && pgcs.isEmpty() && users.isEmpty()) {
-        EmptyResult(loading, onRetry = { state.refresh() }, modifier)
-        return
-    }
-    val gridState = rememberLazyGridState()
-    gridState.OnNearEnd { if (videos.isNotEmpty()) state.loadMore(SearchType.Video) }
-    val videoLoading = state.isLoading(SearchType.Video)
-    TvColumnPivot {
-        LazyVerticalGrid(
-            columns = GridCells.Fixed(4),
-            state = gridState,
-            modifier = gridModifier(modifier, tv),
-            contentPadding = contentPadding,
-            horizontalArrangement = Arrangement.spacedBy(spacing),
-            verticalArrangement = Arrangement.spacedBy(spacing),
-        ) {
-            users.firstOrNull()?.let { user ->
-                item(key = "up", span = { GridItemSpan(maxLineSpan) }, contentType = "up") {
-                    UpHeroCard(
-                        user = user,
-                        follow = follow,
-                        apiType = state.apiType,
-                        onOpen = { openers.user(user) },
-                        onOpenVideo = openers.aid,
-                    )
-                }
-            }
-            if (videos.isNotEmpty()) {
-                item(key = "videoHeader", span = { GridItemSpan(maxLineSpan) }, contentType = "header") {
-                    VideoSectionHeader(state, onFilter, showAction = !tv)
-                }
-            }
-            val leading = videos.take(AllLeadingVideos)
-            items(leading.size, key = { index -> safeLazyKey(leading[index].avid, index) }, contentType = { "video" }) { index ->
-                val card = leading[index]
-                VideoCard(data = card, onClick = { openers.video(card) }, showStats = true)
-            }
-            if (pgcs.isNotEmpty()) {
-                item(key = "pgcHeader", span = { GridItemSpan(maxLineSpan) }, contentType = "header") {
-                    SectionHeader(title = stringResource(R.string.search_section_pgc))
-                }
-                item(key = "pgcRow", span = { GridItemSpan(maxLineSpan) }, contentType = "pgcRow") {
-                    TvRowPivot {
-                        LazyRow(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .focusRestorer()
-                                .focusGroup(),
-                            horizontalArrangement = Arrangement.spacedBy(16.dp),
-                        ) {
-                            itemsIndexed(
-                                items = pgcs,
-                                key = { index, item -> safeLazyKey(index, item.bangumi, item.seasonId) },
-                                contentType = { _, _ -> "pgc" },
-                            ) { _, item ->
-                                PgcWideCard(item, onOpen = { openers.pgc(item) }, modifier = Modifier.width(420.dp))
-                            }
-                        }
-                    }
-                }
-            }
-            val rest = videos.drop(AllLeadingVideos)
-            items(rest.size, key = { index -> safeLazyKey(rest[index].avid, index) }, contentType = { "video" }) { index ->
-                val card = rest[index]
-                VideoCard(data = card, onClick = { openers.video(card) }, showStats = true)
-            }
-            if (videoLoading) {
-                item(span = { GridItemSpan(maxLineSpan) }, contentType = "loading") { LoadMoreIndicator() }
-            }
-        }
+private fun EmptyResults(results: ShownResults, onRetry: () -> Unit, modifier: Modifier) {
+    when {
+        results.loading -> FullPageLoading(modifier)
+        results.error != null -> PageMessage(searchErrorText(results.error), modifier, onRetry)
+        else -> PageMessage(stringResource(R.string.search_no_result), modifier)
     }
 }
 
+/** 换关键词、分类或条件后列表从头开始。 */
 @Composable
-private fun VideoResultsGrid(
-    state: SearchUiState,
-    openers: SearchOpeners,
-    tv: Boolean,
-    onFilter: () -> Unit,
-    modifier: Modifier,
-    contentPadding: PaddingValues,
-    spacing: Dp,
-) {
-    val loading = state.isLoading(SearchType.Video)
-    val videos = state.videoCards()
-    if (videos.isEmpty()) {
-        Column(modifier) {
-            VideoSectionHeader(state, onFilter, Modifier.padding(contentPadding), showAction = !tv)
-            EmptyResult(loading, onRetry = { state.refresh() }, Modifier.weight(1f))
-        }
-        return
-    }
-    val gridState = rememberLazyGridState()
-    gridState.OnNearEnd { state.loadMore(SearchType.Video) }
-    TvColumnPivot {
-        LazyVerticalGrid(
-            columns = GridCells.Fixed(4),
-            state = gridState,
-            modifier = gridModifier(modifier, tv),
-            contentPadding = contentPadding,
-            horizontalArrangement = Arrangement.spacedBy(spacing),
-            verticalArrangement = Arrangement.spacedBy(spacing),
-        ) {
-            item(key = "videoHeader", span = { GridItemSpan(maxLineSpan) }, contentType = "header") {
-                VideoSectionHeader(state, onFilter, showAction = !tv)
-            }
-            items(videos.size, key = { index -> safeLazyKey(videos[index].avid, index) }, contentType = { "video" }) { index ->
-                val card = videos[index]
-                VideoCard(data = card, onClick = { openers.video(card) }, showStats = true)
-            }
-            if (loading) {
-                item(span = { GridItemSpan(maxLineSpan) }, contentType = "loading") { LoadMoreIndicator() }
-            }
-        }
-    }
+private fun ResultsScope(state: SearchUiState, content: @Composable () -> Unit) {
+    key(state.submitted, state.category, state.showAnchors, state.result.filters) { content() }
 }
 
-@Composable
-private fun PgcResultsGrid(
-    state: SearchUiState,
-    openers: SearchOpeners,
-    tv: Boolean,
-    category: SearchCategory,
-    modifier: Modifier,
-    contentPadding: PaddingValues,
-    spacing: Dp,
-) {
-    val type = if (category == SearchCategory.Bangumi) SearchType.MediaBangumi else SearchType.MediaFt
-    val loading = state.isLoading(type)
-    val pgcList = if (category == SearchCategory.Bangumi) state.bangumiItems() else state.ftItems()
-    if (pgcList.isEmpty()) {
-        EmptyResult(loading, onRetry = { state.refresh() }, modifier)
-        return
-    }
-    val gridState = rememberLazyGridState()
-    gridState.OnNearEnd { state.loadMore(type) }
-    TvColumnPivot {
-        LazyVerticalGrid(
-            // 电视：6 列海报（第 9.11 节模板）；平板：横向卡
-            columns = if (tv) GridCells.Fixed(6) else GridCells.Adaptive(380.dp),
-            state = gridState,
-            modifier = gridModifier(modifier, tv),
-            contentPadding = contentPadding,
-            horizontalArrangement = Arrangement.spacedBy(spacing),
-            verticalArrangement = Arrangement.spacedBy(spacing),
-        ) {
-            items(pgcList.size, key = { index -> safeLazyKey(pgcList[index].seasonId, index) }, contentType = { "pgc" }) { index ->
-                val item = pgcList[index]
-                if (tv) {
-                    PosterCard(
-                        title = item.title,
-                        cover = item.cover,
-                        onClick = { openers.pgc(item) },
-                        rating = item.rating,
-                        subtitle = pgcMeta(item),
-                    )
-                } else {
-                    PgcWideCard(item, onOpen = { openers.pgc(item) }, modifier = Modifier.fillMaxWidth())
-                }
-            }
-            if (loading) {
-                item(span = { GridItemSpan(maxLineSpan) }, contentType = "loading") { LoadMoreIndicator() }
-            }
-        }
-    }
-}
-
-@Composable
-private fun UserResultsGrid(
-    state: SearchUiState,
-    follow: FollowState,
-    openers: SearchOpeners,
-    tv: Boolean,
-    modifier: Modifier,
-    contentPadding: PaddingValues,
-    spacing: Dp,
-) {
-    val loading = state.isLoading(SearchType.BiliUser)
-    val users = state.userItems()
-    if (users.isEmpty()) {
-        EmptyResult(loading, onRetry = { state.refresh() }, modifier)
-        return
-    }
-    val gridState = rememberLazyGridState()
-    gridState.OnNearEnd { state.loadMore(SearchType.BiliUser) }
-    TvColumnPivot {
-        LazyVerticalGrid(
-            columns = if (tv) GridCells.Fixed(3) else GridCells.Adaptive(340.dp),
-            state = gridState,
-            modifier = gridModifier(modifier, tv),
-            contentPadding = contentPadding,
-            horizontalArrangement = Arrangement.spacedBy(spacing),
-            verticalArrangement = Arrangement.spacedBy(spacing / 2),
-        ) {
-            items(users.size, key = { index -> safeLazyKey(users[index].mid, index) }, contentType = { "user" }) { index ->
-                val user = users[index]
-                UserResultItem(user, follow, onOpen = { openers.user(user) })
-            }
-            if (loading) {
-                item(span = { GridItemSpan(maxLineSpan) }, contentType = "loading") { LoadMoreIndicator() }
-            }
-        }
-    }
-}
-
-// ---------- 手机：结果列表 ----------
+// ---------- 单列：手机、折叠屏的一栏 ----------
 
 /**
- * 手机结果（原型 searchPhone 提交后）：视频 = 相关视频行样式（VideoRow）；番剧 / 影视 = 横向卡；
- * UP 主 = BvListItem + 关注按钮。综合 = 匹配的 UP 主 + 前 3 个番剧 / 影视 + 视频。
+ * 单列结果。
+ *
+ * @param onSelect 双面屏：点一下在另一屏预览，[selectedKey] 那一条高亮；为 null 时点一下直接打开
  */
 @Composable
 internal fun SearchResultsList(
     state: SearchUiState,
-    follow: FollowState,
-    openers: SearchOpeners,
+    actions: SearchActions,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(0.dp),
+    selectedKey: String? = null,
+    onSelect: ((SearchItem) -> Unit)? = null,
 ) {
-    val category = state.category
-    val loading = state.isLoading(category)
-    val videos = state.videoCards()
-    val bangumi = state.bangumiItems()
-    val ft = state.ftItems()
-    val users = state.userItems()
-    val showVideos = category == SearchCategory.All || category == SearchCategory.Video
-    val pgcs: List<PgcItem> = when (category) {
-        SearchCategory.All -> remember(bangumi, ft) { (bangumi + ft).take(3) }
-        SearchCategory.Bangumi -> bangumi
-        SearchCategory.Ft -> ft
-        else -> emptyList()
-    }
-    val shownUsers: List<UserItem> = when (category) {
-        SearchCategory.All -> users.take(1)
-        SearchCategory.User -> users
-        else -> emptyList()
-    }
-    val empty = pgcs.isEmpty() && shownUsers.isEmpty() && (!showVideos || videos.isEmpty())
-    if (empty) {
-        // 手机顶栏盖在列表上，空状态也要避开 contentPadding 的顶部
-        EmptyResult(loading, onRetry = { state.refresh() }, modifier.padding(contentPadding))
-        return
-    }
-    val userItemPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp)
-    key(state.submitted, category) {
+    ResultsScope(state) {
+        val results = state.shown()
+        if (results.isEmpty) {
+            EmptyResults(results, state::retry, modifier.padding(contentPadding))
+            return@ResultsScope
+        }
+        val rows = remember(results.user, results.pgcs, results.items) { results.rows() }
         val listState = rememberLazyListState()
-        listState.OnNearEnd { state.loadMore(category) }
+        listState.LoadMoreEffect(state::loadMore)
         LazyColumn(
             modifier = modifier,
             state = listState,
             contentPadding = contentPadding,
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(if (onSelect == null) 12.dp else 4.dp),
         ) {
-            itemsIndexed(shownUsers, key = { index, user -> safeLazyKey(user.mid, index) }, contentType = { _, _ -> "user" }) { _, user ->
-                UserResultItem(user, follow, onOpen = { openers.user(user) }, contentPadding = userItemPadding)
-            }
-            itemsIndexed(pgcs, key = { index, item -> safeLazyKey(index, item.bangumi, item.seasonId) }, contentType = { _, _ -> "pgc" }) { _, item ->
-                PgcWideCard(item, onOpen = { openers.pgc(item) }, modifier = Modifier.fillMaxWidth())
-            }
-            if (showVideos) {
-                items(videos.size, key = { index -> safeLazyKey(videos[index].avid, index) }, contentType = { "video" }) { index ->
-                    val card = videos[index]
-                    VideoRow(data = card, onClick = { openers.video(card) })
+            itemsIndexed(rows, key = { index, item -> safeLazyKey(item.key, index) }, contentType = { _, item -> item::class }) { _, item ->
+                if (onSelect == null) {
+                    SearchItemView(item, actions, SearchItemStyle.Row)
+                } else {
+                    Box(
+                        Modifier
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(
+                                if (item.key == selectedKey) MaterialTheme.colorScheme.secondaryContainer
+                                else MaterialTheme.colorScheme.surface
+                            )
+                            .padding(8.dp)
+                    ) {
+                        SearchItemView(item, actions, SearchItemStyle.Row, onClick = { onSelect(item) })
+                    }
                 }
             }
-            if (loading) {
-                item(contentType = "loading") { LoadMoreIndicator() }
+            if (results.loading || results.error != null) {
+                item(key = "footer", contentType = "footer") {
+                    ResultsFooter(results.loading, results.error, state::retry)
+                }
+            }
+        }
+    }
+}
+
+// ---------- 网格：平板、电视 ----------
+
+/** 平板和电视的结果网格。[menuExtra] 接在每张卡的长按菜单最后（电视上放「筛选」）。 */
+@Composable
+internal fun SearchResultsGrid(
+    state: SearchUiState,
+    actions: SearchActions,
+    tv: Boolean,
+    modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(0.dp),
+    spacing: Dp = if (tv) 18.dp else 16.dp,
+    menuExtra: List<BvAction> = emptyList(),
+) {
+    ResultsScope(state) {
+        val results = state.shown()
+        if (results.isEmpty) {
+            EmptyResults(results, state::retry, modifier)
+            return@ResultsScope
+        }
+        val style = if (tv) SearchItemStyle.Tv else SearchItemStyle.Card
+        val columns = when (state.type) {
+            SearchType.Video, SearchType.LiveRoom, SearchType.Article ->
+                if (tv) GridCells.Fixed(4) else GridCells.Adaptive(220.dp)
+
+            SearchType.Bangumi, SearchType.Cinema -> if (tv) GridCells.Fixed(6) else GridCells.Adaptive(300.dp)
+            SearchType.User, SearchType.Anchor -> if (tv) GridCells.Fixed(3) else GridCells.Adaptive(300.dp)
+        }
+        // 「综合」：番剧影视那一行排在前两行视频后面
+        val leading = if (results.pgcs.isEmpty()) results.items else results.items.take(if (tv) 8 else 6)
+        val rest = results.items.drop(leading.size)
+        val gridState = rememberLazyGridState()
+        gridState.LoadMoreEffect(state::loadMore)
+        TvColumnPivot {
+            LazyVerticalGrid(
+                columns = columns,
+                state = gridState,
+                modifier = if (tv) modifier.focusRestorer().focusGroup() else modifier,
+                contentPadding = contentPadding,
+                horizontalArrangement = Arrangement.spacedBy(spacing),
+                verticalArrangement = Arrangement.spacedBy(spacing),
+            ) {
+                results.user?.let { user ->
+                    item(key = "user", span = { GridItemSpan(maxLineSpan) }, contentType = "hero") {
+                        UpHeroCard(user, actions)
+                    }
+                }
+                itemsIndexed(
+                    leading,
+                    key = { index, item -> safeLazyKey(item.key, index) },
+                    contentType = { _, item -> item::class },
+                ) { _, item ->
+                    SearchItemView(item, actions, style, menuExtra = menuExtra)
+                }
+                if (results.pgcs.isNotEmpty()) {
+                    item(key = "pgcs", span = { GridItemSpan(maxLineSpan) }, contentType = "pgcs") {
+                        PgcResultsRow(results.pgcs, actions, menuExtra)
+                    }
+                }
+                itemsIndexed(
+                    rest,
+                    key = { index, item -> safeLazyKey(item.key, leading.size + index) },
+                    contentType = { _, item -> item::class },
+                ) { _, item ->
+                    SearchItemView(item, actions, style, menuExtra = menuExtra)
+                }
+                if (results.loading || results.error != null) {
+                    item(key = "footer", span = { GridItemSpan(maxLineSpan) }, contentType = "footer") {
+                        ResultsFooter(results.loading, results.error, state::retry)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PgcResultsRow(pgcs: List<SearchItem.Pgc>, actions: SearchActions, menuExtra: List<BvAction>) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        SectionHeader(title = stringResource(R.string.search_section_pgc))
+        TvRowPivot {
+            LazyRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .focusRestorer()
+                    .focusGroup(),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                itemsIndexed(pgcs, key = { index, item -> safeLazyKey(item.key, index) }) { _, item ->
+                    SearchItemView(item, actions, SearchItemStyle.Tv, width = 124.dp, menuExtra = menuExtra)
+                }
+            }
+        }
+    }
+}
+
+/** 「综合」最上面那张最匹配的 UP 主：资料、关注，放得下时加上最近几个视频。 */
+@Composable
+private fun UpHeroCard(user: SearchItem.User, actions: SearchActions) {
+    val space: SpaceRepository = koinInject()
+    var latest by remember(user.mid) { mutableStateOf<List<Pair<Long, String>>>(emptyList()) }
+    LaunchedEffect(user.mid) {
+        latest = withContext(Dispatchers.IO) {
+            runCatching { space.getArchives(user.mid, SpaceVideoSort.Latest).videos.take(3).map { it.aid to it.cover } }
+                .getOrDefault(emptyList())
+        }
+    }
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val covers = when {
+            maxWidth >= 780.dp -> 3
+            maxWidth >= 640.dp -> 2
+            else -> 0
+        }
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .background(MaterialTheme.colorScheme.surfaceContainer, RoundedCornerShape(24.dp))
+                .padding(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(
+                Modifier
+                    .weight(1f)
+                    .bvFocus(scale = 1.04f, corner = 20.dp)
+                    .clip(RoundedCornerShape(20.dp))
+                    .clickable { actions.open(user) },
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                BvAvatar(url = user.avatar, size = 72.dp, fallbackText = user.name)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            user.name,
+                            modifier = Modifier.weight(1f, fill = false),
+                            style = BvType.Title,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (user.liveRoomId > 0L) LiveBadge()
+                    }
+                    listOf(userMeta(user), user.verified.ifBlank { user.sign }).filter { it.isNotBlank() }.forEach {
+                        Text(
+                            it,
+                            style = BvType.Meta,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+            FollowButton(user.mid, user.name, actions.follow)
+            if (latest.isNotEmpty() && covers > 0) {
+                Row(
+                    Modifier
+                        .focusRestorer()
+                        .focusGroup(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    latest.take(covers).forEach { (aid, cover) ->
+                        CardFrame(
+                            cover = cover,
+                            aspectRatio = 16f / 10f,
+                            onClick = { actions.openVideo(aid) },
+                            width = 120.dp,
+                        ) {}
+                    }
+                }
             }
         }
     }
