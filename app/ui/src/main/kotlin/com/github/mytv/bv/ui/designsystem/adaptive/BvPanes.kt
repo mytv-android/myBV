@@ -1,5 +1,7 @@
 package com.github.mytv.bv.ui.designsystem.adaptive
 
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -18,9 +20,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
@@ -81,6 +88,40 @@ fun rememberBvPaneLayout(minPane: Dp = 300.dp, tabletFirst: Dp? = null): BvPaneL
 
 /** 当前内容所在那一栏在窗口里的范围（px）。弹层只在这一范围里显示；null 表示整个窗口。 */
 val LocalBvPaneBounds = compositionLocalOf<Rect?> { null }
+
+/** 窗口里最后一次按下的位置（px），由应用外壳的根节点记录。 */
+private var lastTouch: Offset? = null
+
+fun Modifier.trackLastTouch(): Modifier = pointerInput(Unit) {
+    awaitEachGesture {
+        lastTouch = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial).position
+    }
+}
+
+/**
+ * 弹层该待在哪一栏。页面用 [BvTwoPane] 分栏时就是所在的那一栏；没分栏或自己分栏的页面，
+ * 窗口又被折叠边 / 铰链隔开时：左右分按最后一次触摸落在哪边算，上下分一律放下半屏。
+ * 只在打开弹层时算一次，之后在弹层里点别处不会让它跳到另一边。
+ */
+@Composable
+internal fun rememberOverlayPane(): Rect? {
+    LocalBvPaneBounds.current?.let { return it }
+    val fold = LocalWindowFold.current?.takeIf { it.separating } ?: return null
+    if (rememberFoldPanes()?.isUsable(200.dp) != true) return null
+    val density = LocalDensity.current
+    val window = LocalWindowInfo.current.containerSize
+    return remember(fold, window) {
+        with(density) {
+            val start = fold.start.toPx()
+            val end = start + fold.thickness.toPx()
+            when {
+                !fold.isVertical -> Rect(0f, end, window.width.toFloat(), window.height.toFloat())
+                (lastTouch?.x ?: 0f) < start -> Rect(0f, 0f, start, window.height.toFloat())
+                else -> Rect(end, 0f, window.width.toFloat(), window.height.toFloat())
+            }
+        }
+    }
+}
 
 /**
  * 两栏骨架。折叠边 / 铰链所在的区域一律留空，两栏各滚各的。

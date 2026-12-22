@@ -15,8 +15,11 @@ import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
+import dev.aaa1115910.biliapi.entity.message.MessageUnread
 import dev.aaa1115910.biliapi.http.entity.user.MyInfoData
 import dev.aaa1115910.biliapi.repositories.HistoryRepository
 import dev.aaa1115910.biliapi.repositories.SeasonRepository
@@ -39,6 +42,7 @@ import com.github.mytv.bv.ui.puremode.LocalPureMode
 import com.github.mytv.bv.ui.puremode.PureModeState
 import com.github.mytv.bv.viewmodel.UserSwitchViewModel
 import com.github.mytv.bv.viewmodel.UserViewModel
+import com.github.mytv.bv.viewmodel.message.MessageUnreadViewModel
 import com.github.mytv.bv.viewmodel.user.FavoriteViewModel
 import com.github.mytv.bv.viewmodel.user.ToViewViewModel
 import org.koin.androidx.compose.koinViewModel
@@ -92,7 +96,11 @@ internal class MeState(
      * 平板右栏的历史列表要立刻重新过滤，而这时列表数据本身并没有变。
      */
     private val pureMode: State<PureModeState> = mutableStateOf(PureModeState()),
+    private val unreadState: State<MessageUnread> = mutableStateOf(MessageUnread()),
 ) {
+    /** 没读的消息总数，没登录时为 0 */
+    val unread: Int get() = if (isLogin) unreadState.value.total else 0
+
     val isLogin: Boolean get() = user.isLogin
     val info: MyInfoData? get() = user.responseData
 
@@ -190,8 +198,15 @@ fun MeScreen(nav: NavController) {
     val toView: ToViewViewModel = koinViewModel(key = "me_toview_$uid")
     val accounts: UserSwitchViewModel = koinViewModel()
     val pureModeState = rememberUpdatedState(LocalPureMode.current)
-    val state = remember(uid, user, data, favorite, toView, accounts) {
-        MeState(uid, user, data, favorite, toView, accounts, pureModeState)
+    val unreadVm: MessageUnreadViewModel = koinViewModel()
+    val unreadState = unreadVm.unread.collectAsStateWithLifecycle()
+    val state = remember(uid, user, data, favorite, toView, accounts, unreadState) {
+        MeState(uid, user, data, favorite, toView, accounts, pureModeState, unreadState)
+    }
+    // 从消息页返回、回到前台、换号时都要更新角标
+    LifecycleResumeEffect(uid) {
+        unreadVm.refresh()
+        onPauseOrDispose { }
     }
 
     // 进入页面（以及从其他页面返回、切换账号）时刷新，同旧电视 UserInfoScreen 的 ON_RESUME 刷新

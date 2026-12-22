@@ -67,6 +67,7 @@ import androidx.compose.ui.window.DialogWindowProvider
 import com.github.mytv.bv.appui.R
 import com.github.mytv.bv.ui.designsystem.adaptive.LocalBvPaneBounds
 import com.github.mytv.bv.ui.designsystem.adaptive.LocalDeviceProfile
+import com.github.mytv.bv.ui.designsystem.adaptive.rememberOverlayPane
 import com.github.mytv.bv.ui.designsystem.adaptive.WidthClass
 import com.github.mytv.bv.ui.designsystem.theme.BvType
 import android.view.KeyEvent as AndroidKeyEvent
@@ -94,7 +95,7 @@ fun BvOverlay(
 ) {
     val profile = LocalDeviceProfile.current
     val density = LocalDensity.current
-    val pane = LocalBvPaneBounds.current
+    val pane = rememberOverlayPane()
     val tv = profile.isTv
     val sheet = !tv && style == BvOverlayStyle.Auto &&
         (profile.width == WidthClass.Compact || pane != null)
@@ -108,7 +109,7 @@ fun BvOverlay(
         val window = (LocalView.current.parent as? DialogWindowProvider)?.window
         SideEffect { window?.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND) }
         // 弹窗是独立窗口，电视密度要重新注入
-        CompositionLocalProvider(LocalDensity provides density) {
+        CompositionLocalProvider(LocalDensity provides density, LocalBvPaneBounds provides pane) {
             val shown = remember { MutableTransitionState(false) }.apply { targetState = true }
             val guard = remember { InitialKeyUpGuard().apply { arm() } }
             val focus = remember { FocusRequester() }
@@ -233,7 +234,13 @@ fun BvOverlayHeader(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(title, style = BvType.PanelTitle, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(
+                title,
+                style = BvType.PanelTitle,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
             if (!subtitle.isNullOrEmpty()) {
                 Text(
                     subtitle,

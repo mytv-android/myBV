@@ -10,6 +10,7 @@
     <string name="me_offline">离线缓存</string>
     <string name="me_offline_sub">没网也能看</string>
     <string name="me_messages">消息</string>
+    <string name="me_messages_count">消息 %d</string>
     <string name="me_messages_sub">回复、赞和私信</string>
     <string name="me_incognito">无痕模式</string>
     <string name="me_incognito_short">无痕</string>

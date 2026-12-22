@@ -5,11 +5,14 @@ import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -77,7 +80,9 @@ internal fun MeTv(nav: NavController, state: MeState, onLogout: () -> Unit) {
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 BvButton(
-                    text = stringResource(R.string.me_messages),
+                    text = if (state.unread > 0) {
+                        stringResource(R.string.me_messages_count, state.unread.coerceAtMost(999))
+                    } else stringResource(R.string.me_messages),
                     onClick = { nav.navigate(MeEntry.Messages.route) },
                     style = BvButtonStyle.Tonal,
                     icon = painterResource(R.drawable.ic_mail_24),
@@ -104,6 +109,7 @@ internal fun MeTv(nav: NavController, state: MeState, onLogout: () -> Unit) {
             Modifier
                 .fillMaxWidth()
                 .padding(start = 96.dp, top = 118.dp, end = 48.dp)
+                .height(IntrinsicSize.Max)
                 .focusRestorer()
                 .focusGroup(),
             horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -117,6 +123,7 @@ internal fun MeTv(nav: NavController, state: MeState, onLogout: () -> Unit) {
                     onClick = { nav.navigate(entry.route) },
                     modifier = Modifier
                         .weight(1f)
+                        .fillMaxHeight()
                         .then(if (index == 0) Modifier.focusRequester(firstTile) else Modifier),
                 )
             }

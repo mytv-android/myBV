@@ -107,6 +107,7 @@ private fun IncognitoSheet(onDismiss: () -> Unit) {
                     selected = choice == mode,
                     onClick = { choice = mode },
                     trailing = if (choice == mode) ({ BvSelectionMark(selected = true) }) else null,
+                    focusScale = 1.03f,
                 )
             }
         }

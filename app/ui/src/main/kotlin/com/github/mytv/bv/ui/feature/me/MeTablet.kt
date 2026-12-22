@@ -58,6 +58,7 @@ import com.github.mytv.bv.ui.feature.following.FollowingContent
 import com.github.mytv.bv.ui.feature.following.FollowingSeasonContent
 import com.github.mytv.bv.ui.feature.home.EmptyOrLoading
 import com.github.mytv.bv.ui.feature.home.LoadMoreEffect
+import com.github.mytv.bv.ui.feature.message.UnreadBadge
 import com.github.mytv.bv.ui.feature.timeline.SubGridSpec
 import com.github.mytv.bv.ui.feature.timeline.SubPageLoginPrompt
 import com.github.mytv.bv.ui.feature.toview.ToViewContent
@@ -135,6 +136,7 @@ internal fun MeTablet(nav: NavController, state: MeState, onLogout: () -> Unit, 
                         iconContentColor = if (selected) scheme.onPrimary else scheme.onSurface,
                         selected = selected,
                         onClick = { if (entry.opensPage) nav.navigate(entry.route) else pane = entry },
+                        trailing = { if (entry == MeEntry.Messages) UnreadBadge(state.unread) },
                     )
                 }
             }

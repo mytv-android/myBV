@@ -15,7 +15,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -168,6 +170,8 @@ fun LicensesScreen(nav: NavController, route: LicensesRoute) {
                         current,
                         Modifier
                             .fillMaxSize()
+                            .then(if (layout.vertical) Modifier.statusBarsPadding() else Modifier)
+                            .navigationBarsPadding()
                             .padding(16.dp),
                     )
                 },
@@ -227,11 +231,30 @@ private fun rememberLicenseText(@RawRes res: Int?): String {
     val context = LocalContext.current
     val text by produceState("", res) {
         value = if (res == null) "" else withContext(Dispatchers.IO) {
-            context.resources.openRawResource(res).bufferedReader().use { it.readText() }
+            context.resources.openRawResource(res).bufferedReader().useLines { unwrapLicense(it) }
         }
     }
     return text
 }
+
+/**
+ * 许可证原文按 70 多列硬换行，窄屏上会一长一短地断开：把同一段的行接起来，由界面自己折行。
+ * 短行、缩进更深的行和版权行保持原样。
+ */
+private fun unwrapLicense(lines: Sequence<String>): String = buildString {
+    var previous = ""
+    lines.forEachIndexed { index, line ->
+        val text = line.trim()
+        val continues = previous.trim().length >= 45 && text.isNotEmpty() &&
+            line.indentWidth() <= previous.indentWidth() &&
+            !text.startsWith("Copyright") && !previous.trim().startsWith("Copyright")
+        if (index > 0) append(if (continues) ' ' else '\n')
+        append(if (continues) text else line.trimEnd())
+        previous = line
+    }
+}
+
+private fun String.indentWidth(): Int = length - trimStart().length
 
 @Composable
 private fun LicenseDetail(
@@ -260,7 +283,7 @@ private fun LicenseDetail(
         Column(
             if (scrollable) Modifier.verticalScroll(rememberScrollState()) else Modifier
         ) {
-            content(text.ifEmpty { stringResource(R.string.licenses_proprietary) })
+            content(if (entry.text == null) stringResource(R.string.licenses_proprietary) else text)
         }
     }
 }

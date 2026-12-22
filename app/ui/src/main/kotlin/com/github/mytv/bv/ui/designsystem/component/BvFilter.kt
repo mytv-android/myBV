@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -126,7 +127,7 @@ fun BvFilterSheet(
         ) {
             groups.forEach { group ->
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(group.title, style = BvType.BodyBold)
+                    Text(group.title, style = BvType.BodyBold, color = MaterialTheme.colorScheme.onSurface)
                     FlowRow(
                         Modifier.focusGroup(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),

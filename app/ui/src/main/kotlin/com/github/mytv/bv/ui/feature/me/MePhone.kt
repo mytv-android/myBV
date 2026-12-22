@@ -31,6 +31,7 @@ import com.github.mytv.bv.ui.designsystem.component.SectionHeader
 import com.github.mytv.bv.ui.designsystem.component.VideoCard
 import com.github.mytv.bv.ui.designsystem.component.safeLazyKey
 import com.github.mytv.bv.ui.feature.home.fullBleed
+import com.github.mytv.bv.ui.feature.message.UnreadBadge
 import com.github.mytv.bv.ui.navigation.AccountsRoute
 import com.github.mytv.bv.ui.navigation.FollowingRoute
 import com.github.mytv.bv.ui.navigation.HistoryRoute
@@ -118,6 +119,7 @@ internal fun MePhone(nav: NavController, state: MeState, onLogout: () -> Unit) {
                     icon = entry.icon(),
                     iconContainerColor = iconContainer,
                     onClick = { nav.navigate(entry.route) },
+                    trailing = { if (entry == MeEntry.Messages) UnreadBadge(state.unread) },
                 )
             }
             BvListItem(
