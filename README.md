@@ -79,13 +79,14 @@ GitHub Actions 使用以下 secrets（与 myMusic 相同）：
 
 ## 参考项目与许可证
 
-myBV 参考并改写了以下上游项目的代码，三者均使用 MIT 许可证：
+myBV 以 AGPL-3.0 发布，参考了以下项目：
 
-- [aaa1115910/bv](https://github.com/aaa1115910/bv) — [MIT License](https://github.com/aaa1115910/bv/blob/develop/LICENSE)
-- [Frost819/newBV](https://github.com/Frost819/newBV) — [MIT License](https://github.com/Frost819/newBV/blob/main/LICENSE)
-- [fantasytyx/bv](https://github.com/fantasytyx/bv) — [MIT License](https://github.com/fantasytyx/bv/blob/develop/LICENSE)
+- [aaa1115910/bv](https://github.com/aaa1115910/bv) — [MIT License](https://github.com/aaa1115910/bv/blob/develop/LICENSE)，Copyright (c) 2022 aaa1115910
+- [Frost819/newBV](https://github.com/Frost819/newBV) — [MIT License](https://github.com/Frost819/newBV/blob/main/LICENSE)，Copyright (c) 2022 aaa1115910、Copyright (c) 2026 Frost819
+- [fantasytyx/bv](https://github.com/fantasytyx/bv) — [MIT License](https://github.com/fantasytyx/bv/blob/develop/LICENSE)，Copyright (c) 2022 aaa1115910
+- [liuliuya2333/LiLite](https://github.com/liuliuya2333/LiLite) — PolyForm Noncommercial License 1.0.0，Copyright (c) 2026 liuliuya
 
-各项目的版权归其原作者所有，原有的 MIT 声明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+第三方组件及其许可证见 App 内「设置 › 关于 › 开源声明」。各项目的版权归其原作者所有，原有的 MIT 声明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
 
 ## License
 

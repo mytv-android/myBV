@@ -2,6 +2,7 @@ package com.github.mytv.bv.network
 
 import com.github.mytv.bv.util.LogCatcherUtil
 import io.ktor.http.ContentDisposition
+import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.Application
@@ -36,7 +37,15 @@ object HttpServer {
     private fun Application.homeModule() {
         routing {
             get("/") {
-                call.respondText("Hello World!")
+                call.respondText(
+                    """
+                    <!doctype html><html lang="zh-CN"><meta charset="utf-8">
+                    <meta name="viewport" content="width=device-width,initial-scale=1"><title>myBV</title>
+                    <body style="font:16px/1.6 system-ui;margin:24px"><p>myBV 日志下载服务。</p>
+                    <p>myBV 以 AGPL-3.0 发布，<a href="https://github.com/mytv-android/myBV">获取源代码</a>。</p></body></html>
+                    """.trimIndent(),
+                    ContentType.Text.Html,
+                )
             }
         }
     }

@@ -10,7 +10,7 @@ import android.view.View
 import android.view.WindowManager
 import android.widget.Toast
 import androidx.annotation.StringRes
-import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -48,6 +48,9 @@ import com.github.mytv.bv.BuildConfig
 import com.github.mytv.bv.appui.R
 import com.github.mytv.bv.network.GithubApi
 import com.github.mytv.bv.ui.designsystem.adaptive.LocalDeviceProfile
+import com.github.mytv.bv.ui.designsystem.component.BvOverlay
+import com.github.mytv.bv.ui.designsystem.component.BvOverlayHeader
+import com.github.mytv.bv.ui.designsystem.component.BvQrLinkDialog
 import com.github.mytv.bv.ui.designsystem.theme.BvType
 import com.github.mytv.bv.util.FirebaseUtil
 import com.github.mytv.bv.util.Prefs
@@ -91,11 +94,15 @@ private data class LinkEntry(@StringRes val title: Int, val url: String)
 private fun Double.toGb(): String = "${DecimalFormat("###.##").format(this / 1024.0.pow(3))} GB"
 
 /**
- * 「关于」：版本 / 检查更新（UpdateDialog）/ 项目地址 / Telegram 群 / Alpha 更新、错误日志、FPS 显示 / 设备信息 / 解码器信息 / 崩溃测试（仅调试版）。
- * 照抄旧电视 AboutSetting、InfoSetting、OtherSetting 与旧手机 AboutContent。
+ * 「关于」分三组：版本和更新；项目与声明（项目地址、开源声明、交流群）；出问题时（日志、解码器、设备信息）。
  */
 @Composable
-internal fun AboutSettings(onMediaCodec: () -> Unit, container: SettingsContainer) {
+internal fun AboutSettings(
+    onMediaCodec: () -> Unit,
+    onLicenses: () -> Unit,
+    onLogs: () -> Unit,
+    container: SettingsContainer,
+) {
     val context = LocalContext.current
     val view = LocalView.current
     val isTv = LocalDeviceProfile.current.isTv
@@ -111,6 +118,7 @@ internal fun AboutSettings(onMediaCodec: () -> Unit, container: SettingsContaine
     var showFps by remember { mutableStateOf(initial.showFps) }
     var latest by remember { mutableStateOf<LatestVersion>(LatestVersion.Loading) }
     var linkQr by remember { mutableStateOf<LinkEntry?>(null) }
+    var showDevice by remember { mutableStateOf(false) }
 
     // 最新版本（切换 Alpha 更新后重新获取）
     LaunchedEffect(updateAlpha) {
@@ -143,18 +151,7 @@ internal fun AboutSettings(onMediaCodec: () -> Unit, container: SettingsContaine
                 // 弹窗本体由常驻的 UpdatePromptHost 展示，这里只发起一次检查
                 onClick = { UpdateManager.check(context) },
             )
-            SettingNavRow(
-                title = stringResource(R.string.settings_about_github),
-                subtitle = GITHUB_URL,
-                onClick = { onLinkClick(LinkEntry(R.string.settings_about_github, GITHUB_URL)) },
-            )
-            SettingNavRow(
-                title = stringResource(R.string.settings_about_telegram),
-                subtitle = TELEGRAM_URL,
-                onClick = { onLinkClick(LinkEntry(R.string.settings_about_telegram, TELEGRAM_URL)) },
-            )
         }
-
         SettingSwitchRow(
             title = stringResource(R.string.settings_about_alpha),
             subtitle = stringResource(R.string.settings_about_alpha_desc),
@@ -164,6 +161,50 @@ internal fun AboutSettings(onMediaCodec: () -> Unit, container: SettingsContaine
                 PreferenceWrites.enqueue { Prefs.updateAlpha = it }
             },
         )
+
+        SettingRows(stringResource(R.string.settings_about_group_project)) {
+            SettingNavRow(
+                title = stringResource(R.string.settings_about_github),
+                subtitle = GITHUB_URL,
+                onClick = { onLinkClick(LinkEntry(R.string.settings_about_github, GITHUB_URL)) },
+            )
+            SettingNavRow(
+                title = stringResource(R.string.licenses_title),
+                subtitle = stringResource(R.string.licenses_desc),
+                onClick = onLicenses,
+            )
+            SettingNavRow(
+                title = stringResource(R.string.settings_about_telegram),
+                subtitle = TELEGRAM_URL,
+                onClick = { onLinkClick(LinkEntry(R.string.settings_about_telegram, TELEGRAM_URL)) },
+            )
+        }
+
+        SettingRows(stringResource(R.string.settings_about_group_trouble)) {
+            SettingNavRow(
+                title = stringResource(R.string.settings_store_logs),
+                subtitle = stringResource(R.string.settings_store_logs_desc),
+                onClick = onLogs,
+            )
+            SettingNavRow(
+                title = stringResource(R.string.settings_about_codec),
+                subtitle = stringResource(R.string.settings_about_codec_desc),
+                onClick = onMediaCodec,
+            )
+            SettingNavRow(
+                title = stringResource(R.string.settings_about_group_device),
+                subtitle = "${Build.MANUFACTURER} ${Build.MODEL} · Android ${Build.VERSION.RELEASE}",
+                onClick = { showDevice = true },
+            )
+            if (BuildConfig.DEBUG) {
+                SettingNavRow(
+                    title = stringResource(R.string.settings_about_crash),
+                    subtitle = stringResource(R.string.settings_about_crash_desc),
+                    onClick = { throw Exception("Boom!") },
+                    showChevron = false,
+                )
+            }
+        }
         SettingSwitchRow(
             title = stringResource(R.string.settings_about_firebase),
             subtitle = stringResource(R.string.settings_about_firebase_desc),
@@ -184,145 +225,53 @@ internal fun AboutSettings(onMediaCodec: () -> Unit, container: SettingsContaine
             },
         )
 
-        // 设备信息（旧电视 InfoSetting）
-        val unknown = stringResource(R.string.settings_device_unknown)
-        val memory = remember { memoryInfo(context) }
-        val storage = remember { storageInfo() }
-        val screen = remember(view) { screenInfo(view, context) }
-        SettingGroup(stringResource(R.string.settings_about_group_device)) {
-            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                DeviceInfoLine(stringResource(R.string.settings_device_manufacturer, Build.MANUFACTURER))
-                DeviceInfoLine(stringResource(R.string.settings_device_model, Build.MODEL, Build.PRODUCT))
-                DeviceInfoLine(stringResource(R.string.settings_device_system, Build.VERSION.RELEASE))
-                if (screen != null) {
-                    DeviceInfoLine(stringResource(R.string.settings_device_screen, screen.first, screen.second, screen.third))
-                }
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    DeviceInfoLine(stringResource(R.string.settings_device_soc, Build.SOC_MANUFACTURER, Build.SOC_MODEL))
-                }
-                DeviceInfoLine(
-                    stringResource(
-                        R.string.settings_device_memory,
-                        memory?.first ?: unknown,
-                        memory?.second ?: unknown,
+        if (showDevice) {
+            // 设备信息（旧电视 InfoSetting）
+            val unknown = stringResource(R.string.settings_device_unknown)
+            val memory = remember { memoryInfo(context) }
+            val storage = remember { storageInfo() }
+            val screen = remember(view) { screenInfo(view, context) }
+            BvOverlay(onDismiss = { showDevice = false }) {
+                BvOverlayHeader(stringResource(R.string.settings_about_group_device))
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .focusable(),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    DeviceInfoLine(stringResource(R.string.settings_device_manufacturer, Build.MANUFACTURER))
+                    DeviceInfoLine(stringResource(R.string.settings_device_model, Build.MODEL, Build.PRODUCT))
+                    DeviceInfoLine(stringResource(R.string.settings_device_system, Build.VERSION.RELEASE))
+                    if (screen != null) {
+                        DeviceInfoLine(stringResource(R.string.settings_device_screen, screen.first, screen.second, screen.third))
+                    }
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        DeviceInfoLine(stringResource(R.string.settings_device_soc, Build.SOC_MANUFACTURER, Build.SOC_MODEL))
+                    }
+                    DeviceInfoLine(
+                        stringResource(
+                            R.string.settings_device_memory,
+                            memory?.first ?: unknown,
+                            memory?.second ?: unknown,
+                        )
                     )
-                )
-                DeviceInfoLine(
-                    stringResource(
-                        R.string.settings_device_storage,
-                        storage?.first ?: unknown,
-                        storage?.second ?: unknown,
+                    DeviceInfoLine(
+                        stringResource(
+                            R.string.settings_device_storage,
+                            storage?.first ?: unknown,
+                            storage?.second ?: unknown,
+                        )
                     )
-                )
-            }
-        }
-
-        SettingRows(stringResource(R.string.settings_about_group_debug)) {
-            SettingNavRow(
-                title = stringResource(R.string.settings_about_codec),
-                subtitle = stringResource(R.string.settings_about_codec_desc),
-                onClick = onMediaCodec,
-            )
-            if (BuildConfig.DEBUG) {
-                SettingNavRow(
-                    title = stringResource(R.string.settings_about_crash),
-                    subtitle = stringResource(R.string.settings_about_crash_desc),
-                    onClick = { throw Exception("Boom!") },
-                    showChevron = false,
-                )
+                }
             }
         }
 
         linkQr?.let { entry ->
-            LinkQrCodeDialog(
+            BvQrLinkDialog(
                 title = stringResource(entry.title),
                 link = entry.url,
                 onDismiss = { linkQr = null },
             )
-        }
-    }
-}
-
-/**
- * 链接二维码对话框：全屏遮罩 + 大二维码，方便电视用户拿手机扫。
- * 二维码用 app/shared 的 MaterialShapeQr（与登录页、日志导出同一套），下方展示原始链接，
- * 有浏览器的设备仍可以点「打开链接」直接访问。
- */
-@Composable
-private fun LinkQrCodeDialog(title: String, link: String, onDismiss: () -> Unit) {
-    val context = LocalContext.current
-    val openRequester = remember { FocusRequester() }
-    val dismissRequester = remember { FocusRequester() }
-    LaunchedEffect(Unit) {
-        withFrameNanos { }
-        openRequester.tryFocusEnter()
-    }
-
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
-    ) {
-        BoxWithConstraints(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.6f)),
-            contentAlignment = Alignment.Center,
-        ) {
-            val qrSize = minOf(maxWidth * 0.5f, maxHeight * 0.5f, 300.dp)
-            Surface(
-                modifier = Modifier
-                    .widthIn(max = 520.dp)
-                    .fillMaxWidth(0.85f),
-                shape = RoundedCornerShape(28.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                contentColor = MaterialTheme.colorScheme.onSurface,
-            ) {
-                Column(
-                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 20.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Text(
-                        text = title,
-                        style = BvType.PanelTitle,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Box(
-                        modifier = Modifier
-                            .size(qrSize)
-                            .background(Color.White, RoundedCornerShape(16.dp))
-                            .padding(12.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        MaterialShapeQr(
-                            modifier = Modifier.fillMaxSize(),
-                            content = link,
-                            colorScheme = QrOnWhiteColorScheme,
-                        )
-                    }
-                    Text(
-                        text = link,
-                        style = BvType.Small,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        textAlign = TextAlign.Center,
-                    )
-                    Text(
-                        text = stringResource(R.string.settings_about_qr_hint),
-                        style = BvType.Meta,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    SettingsDialogActions(
-                        confirm = stringResource(R.string.settings_about_qr_open),
-                        onConfirm = { openUrl(context, link) },
-                        dismiss = stringResource(R.string.settings_about_qr_close),
-                        onDismiss = onDismiss,
-                        confirmRequester = openRequester,
-                        dismissRequester = dismissRequester,
-                    )
-                }
-            }
         }
     }
 }

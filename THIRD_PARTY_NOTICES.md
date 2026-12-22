@@ -35,3 +35,9 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## 图片查看器
+
+`app/ui/src/main/kotlin/com/github/mytv/bv/ui/imageviewer` 改写自
+[jvziyaoyao/scale](https://github.com/jvziyaoyao/scale)，以 Apache License 2.0 发布，
+全文见 `app/ui/src/main/res/raw/license_apache2.txt`。
