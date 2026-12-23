@@ -33,12 +33,14 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.currentBackStackEntryAsState
 import dev.aaa1115910.biliapi.http.BiliSessionApi
 import dev.aaa1115910.biliapi.repositories.ToViewRepository
 import com.github.mytv.bv.appui.R
+import com.github.mytv.bv.harness.HarnessOverlayState
 import com.github.mytv.bv.ui.designsystem.adaptive.LocalContentStartInset
 import com.github.mytv.bv.ui.designsystem.adaptive.LocalDeviceProfile
 import com.github.mytv.bv.ui.designsystem.adaptive.NavKind
@@ -57,6 +59,7 @@ import com.github.mytv.bv.ui.designsystem.nav.TvRail
 import com.github.mytv.bv.ui.designsystem.nav.TvRailTarget
 import com.github.mytv.bv.ui.feature.comment.LocalLinkNavigator
 import com.github.mytv.bv.ui.feature.harness.HarnessFloatingEntry
+import com.github.mytv.bv.ui.feature.harness.HarnessOverlayHost
 import com.github.mytv.bv.ui.feature.settings.UpdatePillHost
 import com.github.mytv.bv.viewmodel.UserViewModel
 import com.github.mytv.bv.util.AppScope
@@ -151,6 +154,7 @@ fun AppShell(nav: NavHostController) {
         }
     }
     val backStack by nav.currentBackStackEntryAsState()
+    val harnessOpen by HarnessOverlayState.open.collectAsStateWithLifecycle()
     val destination = backStack?.destination
     val current = TopLevel.of(destination)
     val onSearchPage = destination?.hasRoute(SearchRoute::class) == true
@@ -269,7 +273,6 @@ fun AppShell(nav: NavHostController) {
                 )
             }
             HarnessFloatingEntry(
-                nav = nav,
                 destination = destination,
                 bottomBarPadding = if (showBar) barPadding else navBarBottom,
             )
@@ -290,6 +293,10 @@ fun AppShell(nav: NavHostController) {
                     pageModal = pageHasLayers,
                     modifier = Modifier.align(Alignment.CenterStart),
                 )
+            }
+            // 覆盖而不是导航：底下的详情页和内嵌播放器继续存活，player.snapshot / player.control 才有对象可操作
+            if (harnessOpen) {
+                HarnessOverlayHost(nav)
             }
             BvMessageHost(messages, bottomPadding = if (showBar) 64.dp else 0.dp)
             WriteGateHost(writeGate, nav)

@@ -6,6 +6,7 @@ import androidx.navigation.NavController
 import com.github.mytv.bv.BVApp
 import com.github.mytv.bv.harness.HarnessAccess
 import com.github.mytv.bv.harness.HarnessException
+import com.github.mytv.bv.harness.HarnessOverlayState
 import com.github.mytv.bv.harness.HarnessToolDefinition
 import com.github.mytv.bv.harness.HarnessToolExecutor
 import com.github.mytv.bv.harness.HarnessToolResult
@@ -316,7 +317,10 @@ internal class HarnessTools(
     private suspend fun videoOpen(args: JsonObject): JsonObject {
         val aid = args.long("aid")
         pureMode.requireVideoAllowed(aid)
-        withContext(Dispatchers.Main) { nav.navigate(VideoRoute(aid)) }
+        withContext(Dispatchers.Main) {
+            HarnessOverlayState.open.value = false
+            nav.navigate(VideoRoute(aid))
+        }
         return buildJsonObject { put("opened", true); put("aid", aid); put("destination", "视频详情，不是全屏播放器") }
     }
 

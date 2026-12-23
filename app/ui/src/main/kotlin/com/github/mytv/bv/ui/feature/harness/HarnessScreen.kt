@@ -1,6 +1,9 @@
 package com.github.mytv.bv.ui.feature.harness
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,10 +35,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -45,6 +50,7 @@ import androidx.navigation.NavController
 import com.github.mytv.bv.appui.R
 import com.github.mytv.bv.harness.HarnessAgent
 import com.github.mytv.bv.harness.HarnessController
+import com.github.mytv.bv.harness.HarnessOverlayState
 import com.github.mytv.bv.harness.HarnessSession
 import com.github.mytv.bv.harness.HarnessSkills
 import com.github.mytv.bv.ui.designsystem.adaptive.DeviceLayout
@@ -58,11 +64,31 @@ import com.github.mytv.bv.ui.designsystem.component.BvIconButton
 import com.github.mytv.bv.ui.designsystem.component.BvIconButtonStyle
 import com.github.mytv.bv.ui.designsystem.component.BvTextField
 import com.github.mytv.bv.ui.designsystem.theme.BvType
+import com.github.mytv.bv.ui.designsystem.theme.SystemBarIcons
 import com.github.mytv.bv.ui.navigation.HarnessRoute
 import org.koin.compose.koinInject
 
+/** 覆盖在当前页面上方：拦截空白处的触摸，避免穿透到底下的详情页控件。 */
 @Composable
-fun HarnessScreen(nav: NavController, route: HarnessRoute) {
+internal fun HarnessOverlayHost(nav: NavController) {
+    val blocker = remember { MutableInteractionSource() }
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.surface)
+            .clickable(interactionSource = blocker, indication = null) {}
+    ) {
+        HarnessScreen(nav, HarnessRoute(), overlay = true, onBack = { HarnessOverlayState.open.value = false })
+    }
+}
+
+@Composable
+fun HarnessScreen(
+    nav: NavController,
+    route: HarnessRoute,
+    overlay: Boolean = false,
+    onBack: () -> Unit = { nav.popBackStack() },
+) {
     val controller: HarnessController = koinInject()
     val tools = rememberHarnessTools(nav)
     val current by controller.current.collectAsStateWithLifecycle()
@@ -74,12 +100,21 @@ fun HarnessScreen(nav: NavController, route: HarnessRoute) {
     val profile = LocalDeviceProfile.current
     val panes = rememberFoldPanes()?.takeIf { it.isUsable(220.dp) }
     var section by rememberSaveable(route.section) { mutableStateOf(route.section) }
+    if (!profile.isTv) {
+        val light = MaterialTheme.colorScheme.surface.luminance() > 0.5f
+        SystemBarIcons(lightStatusBar = light, lightNavigationBar = light)
+    }
+    if (overlay) {
+        BackHandler {
+            if (section.isNotBlank()) section = "" else onBack()
+        }
+    }
 
     val chat: @Composable () -> Unit = {
         HarnessChat(
-            nav = nav, controller = controller, tools = tools, session = current, activeName = active?.displayName.orEmpty(),
+            controller = controller, tools = tools, session = current, activeName = active?.displayName.orEmpty(),
             running = running, error = error, pendingApproval = pending,
-            onSection = { section = it },
+            onSection = { section = it }, onBack = onBack,
             modifier = Modifier.fillMaxSize(),
         )
     }
@@ -165,9 +200,9 @@ private fun HarnessSidebar(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun HarnessChat(
-    nav: NavController, controller: HarnessController, tools: HarnessTools, session: HarnessSession?, activeName: String,
+    controller: HarnessController, tools: HarnessTools, session: HarnessSession?, activeName: String,
     running: Boolean, error: String, pendingApproval: com.github.mytv.bv.harness.HarnessApprovalRequest?,
-    onSection: (String) -> Unit, modifier: Modifier = Modifier,
+    onSection: (String) -> Unit, onBack: () -> Unit, modifier: Modifier = Modifier,
 ) {
     val profile = LocalDeviceProfile.current
     val listState = rememberLazyListState()
@@ -178,7 +213,7 @@ private fun HarnessChat(
     }
     Column(modifier.padding(horizontal = if (profile.isTv) 20.dp else 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            BvIconButton(painterResource(R.drawable.ic_arrow_back_24), "返回", onClick = { nav.popBackStack() })
+            BvIconButton(painterResource(R.drawable.ic_arrow_back_24), "返回", onClick = onBack)
             Column(Modifier.weight(1f)) {
                 Text("myHarness", style = BvType.PageTitle, maxLines = 1)
                 Text(activeName.ifBlank { "尚未配置 LLM" }, style = BvType.Meta, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)

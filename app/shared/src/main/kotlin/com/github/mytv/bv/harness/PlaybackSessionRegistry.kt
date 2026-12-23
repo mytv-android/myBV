@@ -200,4 +200,6 @@ object PlaybackSessionRegistry {
 /** 详情内嵌全屏与独立 PlayerRoute 分开统计；后者由路由排除，前者由这里立即隐藏 FAB。 */
 object HarnessOverlayState {
     val detailFullscreen = MutableStateFlow(false)
+    /** 悬浮入口以覆盖层打开 myHarness，底下的详情页与播放器保持组合，播放会话不会解绑。 */
+    val open = MutableStateFlow(false)
 }

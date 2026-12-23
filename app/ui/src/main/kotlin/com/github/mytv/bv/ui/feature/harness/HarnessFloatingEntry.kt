@@ -18,7 +18,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavDestination
 import androidx.navigation.NavDestination.Companion.hasRoute
-import androidx.navigation.NavHostController
 import com.github.mytv.bv.appui.R
 import com.github.mytv.bv.harness.HarnessConfigStore
 import com.github.mytv.bv.harness.HarnessOverlayState
@@ -29,7 +28,6 @@ import com.github.mytv.bv.ui.navigation.DynamicRoute
 import com.github.mytv.bv.ui.navigation.FavoriteRoute
 import com.github.mytv.bv.ui.navigation.FollowingRoute
 import com.github.mytv.bv.ui.navigation.FollowingSeasonRoute
-import com.github.mytv.bv.ui.navigation.HarnessRoute
 import com.github.mytv.bv.ui.navigation.HistoryRoute
 import com.github.mytv.bv.ui.navigation.HomeRoute
 import com.github.mytv.bv.ui.navigation.LiveRoute
@@ -44,7 +42,6 @@ import org.koin.compose.koinInject
 
 @Composable
 internal fun HarnessFloatingEntry(
-    nav: NavHostController,
     destination: NavDestination?,
     bottomBarPadding: Dp,
 ) {
@@ -68,7 +65,7 @@ internal fun HarnessFloatingEntry(
     val panes = rememberFoldPanes()?.takeIf { it.vertical && it.isUsable(200.dp) }
     Box(if (panes != null) Modifier.width(panes.first).fillMaxHeight() else Modifier.fillMaxSize()) {
         FloatingActionButton(
-            onClick = { nav.navigate(HarnessRoute()) { launchSingleTop = true } },
+            onClick = { HarnessOverlayState.open.value = true },
             modifier = Modifier.align(Alignment.BottomEnd).padding(end = 20.dp, bottom = bottomBarPadding + 20.dp),
             containerColor = MaterialTheme.colorScheme.primaryContainer,
             contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
