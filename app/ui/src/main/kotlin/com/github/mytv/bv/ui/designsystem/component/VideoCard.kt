@@ -18,17 +18,21 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -220,6 +224,14 @@ fun CardFrame(
     val focus = rememberCardFocus(focused)
     // 缩放瞬间切换：只要有过渡动画，换卡时新旧两张卡的边缘就会一起上下移动，行看起来在抖。
     val cardScale = if (focus.show) 1.08f else 1f
+    val bringIntoViewRequester = remember { BringIntoViewRequester() }
+    LaunchedEffect(focus.show) {
+        if (focus.show) {
+            // 聚焦滚动先于缩放发生；等放大后的边界落地，再把包括文字在内的整卡滚进视口。
+            withFrameNanos { }
+            bringIntoViewRequester.bringIntoView()
+        }
+    }
     val touch = LocalDeviceProfile.current.input == BvInputMode.Touch
     Column(
         modifier = modifier
@@ -229,6 +241,7 @@ fun CardFrame(
                 scaleX = cardScale
                 scaleY = cardScale
             }
+            .bringIntoViewRequester(bringIntoViewRequester)
             .combinedClickable(
                 interactionSource = interaction,
                 indication = null,
