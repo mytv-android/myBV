@@ -151,6 +151,10 @@ internal class DetailPlaybackHolder : ViewModel() {
 
     /** 已加载的内容（aid / 番剧 id），重新进入页面时不重复加载 */
     var loadedKey: Any? = null
+
+    /** 本条目由哪条视频路由打开；launchSingleTop 复用条目换了 aid 时据此重新加载并起播 */
+    var routeAid by mutableLongStateOf(0L)
+
     var loadError by mutableStateOf<String?>(null)
 
     /** 历史记录（电视「继续 P{n} · {mm:ss}」、分 P 卡片进度条） */
@@ -163,6 +167,26 @@ internal class DetailPlaybackHolder : ViewModel() {
         lastPositionMs = request.startMs
         lastCid = request.cid
         requestId++
+    }
+
+    /**
+     * 播放器自己连播 / 选集面板切到了另一条视频：只同步续播用的请求，不触发重新起播
+     * （离开页面再回来时按它重建内嵌播放器）。
+     */
+    fun syncRequest(request: PlayRequest) {
+        if (this.request?.aid == request.aid && this.request?.cid == request.cid) return
+        this.request = request
+    }
+
+    /** 路由里的视频换了（launchSingleTop）：清掉上一条视频的起播状态，等新详情加载后重新起播 */
+    fun resetForNewRoute() {
+        request = null
+        lastPositionMs = 0L
+        lastCid = 0L
+        historyReady = false
+        autoFullscreenTriggered = false
+        lastPlayedCid = 0L
+        lastPlayedTimeSec = 0
     }
 }
 

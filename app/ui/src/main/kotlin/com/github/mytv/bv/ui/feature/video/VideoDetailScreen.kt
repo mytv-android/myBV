@@ -25,6 +25,7 @@ import com.github.mytv.bv.player.entity.VideoListInteractiveNode
 import com.github.mytv.bv.player.entity.VideoListPart
 import com.github.mytv.bv.repository.VideoInfoRepository
 import com.github.mytv.bv.ui.designsystem.adaptive.LocalDeviceProfile
+import com.github.mytv.bv.ui.designsystem.component.LocalBvMessages
 import com.github.mytv.bv.ui.feature.player.PlayRequest
 import com.github.mytv.bv.ui.feature.player.PlayerLaunchExtras
 import com.github.mytv.bv.ui.feature.player.resumeStartMs
@@ -41,6 +42,7 @@ import com.github.mytv.bv.viewmodel.CommentViewModel
 import com.github.mytv.bv.viewmodel.VideoPlayerV3ViewModel
 import com.github.mytv.bv.viewmodel.video.VideoActionsViewModel
 import com.github.mytv.bv.viewmodel.video.VideoDetailViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
@@ -63,6 +65,7 @@ fun VideoDetailScreen(nav: NavController, route: VideoRoute) {
     val profile = LocalDeviceProfile.current
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val messages = LocalBvMessages.current
     var reloadTick by remember { mutableIntStateOf(0) }
 
     val detail = detailVm.videoDetail
@@ -70,9 +73,20 @@ fun VideoDetailScreen(nav: NavController, route: VideoRoute) {
 
     // ---------------------------------------------------------------- 加载
     LaunchedEffect(route.aid, reloadTick) {
-        if (holder.loadedKey == route.aid && detailVm.videoDetail != null) {
-            // 重新进入页面（例如从播放页返回）：更新历史记录（旧电视 VideoInfoScreen 的 ON_RESUME 逻辑）
-            detailVm.loadDetailOnlyUpdateHistory(route.aid)
+        // launchSingleTop 复用本条目打开了另一条视频：当作重新进入，丢弃上一条视频的起播状态
+        if (holder.routeAid != route.aid) {
+            val sameVideo = detailVm.videoDetail?.aid == route.aid
+            holder.routeAid = route.aid
+            if (!sameVideo) {
+                holder.loadedKey = null
+                holder.resetForNewRoute()
+            }
+        }
+        val currentAid = detailVm.videoDetail?.aid
+        if (holder.loadedKey != null && currentAid != null) {
+            // 重新进入页面（例如从播放页返回），或已切到合集里的另一个视频：
+            // 更新正在看的这条视频的历史记录（旧电视 VideoInfoScreen 的 ON_RESUME 逻辑）
+            detailVm.loadDetailOnlyUpdateHistory(currentAid)
             detailVm.videoDetail?.history?.let {
                 holder.lastPlayedCid = it.lastPlayedCid
                 holder.lastPlayedTimeSec = it.progress
@@ -83,6 +97,41 @@ fun VideoDetailScreen(nav: NavController, route: VideoRoute) {
         runCatching { detailVm.loadDetail(route.aid) }
             .onSuccess { holder.loadedKey = route.aid }
             .onFailure { holder.loadError = it.userMessage() }
+    }
+
+    // 合集里切到了另一个视频（点合集选集 / 播放器选集面板 / 自动连播）：
+    // 内嵌播放器在播哪个视频，标题、简介、评论、相关推荐就跟着刷新成哪个视频的
+    val playingAid = if (profile.isTv) 0L else playerVm.playingAid
+    LaunchedEffect(playingAid, holder.routeAid) {
+        val d = detailVm.videoDetail ?: return@LaunchedEffect
+        if (playingAid <= 0L || playingAid == d.aid) return@LaunchedEffect
+        // 本条目的起播请求还没建立（路由刚换了视频，旧播放会话已作废）：不跟
+        if (holder.request == null) return@LaunchedEffect
+        holder.loadError = null
+        try {
+            // 选集列表已经是播放器正在用的那一份，不按新视频重新覆盖
+            detailVm.loadDetail(playingAid, syncVideoList = false)
+            holder.loadedKey = playingAid
+            // 自动连播不经过 holder.play：把续播请求同步成正在播的视频，回来后重建播放器不会跳回上一条
+            detailVm.videoDetail?.takeIf { it.aid == playingAid }?.let { loaded ->
+                holder.syncRequest(
+                    PlayRequest(
+                        aid = loaded.aid,
+                        cid = playerVm.currentCid,
+                        title = loaded.ugcSeason?.title ?: loaded.title,
+                        partTitle = playerVm.partTitle,
+                        playerIconIdle = loaded.playerIcon?.idle ?: "",
+                        playerIconMoving = loaded.playerIcon?.moving ?: "",
+                    )
+                )
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            val message = e.userMessage()
+            holder.loadError = message
+            messages.show(message)
+        }
     }
 
     val playVideoList: (VideoDetail, Long) -> Unit = { d, cid -> applyVideoList(d, cid, detailVm, videoInfoRepository) }

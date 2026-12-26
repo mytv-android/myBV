@@ -40,7 +40,13 @@ class VideoDetailViewModel(
 
     var relatedVideos = mutableStateListOf<VideoCardData>()
 
-    suspend fun loadDetail(aid: Long, fromPgcSeason: Boolean = false) {
+    /**
+     * 加载视频详情并写入 [videoDetail]。
+     *
+     * @param syncVideoList 是否用这条视频的详情重建播放器的选集列表；详情页跟着播放器切到合集里的
+     * 另一个视频时传 false：选集列表已经是播放器在用的那一份（含合集所在分组），不能再被覆盖。
+     */
+    suspend fun loadDetail(aid: Long, fromPgcSeason: Boolean = false, syncVideoList: Boolean = true) {
         logger.fInfo { "Load detail: [avid=$aid, preferApiType=${Prefs.apiType.name}]" }
         state = VideoInfoState.Loading
         blocked = false
@@ -53,7 +59,7 @@ class VideoDetailViewModel(
             // 手机 / 平板的内嵌播放器就是靠它起播的
             pureModeRepository.blockReason(videoDetailData)?.let { throw PureModeBlockedException(it) }
             withContext(Dispatchers.Main) { videoDetail = videoDetailData }
-            if (!fromPgcSeason) updateVideoList(aid)
+            if (!fromPgcSeason && syncVideoList) updateVideoList(aid)
         }.onFailure {
             // 拦截时清掉上一条视频的详情，界面才不会停在旧页面上
             if (it is PureModeBlockedException) withContext(Dispatchers.Main) {

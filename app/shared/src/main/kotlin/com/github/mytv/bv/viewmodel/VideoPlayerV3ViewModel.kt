@@ -305,11 +305,12 @@ class VideoPlayerV3ViewModel(
     var playerIconIdle by mutableStateOf("")
     var playerIconMoving by mutableStateOf("")
 
-    private var currentAid = 0L
+    var currentAid by mutableLongStateOf(0L)
+        private set
     var currentCid by mutableLongStateOf(0L)
     private var currentEpid = 0
 
-    /** 当前在播的 aid；分享链接与下载用（播放中切集会跟着变） */
+    /** 当前在播的 aid；分享链接、下载与详情页跟随正在播的视频用（播放中切集会跟着变） */
     val playingAid: Long get() = currentAid
 
     /** 当前在播的 epid；非 PGC 为 0 */

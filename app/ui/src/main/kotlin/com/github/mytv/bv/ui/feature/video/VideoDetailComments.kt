@@ -212,6 +212,10 @@ internal fun DetailCommentList(
     val listState = rememberLazyListState()
     val actions = rememberCommentActions(commentVm, onShowPictures)
     LaunchedEffect(commentVm.commentId) {
+        // 换了视频 / 剧集：新评论区从顶部看起，不要停在上一份列表滚到的位置
+        listState.scrollToItem(0)
+    }
+    LaunchedEffect(commentVm.commentId) {
         snapshotFlow {
             val info = listState.layoutInfo
             val last = info.visibleItemsInfo.lastOrNull()?.index ?: -1
