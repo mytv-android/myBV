@@ -43,12 +43,22 @@ import com.github.mytv.bv.ui.designsystem.theme.BvType
 import com.github.mytv.bv.ui.feature.home.EmptyOrLoading
 import com.github.mytv.bv.ui.feature.home.LoadMoreEffect
 import com.github.mytv.bv.ui.navigation.SearchRoute
+import com.github.mytv.bv.viewmodel.live.LiveHomeViewModel
 
 internal const val LiveTabRecommend = 0
 internal const val LiveTabFollowing = 1
 internal const val LiveTabArea = 2
 internal const val LiveTabMatch = 3
 internal const val LiveTabCount = 4
+
+/** 长按「首页」刷新当前直播标签；赛事页自己登记 */
+internal fun refreshLiveTab(vm: LiveHomeViewModel, login: Boolean, tab: Int) {
+    when (tab) {
+        LiveTabRecommend -> vm.refreshRecommend()
+        LiveTabFollowing -> vm.refreshFollowing(login)
+        LiveTabArea -> vm.selectArea(vm.selectedParent, vm.selectedChild)
+    }
+}
 
 /** @param followingCount 关注的人里有几个正在播，写在“关注”后面 */
 @Composable

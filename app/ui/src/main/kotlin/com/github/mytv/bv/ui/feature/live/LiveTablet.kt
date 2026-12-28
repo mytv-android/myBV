@@ -46,6 +46,8 @@ import com.github.mytv.bv.ui.feature.timeline.SubPageLoginPrompt
 import com.github.mytv.bv.ui.navigation.LocalBottomBarPadding
 import com.github.mytv.bv.ui.navigation.LoginRoute
 import com.github.mytv.bv.ui.navigation.LivePlayerRoute
+import com.github.mytv.bv.ui.navigation.OnTopLevelRefresh
+import com.github.mytv.bv.ui.navigation.TopLevel
 import com.github.mytv.bv.viewmodel.live.LiveHomeViewModel
 
 private val TabletGridGap = 16.dp
@@ -66,6 +68,7 @@ internal fun LiveTablet(
     embedded: Boolean = false,
 ) {
     var tab by rememberSaveable { mutableIntStateOf(LiveTabRecommend) }
+    if (embedded) OnTopLevelRefresh(TopLevel.Home) { refreshLiveTab(vm, login, tab) }
     if (foldPanes != null) {
         LiveFold(nav, vm, login, tab, onTab = { tab = it }, panes = foldPanes)
     } else {

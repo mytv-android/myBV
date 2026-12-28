@@ -33,6 +33,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -90,6 +91,8 @@ import com.github.mytv.bv.ui.designsystem.theme.BvType
 import com.github.mytv.bv.ui.feature.live.LiveScreen
 import com.github.mytv.bv.ui.feature.pgc.PgcScreen
 import com.github.mytv.bv.ui.navigation.LoginRoute
+import com.github.mytv.bv.ui.navigation.OnTopLevelRefresh
+import com.github.mytv.bv.ui.navigation.TopLevel
 import com.github.mytv.bv.ui.navigation.TvReturnToContent
 import com.github.mytv.bv.ui.navigation.openVideo
 import kotlinx.coroutines.delay
@@ -134,6 +137,14 @@ internal fun HomeTv(nav: NavController, state: HomeState) {
     val featured = state.featured
     var featuredIndex by rememberSaveable { mutableIntStateOf(0) }
     val current = if (featured.isEmpty()) null else featured[featuredIndex % featured.size]
+    OnTopLevelRefresh(TopLevel.Home) {
+        when (chip) {
+            ChipRecommend -> state.refreshRecommend()
+            ChipPopular -> state.refreshPopular()
+            ChipRegion -> state.refreshCurrentRegion()
+            ChipFollowing -> state.refreshDynamic()
+        }
+    }
 
     LaunchedEffect(Unit) {
         state.ensureRecommend()
@@ -868,6 +879,11 @@ private fun TvRegionRow(
 ) {
     val vm = regionViewModel(type)
     val names = rememberRegionNames()
+    val refreshOwner = remember { Any() }
+    DisposableEffect(state) {
+        state.registerRegionRefresher(refreshOwner) { vm.reloadAll() }
+        onDispose { state.unregisterRegionRefresher(refreshOwner) }
+    }
     TvVideoRow(
         title = names[HomeRegions.indexOf(type)],
         cards = vm.ugcItems.toList(),

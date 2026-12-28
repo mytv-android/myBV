@@ -66,11 +66,13 @@ fun TabletRail(
     onSearch: () -> Unit,
     onSettings: () -> Unit,
     modifier: Modifier = Modifier,
+    /** 长按一级入口：首页 / 刷刷 / 动态可刷新 */
+    onLongSelect: (TopLevel) -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
     val modalState = rememberWideNavigationRailState(WideNavigationRailValue.Collapsed)
     if (expanded) {
-        RailExpandedContent(current, onSelect, onSearch, onSettings, modifier.background(MaterialTheme.colorScheme.surface))
+        RailExpandedContent(current, onSelect, onLongSelect, onSearch, onSettings, modifier.background(MaterialTheme.colorScheme.surface))
     } else {
         Column(
             modifier
@@ -107,6 +109,7 @@ fun TabletRail(
                     label = stringResource(item.label),
                     selected = item == current,
                     onClick = { onSelect(item) },
+                    onLongClick = if (item != TopLevel.Me) ({ onLongSelect(item) }) else null,
                 )
             }
             Spacer(Modifier.weight(1f))
@@ -124,6 +127,7 @@ fun TabletRail(
             RailExpandedContent(
                 current = current,
                 onSelect = { scope.launch { modalState.collapse() }; onSelect(it) },
+                onLongSelect = { scope.launch { modalState.collapse() }; onLongSelect(it) },
                 onSearch = { scope.launch { modalState.collapse() }; onSearch() },
                 onSettings = { scope.launch { modalState.collapse() }; onSettings() },
                 modifier = Modifier,
@@ -136,6 +140,7 @@ fun TabletRail(
 private fun RailExpandedContent(
     current: TopLevel?,
     onSelect: (TopLevel) -> Unit,
+    onLongSelect: (TopLevel) -> Unit,
     onSearch: () -> Unit,
     onSettings: () -> Unit,
     modifier: Modifier,
@@ -176,6 +181,7 @@ private fun RailExpandedContent(
                 label = stringResource(item.label),
                 selected = item == current,
                 onClick = { onSelect(item) },
+                onLongClick = if (item != TopLevel.Me) ({ onLongSelect(item) }) else null,
             )
         }
         Spacer(Modifier.weight(1f))
@@ -194,6 +200,7 @@ private fun ColumnScope.CollapsedRailItem(
     label: String,
     selected: Boolean,
     onClick: () -> Unit,
+    onLongClick: (() -> Unit)? = null,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
@@ -207,7 +214,9 @@ private fun ColumnScope.CollapsedRailItem(
     val iconColor by focusContentColor(focused, if (selected) scheme.onSecondaryContainer else scheme.onSurfaceVariant)
     Surface(
         onClick = onClick,
-        modifier = Modifier.width(80.dp),
+        modifier = Modifier
+            .width(80.dp)
+            .then(if (onLongClick != null) Modifier.navItemLongPress(onLongClick) else Modifier),
         color = androidx.compose.ui.graphics.Color.Transparent,
         interactionSource = interaction,
     ) {
@@ -244,6 +253,7 @@ private fun ExpandedRailItem(
     label: String,
     selected: Boolean,
     onClick: () -> Unit,
+    onLongClick: (() -> Unit)? = null,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
@@ -260,7 +270,8 @@ private fun ExpandedRailItem(
         modifier = Modifier
             .fillMaxWidth()
             .bvFocus()
-            .height(52.dp),
+            .height(52.dp)
+            .then(if (onLongClick != null) Modifier.navItemLongPress(onLongClick) else Modifier),
         shape = CircleShape,
         color = container,
         contentColor = content,

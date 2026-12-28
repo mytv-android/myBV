@@ -32,6 +32,8 @@ fun PhoneNavBar(
     onSelect: (TopLevel) -> Unit,
     modifier: Modifier = Modifier,
     overVideo: Boolean = false,
+    /** 长按一级入口：首页 / 刷刷 / 动态可刷新 */
+    onLongSelect: (TopLevel) -> Unit = {},
 ) {
     val scheme = MaterialTheme.colorScheme
     val colors = if (overVideo) {
@@ -57,9 +59,13 @@ fun PhoneNavBar(
     ) {
         TopLevel.visible(LocalPureMode.current.enabled).forEach { item ->
             val selected = item == current
+            val longPress = if (item != TopLevel.Me) {
+                Modifier.navItemLongPress { onLongSelect(item) }
+            } else Modifier
             ShortNavigationBarItem(
                 selected = selected,
                 onClick = { onSelect(item) },
+                modifier = longPress,
                 icon = {
                     Icon(
                         if (selected) item.iconSelected() else item.icon(),

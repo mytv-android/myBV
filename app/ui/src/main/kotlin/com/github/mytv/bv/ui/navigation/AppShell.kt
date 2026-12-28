@@ -188,6 +188,11 @@ fun AppShell(nav: NavHostController) {
         ?.first
 
     val userViewModel: UserViewModel = koinViewModel()
+    val refresher = remember { TopLevelRefresher() }
+    // 长按一级入口：当前页直接刷新，其它页照常切换
+    val onLongSelect: (TopLevel) -> Unit = { top ->
+        if (top == current) refresher.refresh(top) else nav.navigateTopLevel(top)
+    }
     val railRequester = remember { FocusRequester() }
     var railFocused by remember { mutableStateOf(false) }
     var lastBack by remember { mutableLongStateOf(0L) }
@@ -202,6 +207,7 @@ fun AppShell(nav: NavHostController) {
         LocalLinkNavigator provides nav,
         LocalTvRailReveal provides revealRail,
         LocalTvShellUiState provides shellUi,
+        LocalTopLevelRefresher provides refresher,
         LocalBvMessages provides messages,
         LocalWriteGate provides writeGate,
         // 原型尺寸精确到 dp，不让 M3 把小按钮的布局撑到 48dp
@@ -225,6 +231,7 @@ fun AppShell(nav: NavHostController) {
                         onSelect = nav::navigateTopLevel,
                         onSearch = { nav.navigate(SearchRoute()) { launchSingleTop = true } },
                         onSettings = { nav.navigate(SettingsRoute()) },
+                        onLongSelect = onLongSelect,
                     )
                 }
                 Box(
@@ -262,6 +269,7 @@ fun AppShell(nav: NavHostController) {
                 PhoneNavBar(
                     current = top,
                     onSelect = nav::navigateTopLevel,
+                    onLongSelect = onLongSelect,
                     overVideo = top == TopLevel.Shorts,
                     modifier = if (foldBarWidth != null) {
                         Modifier
@@ -287,6 +295,7 @@ fun AppShell(nav: NavHostController) {
                     onSearch = { nav.navigate(SearchRoute()) { launchSingleTop = true } },
                     onSettings = { nav.navigate(SettingsRoute()) },
                     selectedRequester = railRequester,
+                    onLongSelect = onLongSelect,
                     onFocusChanged = { railFocused = it },
                     onRight = { shellUi.returnToContent?.invoke() ?: false },
                     autoHide = hideTvRail,

@@ -54,6 +54,8 @@ import com.github.mytv.bv.ui.feature.message.focusSoon
 import com.github.mytv.bv.ui.feature.timeline.tryRequestFocus
 import com.github.mytv.bv.ui.navigation.LivePlayerRoute
 import com.github.mytv.bv.ui.navigation.LoginRoute
+import com.github.mytv.bv.ui.navigation.OnTopLevelRefresh
+import com.github.mytv.bv.ui.navigation.TopLevel
 import com.github.mytv.bv.viewmodel.live.LiveHomeViewModel
 
 /** LazyColumn/网格顶部留给顶栏标签的空间（同 HomeTv）。 */
@@ -76,6 +78,7 @@ internal fun LiveTv(
     onAtTopChange: (Boolean) -> Unit = {},
 ) {
     var chip by rememberSaveable { mutableIntStateOf(LiveTabRecommend) }
+    if (embedded) OnTopLevelRefresh(TopLevel.Home) { refreshLiveTab(vm, login, chip) }
     val recommendGrid = rememberLazyGridState()
     val followingGrid = rememberLazyGridState()
     val areaGrid = rememberLazyGridState()

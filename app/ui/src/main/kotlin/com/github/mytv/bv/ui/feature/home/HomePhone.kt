@@ -31,6 +31,7 @@ import androidx.compose.material3.carousel.HorizontalMultiBrowseCarousel
 import androidx.compose.material3.carousel.rememberCarouselState
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -69,6 +70,7 @@ import com.github.mytv.bv.ui.feature.live.LiveScreen
 import com.github.mytv.bv.ui.feature.pgc.PgcScreen
 import com.github.mytv.bv.ui.navigation.HistoryRoute
 import com.github.mytv.bv.ui.navigation.LocalBottomBarPadding
+import com.github.mytv.bv.ui.navigation.OnTopLevelRefresh
 import com.github.mytv.bv.ui.navigation.SearchRoute
 import com.github.mytv.bv.ui.navigation.TopLevel
 import com.github.mytv.bv.ui.navigation.navigateTopLevel
@@ -97,6 +99,13 @@ internal fun HomePhone(
     val columns = if (LocalDeviceProfile.current.width == WidthClass.Medium) 3 else 2
     val tabs = homeTabs()
     val pager = rememberPagerState(initialPage = page) { tabs.size }
+    OnTopLevelRefresh(TopLevel.Home) {
+        when (page) {
+            PageRecommend -> state.refreshRecommend()
+            PagePopular -> state.refreshPopular()
+            PageRegion -> state.refreshCurrentRegion()
+        }
+    }
     // 外部索引（HomeScreen 持有）与 pager 双向同步：横向滑动与折叠重排都落到同一个标签页
     LaunchedEffect(page) {
         if (pager.currentPage != page) pager.animateScrollToPage(page)
@@ -333,6 +342,12 @@ internal fun RegionGrid(
     val refresh = {
         refreshing = true
         state.refreshRegion(vm) { refreshing = false }
+    }
+    val latestRefresh by rememberUpdatedState(refresh)
+    val refreshOwner = remember { Any() }
+    DisposableEffect(state) {
+        state.registerRegionRefresher(refreshOwner) { latestRefresh() }
+        onDispose { state.unregisterRegionRefresher(refreshOwner) }
     }
     PullToRefreshBox(
         isRefreshing = refreshing,

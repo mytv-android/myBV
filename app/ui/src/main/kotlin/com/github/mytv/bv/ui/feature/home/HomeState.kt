@@ -356,6 +356,21 @@ internal class HomeState(
         }
     }
 
+    /** 当前显示的分区网格 / 分区行（电视）登记刷新动作，长按「首页」时触发 */
+    private val regionRefreshers = mutableMapOf<Any, () -> Unit>()
+
+    fun registerRegionRefresher(owner: Any, action: () -> Unit) {
+        regionRefreshers[owner] = action
+    }
+
+    fun unregisterRegionRefresher(owner: Any) {
+        regionRefreshers.remove(owner)
+    }
+
+    fun refreshCurrentRegion() {
+        regionRefreshers.values.toList().forEach { it() }
+    }
+
     // ---------- 精选补充信息（简介、分区名）----------
 
     /** 推荐数据没有简介和分区名：按需请求视频详情（与旧电视版 VideoInfoScreen 同一个接口）。取不到就留空。 */

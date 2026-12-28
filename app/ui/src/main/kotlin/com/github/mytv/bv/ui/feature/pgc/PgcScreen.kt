@@ -23,6 +23,8 @@ import com.github.mytv.bv.ui.designsystem.adaptive.DeviceLayout
 import com.github.mytv.bv.ui.designsystem.adaptive.LocalDeviceProfile
 import com.github.mytv.bv.ui.designsystem.adaptive.rememberBvPaneLayout
 import com.github.mytv.bv.ui.navigation.LocalBottomBarPadding
+import com.github.mytv.bv.ui.navigation.OnTopLevelRefresh
+import com.github.mytv.bv.ui.navigation.TopLevel
 import com.github.mytv.bv.viewmodel.pgc.PgcScheduleViewModel
 import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
@@ -61,6 +63,11 @@ fun PgcScreen(
     LifecycleResumeEffect(schedule) {
         schedule.refresh()
         onPauseOrDispose { }
+    }
+    // 作为首页标签嵌入时，长按「首页」刷新当前分类和时间表
+    if (embedded) OnTopLevelRefresh(TopLevel.Home) {
+        vm.reloadAll()
+        schedule.reload()
     }
 
     val state = PgcUiState(

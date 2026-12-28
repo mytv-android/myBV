@@ -28,6 +28,8 @@ import com.github.mytv.bv.ui.designsystem.adaptive.rememberBvPaneLayout
 import com.github.mytv.bv.ui.feature.video.CommentPicturePreviewerHost
 import com.github.mytv.bv.ui.feature.video.rememberCommentPictures
 import com.github.mytv.bv.ui.feature.video.show
+import com.github.mytv.bv.ui.navigation.OnTopLevelRefresh
+import com.github.mytv.bv.ui.navigation.TopLevel
 import com.github.mytv.bv.ui.puremode.LocalPureMode
 import com.github.mytv.bv.ui.puremode.PureModeState
 import com.github.mytv.bv.util.DynamicMute
@@ -128,6 +130,8 @@ fun DynamicScreen(nav: NavController, videoOnly: Boolean = false) {
         vm.resume()
         onPauseOrDispose { }
     }
+    // 长按一级入口刷新：纯净模式下动态是首页
+    OnTopLevelRefresh(if (videoOnly) TopLevel.Home else TopLevel.Dynamic) { vm.refresh() }
     LaunchedEffect(vm, lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             while (true) {

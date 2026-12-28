@@ -35,6 +35,8 @@ import com.github.mytv.bv.ui.feature.timeline.SubPageLoginPrompt
 import com.github.mytv.bv.ui.navigation.LocalBottomBarPadding
 import com.github.mytv.bv.ui.navigation.LoginRoute
 import com.github.mytv.bv.ui.navigation.LivePlayerRoute
+import com.github.mytv.bv.ui.navigation.OnTopLevelRefresh
+import com.github.mytv.bv.ui.navigation.TopLevel
 import com.github.mytv.bv.viewmodel.live.LiveHomeViewModel
 import kotlinx.coroutines.launch
 
@@ -49,6 +51,7 @@ private val PhoneGridGap = 12.dp
 internal fun LivePhone(nav: NavController, vm: LiveHomeViewModel, login: Boolean, embedded: Boolean = false) {
     val columns = if (LocalDeviceProfile.current.width == WidthClass.Medium) 3 else 2
     val pager = rememberPagerState { LiveTabCount }
+    if (embedded) OnTopLevelRefresh(TopLevel.Home) { refreshLiveTab(vm, login, pager.currentPage) }
     val scope = rememberCoroutineScope()
     val tabs = rememberLiveTabNames(vm.followingList.size)
     val bottom = LocalBottomBarPadding.current + 16.dp

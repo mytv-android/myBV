@@ -58,6 +58,8 @@ import com.github.mytv.bv.ui.designsystem.theme.BvType
 import com.github.mytv.bv.ui.feature.comment.rememberBvLinkOpener
 import com.github.mytv.bv.ui.feature.home.LoadMoreEffect
 import com.github.mytv.bv.ui.navigation.LocalWriteGate
+import com.github.mytv.bv.ui.navigation.OnTopLevelRefresh
+import com.github.mytv.bv.ui.navigation.TopLevel
 import com.github.mytv.bv.ui.navigation.userMessage
 import com.github.mytv.bv.viewmodel.live.LiveMatchViewModel
 import dev.aaa1115910.biliapi.entity.live.LiveMatch
@@ -93,6 +95,7 @@ internal fun LiveMatchPane(
     var picked by remember { mutableStateOf<LiveMatch?>(null) }
     val list = if (finished) vm.finished else vm.schedule
     val load = { refresh: Boolean -> if (finished) vm.loadFinished(refresh) else vm.loadSchedule(refresh) }
+    OnTopLevelRefresh(TopLevel.Home) { load(true) }
     val nothing = stringResource(R.string.live_match_no_action)
 
     LaunchedEffect(gameId) { if (gameId > 0) vm.selectGame(gameId) else vm.loadGames() }

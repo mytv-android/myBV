@@ -26,7 +26,9 @@ import com.github.mytv.bv.ui.feature.comment.CommentPlayer
 import com.github.mytv.bv.ui.feature.video.CommentPicturePreviewerHost
 import com.github.mytv.bv.ui.feature.video.rememberCommentPictures
 import com.github.mytv.bv.ui.feature.video.show
+import com.github.mytv.bv.ui.navigation.OnTopLevelRefresh
 import com.github.mytv.bv.ui.navigation.ShortsRoute
+import com.github.mytv.bv.ui.navigation.TopLevel
 import com.github.mytv.bv.viewmodel.CommentViewModel
 import com.github.mytv.bv.viewmodel.ShortsAction
 import com.github.mytv.bv.viewmodel.ShortsEvent
@@ -72,6 +74,8 @@ fun ShortsScreen(nav: NavController, route: ShortsRoute) {
         vm.start(route.startAid)
         started = true
     }
+    // 长按「刷刷」重新从头加载
+    OnTopLevelRefresh(TopLevel.Shorts) { vm.refresh() }
     ShortsEventToasts(vm)
 
     val foldPanes = rememberFoldPanes()

@@ -70,6 +70,7 @@ import com.github.mytv.bv.ui.designsystem.theme.BvType
 import com.github.mytv.bv.ui.feature.live.LiveScreen
 import com.github.mytv.bv.ui.feature.pgc.PgcScreen
 import com.github.mytv.bv.ui.navigation.HistoryRoute
+import com.github.mytv.bv.ui.navigation.OnTopLevelRefresh
 import com.github.mytv.bv.ui.navigation.SearchRoute
 import com.github.mytv.bv.ui.navigation.TopLevel
 import com.github.mytv.bv.ui.navigation.navigateTopLevel
@@ -99,6 +100,13 @@ internal fun HomeTablet(
 ) {
     val names = rememberRegionNames()
     val tabs = homeTabs()
+    OnTopLevelRefresh(TopLevel.Home) {
+        when (page) {
+            PageRecommend -> state.refreshRecommend()
+            PagePopular -> state.refreshPopular()
+            PageRegion -> state.refreshCurrentRegion()
+        }
+    }
     Column(
         Modifier
             .fillMaxSize()

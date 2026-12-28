@@ -58,6 +58,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.github.mytv.bv.appui.R
 import com.github.mytv.bv.ui.designsystem.component.BvAvatar
+import com.github.mytv.bv.ui.designsystem.component.tvCardKeys
 import com.github.mytv.bv.ui.designsystem.focus.BvKey
 import com.github.mytv.bv.ui.designsystem.focus.bvFocus
 import com.github.mytv.bv.ui.designsystem.focus.focusContainerColor
@@ -94,6 +95,8 @@ fun TvRail(
     autoHide: Boolean = false,
     /** 页面上有全屏层（首启提示、面板）：不显示、也不把焦点抢回导航轨 */
     pageModal: Boolean = false,
+    /** 长按确认键：首页 / 刷刷 / 动态可刷新 */
+    onLongSelect: (TopLevel) -> Unit = {},
 ) {
     var open by remember { mutableStateOf(false) }
     var wasFocused by remember { mutableStateOf(false) }
@@ -225,6 +228,9 @@ fun TvRail(
                 selected = selected,
                 open = open,
                 onClick = { onSelect(item) },
+                onLongClick = if (item != TopLevel.Me) {
+                    { if (selected) onLongSelect(item) else onSelect(item) }
+                } else null,
                 modifier = if (selected) Modifier.focusRequester(selectedRequester) else Modifier,
             )
         }
@@ -247,6 +253,7 @@ private fun RailEntry(
     open: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    onLongClick: (() -> Unit)? = null,
     leading: (@Composable () -> Unit)? = null,
 ) {
     val interaction = remember { MutableInteractionSource() }
@@ -259,12 +266,16 @@ private fun RailEntry(
     }
     val container by focusContainerColor(focused, base)
     val content by focusContentColor(focused, if (selected) scheme.onSecondaryContainer else scheme.onSurfaceVariant)
+    val longPress = if (onLongClick != null) {
+        Modifier.navItemLongPress(onLongClick).tvCardKeys(onClick = onClick, onLongClick = onLongClick)
+    } else Modifier
     Surface(
         onClick = onClick,
         modifier = modifier
             .bvFocus()
             .height(44.dp)
-            .then(if (open) Modifier.fillMaxWidth() else Modifier.width(44.dp)),
+            .then(if (open) Modifier.fillMaxWidth() else Modifier.width(44.dp))
+            .then(longPress),
         shape = CircleShape,
         color = container,
         contentColor = content,
