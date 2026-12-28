@@ -189,9 +189,9 @@ fun AppShell(nav: NavHostController) {
 
     val userViewModel: UserViewModel = koinViewModel()
     val refresher = remember { TopLevelRefresher() }
-    // 长按一级入口：当前页直接刷新，其它页照常切换
+    // 长按 / 双击一级入口：当前页直接刷新，其它页照常切换
     val onLongSelect: (TopLevel) -> Unit = { top ->
-        if (top == current) refresher.refresh(top) else nav.navigateTopLevel(top)
+        if (TopLevel.of(nav.currentDestination) == top) refresher.refresh(top) else nav.navigateTopLevel(top)
     }
     val railRequester = remember { FocusRequester() }
     var railFocused by remember { mutableStateOf(false) }

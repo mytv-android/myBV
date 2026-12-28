@@ -66,7 +66,7 @@ fun TabletRail(
     onSearch: () -> Unit,
     onSettings: () -> Unit,
     modifier: Modifier = Modifier,
-    /** 长按一级入口：首页 / 刷刷 / 动态可刷新 */
+    /** 长按或双击一级入口：首页 / 刷刷 / 动态可刷新 */
     onLongSelect: (TopLevel) -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
@@ -216,7 +216,7 @@ private fun ColumnScope.CollapsedRailItem(
         onClick = onClick,
         modifier = Modifier
             .width(80.dp)
-            .then(if (onLongClick != null) Modifier.navItemLongPress(onLongClick) else Modifier),
+            .then(if (onLongClick != null) Modifier.navItemRefresh(onLongClick) else Modifier),
         color = androidx.compose.ui.graphics.Color.Transparent,
         interactionSource = interaction,
     ) {
@@ -271,7 +271,7 @@ private fun ExpandedRailItem(
             .fillMaxWidth()
             .bvFocus()
             .height(52.dp)
-            .then(if (onLongClick != null) Modifier.navItemLongPress(onLongClick) else Modifier),
+            .then(if (onLongClick != null) Modifier.navItemRefresh(onLongClick) else Modifier),
         shape = CircleShape,
         color = container,
         contentColor = content,

@@ -51,6 +51,10 @@ import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -58,7 +62,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.github.mytv.bv.appui.R
 import com.github.mytv.bv.ui.designsystem.component.BvAvatar
-import com.github.mytv.bv.ui.designsystem.component.tvCardKeys
 import com.github.mytv.bv.ui.designsystem.focus.BvKey
 import com.github.mytv.bv.ui.designsystem.focus.bvFocus
 import com.github.mytv.bv.ui.designsystem.focus.focusContainerColor
@@ -67,6 +70,8 @@ import com.github.mytv.bv.ui.designsystem.focus.onBvKey
 import com.github.mytv.bv.ui.navigation.TopLevel
 import com.github.mytv.bv.ui.puremode.LocalPureMode
 import kotlinx.coroutines.delay
+import android.view.KeyEvent as AndroidKeyEvent
+import android.view.ViewConfiguration
 
 /** 电视导航轨里「搜索」也是一个可选中项。 */
 sealed interface TvRailTarget {
@@ -95,7 +100,7 @@ fun TvRail(
     autoHide: Boolean = false,
     /** 页面上有全屏层（首启提示、面板）：不显示、也不把焦点抢回导航轨 */
     pageModal: Boolean = false,
-    /** 长按确认键：首页 / 刷刷 / 动态可刷新 */
+    /** 长按确认键或双击确认键：首页 / 刷刷 / 动态可刷新 */
     onLongSelect: (TopLevel) -> Unit = {},
 ) {
     var open by remember { mutableStateOf(false) }
@@ -267,7 +272,7 @@ private fun RailEntry(
     val container by focusContainerColor(focused, base)
     val content by focusContentColor(focused, if (selected) scheme.onSecondaryContainer else scheme.onSurfaceVariant)
     val longPress = if (onLongClick != null) {
-        Modifier.navItemLongPress(onLongClick).tvCardKeys(onClick = onClick, onLongClick = onLongClick)
+        Modifier.navItemRefresh(onLongClick).railRefreshKeys(onClick = onClick, onRefresh = onLongClick)
     } else Modifier
     Surface(
         onClick = onClick,
@@ -299,5 +304,70 @@ private fun RailEntry(
                 )
             }
         }
+    }
+}
+
+/**
+ * 电视导航轨的确认键：短按 [onClick]，长按或双击 [onRefresh]。
+ * 第一次抬起照常执行点击，不为了区分双击延迟导航。
+ */
+@Composable
+private fun Modifier.railRefreshKeys(
+    onClick: () -> Unit,
+    onRefresh: () -> Unit,
+): Modifier {
+    val keys = remember { RailRefreshKeys() }
+    keys.onClick = onClick
+    keys.onRefresh = onRefresh
+    return onPreviewKeyEvent(keys::handle)
+}
+
+private class RailRefreshKeys {
+    var onClick: () -> Unit = {}
+    var onRefresh: () -> Unit = {}
+    private var longPressed = false
+    private var lastClickUp = 0L
+
+    fun handle(event: KeyEvent): Boolean {
+        val native = event.nativeKeyEvent
+        val longKey = native.keyCode == LONG_PRESS_KEY_CODE
+        val center = native.keyCode == AndroidKeyEvent.KEYCODE_DPAD_CENTER ||
+            native.keyCode == AndroidKeyEvent.KEYCODE_ENTER ||
+            native.keyCode == AndroidKeyEvent.KEYCODE_NUMPAD_ENTER
+        if (!center && !longKey) return false
+        when (event.type) {
+            KeyEventType.KeyDown -> {
+                if (center && native.repeatCount == 0) longPressed = false
+                if (!longPressed && (longKey || native.isLongPress)) {
+                    longPressed = true
+                    lastClickUp = 0L
+                    onRefresh()
+                }
+            }
+
+            KeyEventType.KeyUp -> {
+                if (longPressed || longKey) {
+                    longPressed = false
+                    lastClickUp = 0L
+                } else {
+                    val now = native.eventTime
+                    if (lastClickUp != 0L && now - lastClickUp <= ViewConfiguration.getDoubleTapTimeout()) {
+                        lastClickUp = 0L
+                        onRefresh()
+                    } else {
+                        lastClickUp = now
+                        onClick()
+                    }
+                }
+            }
+
+            else -> return false
+        }
+        return true
+    }
+
+    private companion object {
+        /** 部分盒子的「长按确认」键码 */
+        const val LONG_PRESS_KEY_CODE = 763
     }
 }
