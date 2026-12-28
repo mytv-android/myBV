@@ -95,16 +95,15 @@ internal fun LivePhone(nav: NavController, vm: LiveHomeViewModel, login: Boolean
             when (page) {
                 LiveTabRecommend -> {
                     LaunchedEffect(Unit) { vm.ensureRecommend() }
-                    PhoneGrid(
+                    LiveRecommendGrid(
                         items = vm.recommendList,
                         loading = vm.recommendLoading,
-                        columns = columns,
-                        bottom = bottom,
+                        refreshing = vm.recommendRefreshing,
+                        onRefresh = vm::refreshRecommend,
+                        columns = GridCells.Fixed(columns),
                         onOpen = openRoom,
-                        // 推荐接口没有分页参数，一次加载完
-                        onLoadMore = {},
-                        onRetry = vm::ensureRecommend,
-                        showLoadMore = false,
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = bottom),
+                        spacing = PhoneGridGap,
                     )
                 }
 

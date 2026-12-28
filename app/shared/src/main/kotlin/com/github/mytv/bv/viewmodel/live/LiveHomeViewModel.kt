@@ -48,6 +48,8 @@ class LiveHomeViewModel(
     val recommendList = mutableStateListOf<LiveRoomItem>()
     var recommendLoading by mutableStateOf(false)
         private set
+    var recommendRefreshing by mutableStateOf(false)
+        private set
     var recommendLoaded by mutableStateOf(false)
         private set
 
@@ -56,7 +58,9 @@ class LiveHomeViewModel(
     }
 
     fun refreshRecommend() {
-        if (!recommendLoading) loadRecommend()
+        if (recommendLoading) return
+        recommendRefreshing = true
+        loadRecommend()
     }
 
     private fun loadRecommend() {
@@ -77,6 +81,7 @@ class LiveHomeViewModel(
                 }
             } finally {
                 recommendLoading = false
+                recommendRefreshing = false
             }
         }
     }

@@ -30,19 +30,19 @@ import androidx.compose.ui.unit.dp
 import com.github.mytv.bv.player.entity.PlayerGestureSettings
 import kotlin.math.absoluteValue
 
-internal enum class PlayerDrag { Seek, Brightness, Volume, Fullscreen }
+enum class PlayerDrag { Seek, Brightness, Volume, Fullscreen }
 
 /** 双击落在哪：左右各四分之一宽，其余算中间。 */
-internal enum class TapZone { Left, Center, Right }
+enum class TapZone { Left, Center, Right }
 
 /**
- * 手势层和控制层之间的约定。[TouchController] 每次重组更新这些字段，手势节点触发时读最新值，
+ * 手势层和控制层之间的约定。控制层每次重组更新这些字段，手势节点触发时读最新值，
  * 所以不会因为回调变化重建手势检测。
  */
-internal class PlayerGestureHandler {
+class PlayerGestureHandler {
     var fullScreen: Boolean = false
     var settings: PlayerGestureSettings = PlayerGestureSettings()
-    var zoomState: VideoZoomState? = null
+    internal var zoomState: VideoZoomState? = null
     var onTap: (Offset) -> Unit = {}
     var onDoubleTap: (TapZone) -> Unit = {}
     var onLongPress: () -> Unit = {}
@@ -57,7 +57,7 @@ internal class PlayerGestureHandler {
  * 播放器手势：单击、双击（区分左右两侧）、长按（松手结束）、横滑进退、左右两侧竖滑调亮度和音量、
  * 中间竖滑进出全屏、双指缩放。哪些打开由 [PlayerGestureSettings] 决定。
  */
-internal fun Modifier.playerGestures(handler: PlayerGestureHandler): Modifier =
+fun Modifier.playerGestures(handler: PlayerGestureHandler): Modifier =
     this then PlayerGesturesElement(handler)
 
 private data class PlayerGesturesElement(

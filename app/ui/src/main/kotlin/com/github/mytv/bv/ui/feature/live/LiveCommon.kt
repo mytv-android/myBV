@@ -2,6 +2,7 @@ package com.github.mytv.bv.ui.feature.live
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -17,6 +18,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
@@ -165,6 +167,43 @@ internal fun LazyGridScope.liveCards(
     items(list.size, key = { index -> safeLazyKey(list[index].roomId, index) }, contentType = { "live" }) { index ->
         val item = list[index]
         LiveRoomCard(item = item, onClick = { onOpen(item) }, modifier = tvFocusItem("live/$index/${item.roomId}"))
+    }
+}
+
+/** 推荐直播间网格：推荐接口没有分页参数，下拉时整批替换。 */
+@Composable
+internal fun LiveRecommendGrid(
+    items: List<LiveRoomItem>,
+    loading: Boolean,
+    refreshing: Boolean,
+    onRefresh: () -> Unit,
+    columns: GridCells,
+    onOpen: (LiveRoomItem) -> Unit,
+    modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(0.dp),
+    spacing: Dp = 12.dp,
+) {
+    PullToRefreshBox(
+        isRefreshing = refreshing,
+        onRefresh = onRefresh,
+        modifier = modifier.fillMaxSize(),
+    ) {
+        if (items.isEmpty() && refreshing) {
+            // 空列表刷新时只保留下拉指示器，避免再叠一个全屏加载圈
+            Box(Modifier.fillMaxSize())
+        } else {
+            LiveRoomGridPage(
+                items = items,
+                loading = loading,
+                columns = columns,
+                onOpen = onOpen,
+                onLoadMore = {},
+                onRetry = onRefresh,
+                contentPadding = contentPadding,
+                spacing = spacing,
+                showLoadMore = false,
+            )
+        }
     }
 }
 

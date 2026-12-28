@@ -4,7 +4,6 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -26,6 +25,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -37,7 +37,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -45,12 +44,18 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.github.mytv.bv.appui.R
+import com.github.mytv.bv.player.ui.touch.PlayerDrag
+import com.github.mytv.bv.player.ui.touch.PlayerGestureHandler
+import com.github.mytv.bv.player.ui.touch.PlayerLevelGestureTips
+import com.github.mytv.bv.player.ui.touch.playerGestures
+import com.github.mytv.bv.player.ui.touch.rememberPlayerLevelGestureState
 import com.github.mytv.bv.ui.designsystem.component.BvButton
 import com.github.mytv.bv.ui.designsystem.component.BvButtonStyle
 import com.github.mytv.bv.ui.designsystem.component.BvIconButton
 import com.github.mytv.bv.ui.designsystem.component.CinemaScrim
 import com.github.mytv.bv.ui.designsystem.theme.BvType
 import com.github.mytv.bv.util.LiveSuperChatMode
+import com.github.mytv.bv.util.PlayerPanelPrefs
 import com.github.mytv.bv.util.Prefs
 import kotlinx.coroutines.delay
 
@@ -73,6 +78,48 @@ internal fun LiveStage(
     var touched by remember { mutableIntStateOf(0) }
     val haptics by rememberUpdatedState(LocalHapticFeedback.current)
     val showWatched = remember { Prefs.showWatchingCount }
+    val levelGestures = rememberPlayerLevelGestureState()
+    val gestureSettings = remember {
+        PlayerPanelPrefs.panel.gestures.copy(
+            seek = false,
+            doubleTapSeek = false,
+            centerSwipeFullscreen = false,
+        )
+    }
+    val gestures = remember { PlayerGestureHandler() }
+    SideEffect {
+        gestures.fullScreen = isFullscreen
+        gestures.settings = gestureSettings
+        gestures.onTap = {
+            haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+            controls = !controls
+        }
+        gestures.onDoubleTap = {
+            if (vm.living) {
+                haptics.performHapticFeedback(
+                    if (playback.playing) HapticFeedbackType.ToggleOff else HapticFeedbackType.ToggleOn
+                )
+                touched++
+                // 继续时重新取地址，直接看最新的画面
+                if (playback.playing) playback.pause() else vm.refreshStream()
+            }
+        }
+        gestures.onDrag = { kind, fraction, _ ->
+            when (kind) {
+                PlayerDrag.Brightness -> levelGestures.moveBrightness(fraction)
+                PlayerDrag.Volume -> levelGestures.moveVolume(fraction)
+                PlayerDrag.Seek, PlayerDrag.Fullscreen -> Unit
+            }
+        }
+        gestures.onDragEnd = { kind, _, _ ->
+            haptics.performHapticFeedback(HapticFeedbackType.GestureEnd)
+            when (kind) {
+                PlayerDrag.Brightness -> levelGestures.endBrightness()
+                PlayerDrag.Volume -> levelGestures.endVolume()
+                PlayerDrag.Seek, PlayerDrag.Fullscreen -> Unit
+            }
+        }
+    }
     LaunchedEffect(controls, touched, isFullscreen, ui.sheets.isEmpty()) {
         if (controls && ui.sheets.isEmpty()) {
             delay(AUTO_HIDE_MS)
@@ -84,13 +131,9 @@ internal fun LiveStage(
         Box(
             Modifier
                 .fillMaxSize()
-                .pointerInput(Unit) {
-                    detectTapGestures(onTap = {
-                        haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-                        controls = !controls
-                    })
-                }
+                .playerGestures(gestures)
         )
+        PlayerLevelGestureTips(levelGestures)
         if (isFullscreen && ui.superChatMode != LiveSuperChatMode.Hidden) {
             LivePinnedSuperChat(
                 ui,

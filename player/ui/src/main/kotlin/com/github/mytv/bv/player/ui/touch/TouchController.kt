@@ -7,11 +7,6 @@
 
 package com.github.mytv.bv.player.ui.touch
 
-import android.app.Activity
-import android.content.Context
-import android.content.ContextWrapper
-import android.media.AudioManager
-import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
@@ -43,7 +38,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -98,7 +92,6 @@ import com.github.mytv.bv.player.ui.rememberPartLabel
 import com.github.mytv.bv.player.ui.rememberSleepTimerText
 import com.github.mytv.bv.util.formatHourMinSec
 import kotlinx.coroutines.delay
-import kotlin.math.roundToInt
 
 /** 控制层无操作后自动淡出的时间（第 9.4 节：3 秒）。 */
 private const val AutoHideMillis = 3000L
@@ -109,13 +102,8 @@ private const val SideSeekWindowMillis = 700L
 /** 点住一条弹幕后，没有操作就放它走 */
 private const val HoldMillis = 8000L
 
-/** 竖滑这么多个画面高度，亮度或音量从最低到最高 */
-private const val LevelTravel = 0.7f
-
 /** 中间竖滑超过这么多个画面高度才进出全屏 */
 private const val FullscreenSwipe = 0.12f
-
-private const val DefaultScreenBrightness = 128
 
 /** 调试信息上边距：顶栏从 top 12dp 起、高约 28dp，浮层放在其下方。 */
 private val DebugInfoTop = 56.dp
@@ -201,14 +189,7 @@ internal fun TouchController(
     var sideDelta by remember { mutableLongStateOf(0L) }
     var sideTick by remember { mutableIntStateOf(0) }
 
-    var isMovingBrightness by remember { mutableStateOf(false) }
-    var movedBrightness by remember { mutableStateOf(false) }
-    var moveStartBrightness by remember { mutableFloatStateOf(0f) }
-    var currentBrightnessProgress by remember { mutableFloatStateOf(0f) }
-
-    var isMovingVolume by remember { mutableStateOf(false) }
-    var moveStartVolume by remember { mutableIntStateOf(0) }
-    var currentVolumeProgress by remember { mutableFloatStateOf(0f) }
+    val levelGestures = rememberPlayerLevelGestureState()
 
     // 只有全屏才分屏；面板在另一屏时一直开着，不盖画面
     val shownPlacement = if (isFullScreen) placement else PlayerPanelPlacement.Overlay
@@ -398,48 +379,11 @@ internal fun TouchController(
         seekCancelling = cancelling
     }
 
-    val moveBrightness: (Float) -> Unit = { fraction ->
-        context.findActivity()?.window?.let { window ->
-            val attr = window.attributes
-            if (!isMovingBrightness) {
-                // Settings.System.SCREEN_BRIGHTNESS [0, 255]，attr.screenBrightness [0, 1]
-                moveStartBrightness = if (movedBrightness) {
-                    attr.screenBrightness
-                } else {
-                    Settings.System.getInt(
-                        context.contentResolver,
-                        Settings.System.SCREEN_BRIGHTNESS,
-                        DefaultScreenBrightness,
-                    ) / 255f
-                }
-                isMovingBrightness = true
-                movedBrightness = true
-            }
-            val brightness = (moveStartBrightness + fraction / LevelTravel).coerceIn(0f, 1f)
-            attr.screenBrightness = brightness
-            window.attributes = attr
-            currentBrightnessProgress = brightness
-        }
-    }
-
-    val moveVolume: (Float) -> Unit = { fraction ->
-        context.getSystemService(AudioManager::class.java)?.let { audioManager ->
-            val maxVolume = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
-            if (!isMovingVolume) {
-                moveStartVolume = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
-                isMovingVolume = true
-            }
-            val volume = (moveStartVolume + fraction / LevelTravel * maxVolume).roundToInt().coerceIn(0, maxVolume)
-            currentVolumeProgress = volume / maxVolume.toFloat()
-            audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, volume, 0)
-        }
-    }
-
     val onDrag: (PlayerDrag, Float, Boolean) -> Unit = { kind, fraction, cancelling ->
         when (kind) {
             PlayerDrag.Seek -> moveSeek(fraction, cancelling)
-            PlayerDrag.Brightness -> moveBrightness(fraction)
-            PlayerDrag.Volume -> moveVolume(fraction)
+            PlayerDrag.Brightness -> levelGestures.moveBrightness(fraction)
+            PlayerDrag.Volume -> levelGestures.moveVolume(fraction)
             PlayerDrag.Fullscreen -> Unit
         }
     }
@@ -453,8 +397,8 @@ internal fun TouchController(
                 seekCancelling = false
             }
 
-            PlayerDrag.Brightness -> isMovingBrightness = false
-            PlayerDrag.Volume -> isMovingVolume = false
+            PlayerDrag.Brightness -> levelGestures.endBrightness()
+            PlayerDrag.Volume -> levelGestures.endVolume()
             PlayerDrag.Fullscreen -> if (!cancelled) {
                 if (fraction > FullscreenSwipe && !isFullScreen) onEnterFullScreen()
                 if (fraction < -FullscreenSwipe && isFullScreen) onExitFullScreen()
@@ -626,8 +570,7 @@ internal fun TouchController(
                     videoShot = videoShotData.videoShot,
                 )
                 SideSeekTip(zone = sideZone, deltaMs = sideDelta)
-                BrightnessTip(show = isMovingBrightness, progress = currentBrightnessProgress)
-                VolumeTip(show = isMovingVolume, progress = currentVolumeProgress)
+                PlayerLevelGestureTips(levelGestures)
                 LongPressSpeedTip(show = longPressing, speed = menuState.longPressSpeed)
 
                 if (stateData.showBackToHistory && isFullScreen && !locked) {
@@ -831,12 +774,3 @@ private fun panelEnter(): EnterTransition =
 private fun panelExit(): ExitTransition =
     slideOutHorizontally(MaterialTheme.motionScheme.defaultSpatialSpec<IntOffset>()) { it } +
         fadeOut(MaterialTheme.motionScheme.defaultEffectsSpec())
-
-private fun Context.findActivity(): Activity? {
-    var current: Context? = this
-    while (current is ContextWrapper) {
-        if (current is Activity) return current
-        current = current.baseContext
-    }
-    return null
-}

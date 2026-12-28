@@ -129,17 +129,15 @@ private fun LiveTabletFlat(
             when (tab) {
                 LiveTabRecommend -> {
                     LaunchedEffect(Unit) { vm.ensureRecommend() }
-                    LiveRoomGridPage(
+                    LiveRecommendGrid(
                         items = vm.recommendList,
                         loading = vm.recommendLoading,
+                        refreshing = vm.recommendRefreshing,
+                        onRefresh = vm::refreshRecommend,
                         columns = GridCells.Adaptive(180.dp),
                         onOpen = openRoom,
-                        // 推荐接口没有分页参数，一次加载完
-                        onLoadMore = {},
-                        onRetry = vm::ensureRecommend,
                         contentPadding = PaddingValues(bottom = 24.dp),
                         spacing = TabletGridGap,
-                        showLoadMore = false,
                     )
                 }
 
@@ -234,16 +232,15 @@ private fun LiveFold(
             when (tab) {
                 LiveTabRecommend -> {
                     LaunchedEffect(Unit) { vm.ensureRecommend() }
-                    LiveRoomGridPage(
+                    LiveRecommendGrid(
                         items = vm.recommendList,
                         loading = vm.recommendLoading,
+                        refreshing = vm.recommendRefreshing,
+                        onRefresh = vm::refreshRecommend,
                         columns = GridCells.Fixed(2),
                         onOpen = openRoom,
-                        onLoadMore = {},
-                        onRetry = vm::ensureRecommend,
                         contentPadding = PaddingValues(bottom = bottom),
                         spacing = TabletGridGap,
-                        showLoadMore = false,
                     )
                 }
 
