@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- 电视端 BvTheme 恒为深色，启动背景与默认深色 surface 一致。 -->
-    <color name="splash_surface">#00101C</color>
+    <!-- 电视端与手机端使用同一固定品牌深色启动背景。 -->
+    <color name="splash_surface">#4B162F</color>
 </resources>

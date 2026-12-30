@@ -14,7 +14,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.graphics.toArgb
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.lifecycleScope
 import androidx.navigation.compose.rememberNavController
@@ -25,12 +24,7 @@ import com.github.mytv.bv.entity.ThemePrefs
 import com.github.mytv.bv.network.LocalNetworkPermission
 import com.github.mytv.bv.puremode.FollowedUpRepository
 import com.github.mytv.bv.tv.TvLauncherPublisher
-import com.github.mytv.bv.ui.designsystem.adaptive.isTvLayout
 import com.github.mytv.bv.ui.designsystem.theme.BvRoot
-import com.github.mytv.bv.ui.designsystem.theme.bvColorSchemeConfig
-import com.github.mytv.bv.ui.designsystem.theme.createBvColorScheme
-import com.github.mytv.bv.ui.designsystem.theme.resolveBvDark
-import com.github.mytv.bv.ui.designsystem.theme.resolveBvSeed
 import com.github.mytv.bv.ui.feature.accounts.UserLockGate
 import com.github.mytv.bv.ui.feature.login.DeepLinkEffect
 import com.github.mytv.bv.ui.feature.migration.LegacyMigrationPrompts
@@ -77,6 +71,8 @@ class MainActivity : ComponentActivity() {
         installSplashScreen().setKeepOnScreenCondition { !preferencesReady }
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        // 启动窗口固定使用品牌深色，避免用户浅主题在首帧前把窗口刷白。
+        window.setBackgroundDrawable(ColorDrawable(getColor(SharedR.color.splash_surface)))
         PictureInPicture.resetMode()
         deepLinkIntent = intent
         WidgetScheduler.ensureScheduled(applicationContext)
@@ -104,23 +100,6 @@ class MainActivity : ComponentActivity() {
                     Log.e(TAG, "Failed to read startup preferences; using defaults", e)
                     StartupPrefs()
                 }
-
-                val systemDark = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
-                    Configuration.UI_MODE_NIGHT_YES
-                val dark = resolveBvDark(
-                    prefs = startupPrefs.theme,
-                    isTv = isTvLayout(startupPrefs.layoutMode),
-                    systemDark = systemDark,
-                )
-                val seed = runCatching {
-                    resolveBvSeed(this@MainActivity, startupPrefs.theme)
-                }.getOrDefault(startupPrefs.theme.seed)
-                val surface = runCatching {
-                    createBvColorScheme(seed, bvColorSchemeConfig(startupPrefs.theme, dark))
-                        .surface.toArgb()
-                }.getOrDefault(getColor(SharedR.color.splash_surface))
-                // XML 兜底无法读取运行时主题；这里用同一套配色覆盖窗口，保证与 Compose 首帧一致。
-                window.setBackgroundDrawable(ColorDrawable(surface))
 
                 setContent {
                     BvRoot(

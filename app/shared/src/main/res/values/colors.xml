@@ -3,6 +3,6 @@
     <!-- Mid stop of the launcher gradient (drawable/ic_launcher_background); the splash ground. -->
     <color name="ic_launcher_background">#D93B76</color>
     <color name="ic_banner_background">#FFFFFF</color>
-    <!-- BvSeeds.Sky + ThemePrefs() 的 material-kolor SPEC_2025 surface；运行时由 MainActivity 覆盖。 -->
-    <color name="splash_surface">#F1F7FF</color>
+    <!-- 冷启动固定品牌深色，不随应用主题或系统 night 改变。 -->
+    <color name="splash_surface">#4B162F</color>
 </resources>
