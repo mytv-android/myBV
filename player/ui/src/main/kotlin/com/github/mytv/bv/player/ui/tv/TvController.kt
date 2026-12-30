@@ -39,6 +39,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -64,6 +65,7 @@ import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -72,11 +74,17 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.offset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
+import androidx.compose.ui.window.PopupProperties
 import com.github.mytv.bv.player.entity.LocalVideoPlayerConfigData
 import com.github.mytv.bv.player.entity.LocalVideoPlayerHistoryData
 import com.github.mytv.bv.player.entity.LocalVideoPlayerLogsData
@@ -991,31 +999,93 @@ private fun TvControlButton(
         effects,
         label = "tvButtonContent",
     )
-    FilledTonalIconButton(
-        onClick = onClick,
-        modifier = modifier
-            .bvFocus(dpad = dpad)
-            .size(size),
-        enabled = enabled,
-        shape = CircleShape,
-        colors = IconButtonDefaults.filledTonalIconButtonColors(
-            containerColor = container,
-            contentColor = content,
-        ),
-        interactionSource = interactionSource,
-    ) {
-        if (label != null) {
-            val description = contentDescription.orEmpty()
-            Text(
-                text = label,
-                modifier = Modifier.semantics { this.contentDescription = description },
-                style = ControlLabelStyle,
-                maxLines = 1,
-            )
-        } else {
-            Icon(painter = icon, contentDescription = contentDescription)
+    val tooltipText = when {
+        contentDescription.isNullOrBlank() -> null
+        !label.isNullOrBlank() -> "$contentDescription · $label"
+        else -> contentDescription
+    }
+    Box(contentAlignment = Alignment.Center) {
+        FilledTonalIconButton(
+            onClick = onClick,
+            modifier = modifier
+                .bvFocus(dpad = dpad)
+                .size(size),
+            enabled = enabled,
+            shape = CircleShape,
+            colors = IconButtonDefaults.filledTonalIconButtonColors(
+                containerColor = container,
+                contentColor = content,
+            ),
+            interactionSource = interactionSource,
+        ) {
+            if (label != null) {
+                val description = contentDescription.orEmpty()
+                Text(
+                    text = label,
+                    modifier = Modifier.semantics { this.contentDescription = description },
+                    style = ControlLabelStyle,
+                    maxLines = 1,
+                )
+            } else {
+                Icon(painter = icon, contentDescription = contentDescription)
+            }
+        }
+        if (showFocus && tooltipText != null) {
+            TvButtonFocusTooltip(text = tooltipText)
         }
     }
 }
 
+@Composable
+private fun TvButtonFocusTooltip(text: String) {
+    val density = LocalDensity.current
+    val positionProvider = remember(density) {
+        val gapPx = with(density) { 10.dp.roundToPx() }
+        val marginPx = with(density) { 16.dp.roundToPx() }
+        AboveButtonPositionProvider(gapPx = gapPx, marginPx = marginPx)
+    }
+    Popup(
+        popupPositionProvider = positionProvider,
+        properties = PopupProperties(
+            focusable = false,
+            dismissOnBackPress = false,
+            dismissOnClickOutside = false,
+        ),
+    ) {
+        Surface(
+            shape = RoundedCornerShape(999.dp),
+            color = MaterialTheme.colorScheme.inverseSurface.copy(alpha = 0.94f),
+            contentColor = MaterialTheme.colorScheme.inverseOnSurface,
+            shadowElevation = 6.dp,
+        ) {
+            Text(
+                text = text,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                style = TooltipLabelStyle,
+                maxLines = 1,
+                softWrap = false,
+            )
+        }
+    }
+}
+
+private class AboveButtonPositionProvider(
+    private val gapPx: Int,
+    private val marginPx: Int,
+) : PopupPositionProvider {
+    override fun calculatePosition(
+        anchorBounds: IntRect,
+        windowSize: IntSize,
+        layoutDirection: LayoutDirection,
+        popupContentSize: IntSize,
+    ): IntOffset {
+        val centerX = anchorBounds.left + (anchorBounds.width - popupContentSize.width) / 2
+        val maxX = (windowSize.width - popupContentSize.width - marginPx).coerceAtLeast(marginPx)
+        val x = centerX.coerceIn(marginPx, maxX)
+        val y = (anchorBounds.top - popupContentSize.height - gapPx).coerceAtLeast(marginPx)
+        return IntOffset(x, y)
+    }
+}
+
 private val ControlLabelStyle = TextStyle(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold)
+private val TooltipLabelStyle = TextStyle(fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold)
