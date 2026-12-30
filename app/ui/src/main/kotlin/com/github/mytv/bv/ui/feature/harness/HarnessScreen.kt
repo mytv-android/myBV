@@ -121,6 +121,7 @@ fun HarnessScreen(
     val content: @Composable () -> Unit = {
         when (section) {
             "settings" -> HarnessEndpointSettings(controller, onBack = { section = "" })
+            "mcp" -> HarnessMcpScreen(onBack = { section = "" })
             "agents" -> HarnessAgentDirectory(current?.selectedAgent ?: HarnessAgent.Auto, onSelect = {
                 controller.setAgent(it); section = ""
             })
@@ -137,6 +138,7 @@ fun HarnessScreen(
                 sessions = sessions, currentId = current?.id.orEmpty(), onNew = controller::newSession,
                 onSelect = { controller.selectSession(it); section = "" },
                 onAgents = { section = "agents" }, onSettings = { section = "settings" },
+                onMcp = { section = "mcp" },
             )
         }
         if (panes != null) {
@@ -168,18 +170,20 @@ fun HarnessScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun HarnessSidebar(
     sessions: List<HarnessSession>, currentId: String, onNew: () -> Unit, onSelect: (String) -> Unit,
-    onAgents: () -> Unit, onSettings: () -> Unit,
+    onAgents: () -> Unit, onSettings: () -> Unit, onMcp: () -> Unit,
 ) {
     Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("myHarness", style = BvType.PaneTitle, color = MaterialTheme.colorScheme.primary)
         Text("你的模型 · 本机工具 · 明确授权", style = BvType.Meta, color = MaterialTheme.colorScheme.onSurfaceVariant)
         BvButton(text = "新会话", onClick = onNew, icon = painterResource(R.drawable.ic_add_24), modifier = Modifier.fillMaxWidth())
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             BvChip(text = "Agent 与 Skill", selected = false, onClick = onAgents)
             BvChip(text = "端点", selected = false, onClick = onSettings)
+            BvChip(text = "MCP", selected = false, onClick = onMcp)
         }
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             items(sessions, key = { it.id }) { session ->
@@ -219,6 +223,7 @@ private fun HarnessChat(
                 Text(activeName.ifBlank { "尚未配置 LLM" }, style = BvType.Meta, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             BvIconButton(painterResource(R.drawable.ic_add_24), "新会话", onClick = controller::newSession, style = BvIconButtonStyle.Tonal)
+            BvIconButton(painterResource(R.drawable.ic_wifi_24), "MCP 服务", onClick = { onSection("mcp") })
             BvIconButton(painterResource(R.drawable.ic_myharness_24), "Agent 与 Skill", onClick = { onSection("agents") })
             BvIconButton(painterResource(R.drawable.ic_settings_24), "端点设置", onClick = { onSection("settings") })
         }

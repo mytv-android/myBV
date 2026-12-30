@@ -41,6 +41,7 @@ import dev.aaa1115910.biliapi.http.BiliSessionApi
 import dev.aaa1115910.biliapi.repositories.ToViewRepository
 import com.github.mytv.bv.appui.R
 import com.github.mytv.bv.harness.HarnessOverlayState
+import com.github.mytv.bv.harness.mcp.BvMcpController
 import com.github.mytv.bv.ui.designsystem.adaptive.LocalContentStartInset
 import com.github.mytv.bv.ui.designsystem.adaptive.LocalDeviceProfile
 import com.github.mytv.bv.ui.designsystem.adaptive.NavKind
@@ -58,8 +59,10 @@ import com.github.mytv.bv.ui.designsystem.nav.TabletRail
 import com.github.mytv.bv.ui.designsystem.nav.TvRail
 import com.github.mytv.bv.ui.designsystem.nav.TvRailTarget
 import com.github.mytv.bv.ui.feature.comment.LocalLinkNavigator
+import com.github.mytv.bv.ui.feature.harness.BvMcpToolBridge
 import com.github.mytv.bv.ui.feature.harness.HarnessFloatingEntry
 import com.github.mytv.bv.ui.feature.harness.HarnessOverlayHost
+import com.github.mytv.bv.ui.feature.harness.rememberHarnessTools
 import com.github.mytv.bv.ui.feature.settings.UpdatePillHost
 import com.github.mytv.bv.viewmodel.UserViewModel
 import com.github.mytv.bv.util.AppScope
@@ -140,6 +143,13 @@ fun AppShell(nav: NavHostController) {
     val scope = rememberCoroutineScope()
     val toViewRepository: ToViewRepository = koinInject()
     val session: BiliSessionApi = koinInject()
+    val mcpController: BvMcpController = koinInject()
+    val harnessTools = rememberHarnessTools(nav)
+    val mcpBridge = remember(harnessTools) { BvMcpToolBridge(harnessTools) }
+    DisposableEffect(mcpController, mcpBridge) {
+        mcpController.attachToolProvider(mcpBridge)
+        onDispose { mcpController.detachToolProvider(mcpBridge) }
+    }
     // 待提交的撤销操作要能活过换页和旋转，所以用应用级协程
     val messages = remember { BvMessages(AppScope) }
     val writeGate = rememberWriteGate(session, AppScope, messages)
