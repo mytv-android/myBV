@@ -210,6 +210,10 @@ internal fun formatShortDate(date: Date): String {
     return SimpleDateFormat(pattern, Locale.getDefault()).format(date)
 }
 
+/** 「yyyy-MM-dd」 */
+internal fun formatFullDate(date: Date): String =
+    SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(date)
+
 /** 「06:12」「1:02:03」 */
 internal fun formatDuration(ms: Long): String {
     val totalSeconds = (ms.coerceAtLeast(0L) / 1000L)

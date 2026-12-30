@@ -540,7 +540,7 @@ private fun buildVideoDetailUi(
             .filter { it.isNotEmpty() }
             .joinToString(" · "),
         metaTablet = listOfNotNull(fans, watching, play, date).joinToString(" · "),
-        metaTv = listOfNotNull(fans, watching, play, likes, coins).joinToString(" · "),
+        metaTv = listOfNotNull(fans, watching, play, likes, coins, formatFullDate(d.publishDate)).joinToString(" · "),
         rows = rows,
         // 相关推荐同样用 avid 做 key，重复下发（或 avid 为 0 的占位）会抛重复 key
         related = related.distinctBy { it.avid },
