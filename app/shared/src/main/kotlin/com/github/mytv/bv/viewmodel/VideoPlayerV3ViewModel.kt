@@ -1120,8 +1120,12 @@ class VideoPlayerV3ViewModel(
             val danmakuList = videoPlayRepository.loadEngineDanmakus(aid = currentAid, cid = cid)
             // 换得快时，上一个视频的弹幕可能晚到
             if (currentCid == cid) {
-                withContext(Dispatchers.Main) { this@VideoPlayerV3ViewModel.danmakuList = danmakuList }
-                danmakuView?.setDanmakus(danmakuList)
+                withContext(Dispatchers.Main) {
+                    this@VideoPlayerV3ViewModel.danmakuList = danmakuList
+                    danmakuView?.setDanmakus(danmakuList)
+                    // 连播 / 换集后弹幕引擎还停在上一个视频的时间轴上，按当前播放位置重新对齐
+                    danmakuView?.notifySeek(videoPlayer?.currentPosition?.coerceAtLeast(0L) ?: 0L)
+                }
             }
             loaded = danmakuList
         }.onFailure {

@@ -191,6 +191,13 @@ internal class DanmakuEngine(
 
                 val outlinePad = outlinePadPx
                 val rawNowMs = currentPositionMs
+                // 播放位置大幅回退（换视频、重播、没有经过 notifySeek 的跳转）：lastNowMs 还停在上一个
+                // 时间轴上，不重新对齐的话 nowMs 会一直取旧的大值，新视频的弹幕全被 dropIfLagging 丢掉。
+                if (rawNowMs < lastNowMs - POSITION_RESYNC_BACKWARD_MS) {
+                    index = lowerBound(rawNowMs)
+                    clearActives()
+                    lastNowMs = rawNowMs
+                }
                 val nowMs = if (rawNowMs >= lastNowMs) rawNowMs else lastNowMs
                 lastNowMs = nowMs
 
@@ -825,6 +832,8 @@ internal class DanmakuEngine(
         const val MAX_CACHE_SCAN_PER_FRAME = 16
         // 播放时间落后太多时，直接跳过更早的弹幕，优先追上当前播放进度。
         const val MAX_CATCH_UP_LAG_MS = 1_200
+        // 播放位置回退超过这个值就按新时间轴重新对齐（换视频 / 重播）。
+        const val POSITION_RESYNC_BACKWARD_MS = 1_000.0
         // 单帧最多向缓存线程提交多少个位图构建请求，限制异步渲染压力。
         const val MAX_CACHE_REQUESTS_PER_FRAME = 12
         // 缓存构建队列的最大深度，超过后本帧不再继续提交新任务。
