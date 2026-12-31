@@ -66,6 +66,7 @@ import com.github.mytv.bv.ui.designsystem.component.BvSearchField
 import com.github.mytv.bv.ui.designsystem.component.CinemaScrim
 import com.github.mytv.bv.ui.designsystem.component.LoadMoreIndicator
 import com.github.mytv.bv.ui.designsystem.component.SectionHeader
+import com.github.mytv.bv.ui.designsystem.component.doubleTap
 import com.github.mytv.bv.ui.designsystem.theme.BvType
 import com.github.mytv.bv.ui.feature.live.LiveScreen
 import com.github.mytv.bv.ui.feature.pgc.PgcScreen
@@ -100,13 +101,7 @@ internal fun HomeTablet(
 ) {
     val names = rememberRegionNames()
     val tabs = homeTabs()
-    OnTopLevelRefresh(TopLevel.Home) {
-        when (page) {
-            PageRecommend -> state.refreshRecommend()
-            PagePopular -> state.refreshPopular()
-            PageRegion -> state.refreshCurrentRegion()
-        }
-    }
+    OnTopLevelRefresh(TopLevel.Home) { state.refreshHomeTab(page) }
     Column(
         Modifier
             .fillMaxSize()
@@ -135,7 +130,13 @@ internal fun HomeTablet(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 tabs.forEachIndexed { index, title ->
-                    BvChip(title, page == index, { onPage(index) })
+                    val selected = page == index
+                    BvChip(
+                        text = title,
+                        selected = selected,
+                        onClick = { onPage(index) },
+                        modifier = if (selected) Modifier.doubleTap { state.refreshHomeTab(index) } else Modifier,
+                    )
                 }
             }
             HomeAvatar(state, onClick = { nav.navigateTopLevel(TopLevel.Me) })

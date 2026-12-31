@@ -249,6 +249,7 @@ internal class HomeState(
         private set
 
     fun refreshRecommend() {
+        if (recommendPulling) return
         recommendPulling = true
         scope.launch {
             try {
@@ -284,6 +285,7 @@ internal class HomeState(
         private set
 
     fun refreshPopular() {
+        if (popularPulling) return
         popularPulling = true
         scope.launch {
             try {

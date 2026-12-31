@@ -78,13 +78,7 @@ internal fun HomeFold(
 
     val tabs = homeTabs()
     val embeddedPage = page == PagePgc || page == PageLive
-    OnTopLevelRefresh(TopLevel.Home) {
-        when (page) {
-            PageRecommend -> state.refreshRecommend()
-            PagePopular -> state.refreshPopular()
-            PageRegion -> state.refreshCurrentRegion()
-        }
-    }
+    OnTopLevelRefresh(TopLevel.Home) { state.refreshHomeTab(page) }
 
     Row(
         Modifier
@@ -206,6 +200,7 @@ private fun FoldMainPane(
             selected = page,
             onSelect = onPage,
             horizontalPadding = 12.dp,
+            onDoubleClick = { state.refreshHomeTab(it) },
         )
         Column(
             Modifier

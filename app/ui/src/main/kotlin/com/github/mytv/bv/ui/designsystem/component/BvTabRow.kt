@@ -60,6 +60,7 @@ private fun Modifier.outset(extra: Dp): Modifier = layout { measurable, constrai
  * 原型 `.m-tabs`：Tab 间距 22，底部 1dp outlineVariant 分隔线；选中 primary + Bold，
  * 指示条 3dp 高、宽为文字的 60%，位置变化用 defaultSpatialSpec 动画。电视上聚焦即选中。
  * [centered] 让整组标签居中，指示条跟随整组位置。
+ * [onDoubleClick] 非空时双击当前选中的标签会回调其索引（不拦截单击，未选中的标签双击不触发）。
  */
 @Composable
 fun BvTabRow(
@@ -69,6 +70,7 @@ fun BvTabRow(
     modifier: Modifier = Modifier,
     horizontalPadding: Dp = 16.dp,
     centered: Boolean = false,
+    onDoubleClick: ((Int) -> Unit)? = null,
 ) {
     val isTv = LocalDeviceProfile.current.isTv
     // 每个 Tab 的 x 与宽度（px）。只在布局阶段写入/读取，不在 Composition 里读
@@ -115,6 +117,11 @@ fun BvTabRow(
                     MaterialTheme.motionScheme.defaultEffectsSpec(),
                     label = "tabColor"
                 )
+                val doubleTap = if (onDoubleClick != null && isSelected) {
+                    Modifier.doubleTap { onDoubleClick(index) }
+                } else {
+                    Modifier
+                }
                 Text(
                     title,
                     // 纯英文标签（Cookie）行高比中文矮，按基线对齐才不会翘起来
@@ -124,6 +131,7 @@ fun BvTabRow(
                             bounds[index] = packInts(it.positionInParent().x.toInt(), it.size.width)
                         }
                         .outset(FocusInset)
+                        .then(doubleTap)
                         .bvFocus(corner = 8.dp, onFocused = { if (it && isTv && !isSelected) onSelect(index) })
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },

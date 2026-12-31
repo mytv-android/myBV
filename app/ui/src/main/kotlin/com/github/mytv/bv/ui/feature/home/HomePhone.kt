@@ -99,13 +99,7 @@ internal fun HomePhone(
     val columns = if (LocalDeviceProfile.current.width == WidthClass.Medium) 3 else 2
     val tabs = homeTabs()
     val pager = rememberPagerState(initialPage = page) { tabs.size }
-    OnTopLevelRefresh(TopLevel.Home) {
-        when (page) {
-            PageRecommend -> state.refreshRecommend()
-            PagePopular -> state.refreshPopular()
-            PageRegion -> state.refreshCurrentRegion()
-        }
-    }
+    OnTopLevelRefresh(TopLevel.Home) { state.refreshHomeTab(page) }
     // 外部索引（HomeScreen 持有）与 pager 双向同步：横向滑动与折叠重排都落到同一个标签页
     LaunchedEffect(page) {
         if (pager.currentPage != page) pager.animateScrollToPage(page)
@@ -142,6 +136,7 @@ internal fun HomePhone(
             selected = if (pager.isScrollInProgress) pager.targetPage else page,
             onSelect = onPage,
             centered = true,
+            onDoubleClick = { state.refreshHomeTab(it) },
         )
         HorizontalPager(
             state = pager,

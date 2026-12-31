@@ -40,6 +40,15 @@ internal fun homeTabs(): List<String> = listOf(
     stringResource(R.string.nav_live),
 )
 
+/** 刷新首页的某个标签页：推荐 / 热门 / 分区支持刷新，其余标签无动作。 */
+internal fun HomeState.refreshHomeTab(page: Int) {
+    when (page) {
+        PageRecommend -> refreshRecommend()
+        PagePopular -> refreshPopular()
+        PageRegion -> refreshCurrentRegion()
+    }
+}
+
 /** 顶栏头像（40dp，Cookie9），点击打开「我的」。未登录时显示人像图标。 */
 @Composable
 internal fun HomeAvatar(state: HomeState, onClick: () -> Unit, modifier: Modifier = Modifier) {
