@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.github.mytv.bv.appui.R
+import com.github.mytv.bv.player.ui.R as PlayerUiR
 import com.github.mytv.bv.ui.designsystem.component.BvButton
 import com.github.mytv.bv.ui.designsystem.component.BvButtonStyle
 import com.github.mytv.bv.ui.designsystem.component.BvChip
@@ -216,13 +217,15 @@ internal fun EpisodeSheet(
     }
 }
 
-/** 内嵌播放器右上角「更多」：稍后再看、分享、下载。 */
+/** 内嵌播放器右上角「更多」：画中画、稍后再看、分享、下载。 */
 @Composable
 internal fun DetailMoreSheet(
     vm: VideoActionsViewModel,
     onShare: () -> Unit,
     onDownload: () -> Unit,
     onDismiss: () -> Unit,
+    /** 进入画中画；为 null（设备不支持 / 开着后台听）时不显示这一行 */
+    onEnterPictureInPicture: (() -> Unit)? = null,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
@@ -236,6 +239,17 @@ internal fun DetailMoreSheet(
                 .padding(start = 12.dp, end = 12.dp, bottom = 12.dp)
                 .navigationBarsPadding(),
         ) {
+            onEnterPictureInPicture?.let {
+                // 弹层是独立窗口，不跟着进小窗：先收起它
+                BvListItem(
+                    title = stringResource(PlayerUiR.string.player_ui_action_picture_in_picture),
+                    icon = painterResource(PlayerUiR.drawable.ic_picture_in_picture_alt_24),
+                    onClick = {
+                        onDismiss()
+                        it()
+                    },
+                )
+            }
             BvListItem(
                 title = stringResource(R.string.video_detail_to_view),
                 icon = painterResource(R.drawable.ic_watch_later_outlined_24),

@@ -138,7 +138,7 @@ import kotlin.math.roundToInt
  * @param menuState 菜单状态，见 [PlayerMenuState]
  * @param isInPictureInPictureMode 画中画小窗：只保留画面，收起控制层、弹幕与提示
  * @param onEnterPictureInPicture 「画中画」入口（触摸端「更多」/ 电视控制栏）；为 null 时不显示
- * @param onPlaybackStateChange 播放状态变化，调用方用来维护小窗的播放 / 暂停动作
+ * @param onPlaybackStateChange 播放状态变化（是否在播、是否在缓冲），调用方用来维护小窗的播放 / 暂停动作
  */
 @Composable
 fun BvPlayerScreen(
@@ -192,10 +192,10 @@ fun BvPlayerScreen(
     menuState: PlayerMenuState = rememberPlayerMenuState(),
     /** 画中画窗口：只保留画面，收起控制层、弹幕与各种提示 */
     isInPictureInPictureMode: Boolean = false,
-    /** 「画中画」入口；为 null 时不显示（设备不支持 / 内嵌播放器） */
+    /** 「画中画」入口；为 null 时不显示（设备不支持 / 开着后台听） */
     onEnterPictureInPicture: (() -> Unit)? = null,
-    /** 播放状态变化，供调用方维护画中画小窗参数 */
-    onPlaybackStateChange: ((Boolean) -> Unit)? = null,
+    /** 播放状态变化（是否在播、是否在缓冲），供调用方维护画中画小窗参数 */
+    onPlaybackStateChange: ((isPlaying: Boolean, isBuffering: Boolean) -> Unit)? = null,
     /** 面板里新增的偏好被改动（常用倍速、手势、声音、弹幕和字幕外观），由调用方保存 */
     onPanelSettingsChange: (PlayerPanelSettings) -> Unit = {},
     /** 滚动弹幕的时长倍数，越大越慢 */
@@ -232,14 +232,14 @@ fun BvPlayerScreen(
     val mDanmakuView by rememberUpdatedState(danmakuView)
 
     var isPlaying by rememberSaveable { mutableStateOf(false) }
-
-    // 画中画小窗的播放 / 暂停动作要靠它决定图标，播放状态变化时上报给调用方
-    LaunchedEffect(isPlaying) {
-        latestOnPlaybackStateChange?.invoke(isPlaying)
-    }
-
     var isError by remember { mutableStateOf(false) }
     var isBuffering by remember { mutableStateOf(false) }
+
+    // 画中画小窗的播放 / 暂停动作要靠它决定图标，播放状态变化时上报给调用方。
+    // 缓冲也要报：触摸端起播前的缓冲不算 playWhenReady，但 onReady 后会自动起播（见 onReady）
+    LaunchedEffect(isPlaying, isBuffering) {
+        latestOnPlaybackStateChange?.invoke(isPlaying, isBuffering)
+    }
     var exception by remember { mutableStateOf<Exception?>(null) }
     var showBackToHistory by remember { mutableStateOf(false) }
 

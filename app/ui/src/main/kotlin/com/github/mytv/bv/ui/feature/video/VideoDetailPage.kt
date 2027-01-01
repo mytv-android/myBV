@@ -27,6 +27,7 @@ import com.github.mytv.bv.ui.designsystem.component.FullPageLoading
 import com.github.mytv.bv.ui.designsystem.component.PageMessage
 import com.github.mytv.bv.ui.designsystem.theme.CoverTheme
 import com.github.mytv.bv.ui.feature.favorite.FavoritePickSheet
+import com.github.mytv.bv.ui.feature.player.PictureInPicture
 import com.github.mytv.bv.ui.feature.player.PlayRequest
 import com.github.mytv.bv.ui.feature.player.VideoDownloadDialog
 import com.github.mytv.bv.viewmodel.CommentViewModel
@@ -289,6 +290,7 @@ internal fun DetailPage(
                     onShare = onShare,
                     onDownload = onDownload,
                     onDismiss = { dialogs.more = false },
+                    onEnterPictureInPicture = PictureInPicture.enterAction,
                 )
             }
             if (showDownload && ui != null) {

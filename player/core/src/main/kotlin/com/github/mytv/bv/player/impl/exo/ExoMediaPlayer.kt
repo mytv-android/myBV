@@ -369,6 +369,9 @@ class ExoMediaPlayer(
     override val isPlaying: Boolean
         get() = mPlayer?.isPlaying == true
 
+    override val playWhenReady: Boolean
+        get() = mPlayer?.playWhenReady == true
+
     override fun seekTo(time: Long) {
         bufferingDetector.onSeek(SystemClock.elapsedRealtime())
         mPlayer?.seekTo(time)

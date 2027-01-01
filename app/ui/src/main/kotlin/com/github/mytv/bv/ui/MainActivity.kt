@@ -2,6 +2,7 @@ package com.github.mytv.bv.ui
 
 import android.Manifest
 import android.content.Intent
+import android.content.IntentSender
 import android.content.res.Configuration
 import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
@@ -73,7 +74,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         // 启动窗口固定使用品牌深色，避免用户浅主题在首帧前把窗口刷白。
         window.setBackgroundDrawable(ColorDrawable(getColor(SharedR.color.splash_surface)))
-        PictureInPicture.resetMode()
+        // 画中画状态以系统为准：Activity 可能是在小窗里被重建的（这时系统不会再回调 onPictureInPictureModeChanged）
+        PictureInPicture.syncMode(this)
         deepLinkIntent = intent
         WidgetScheduler.ensureScheduled(applicationContext)
         observeWidgetSignals()
@@ -162,12 +164,72 @@ class MainActivity : ComponentActivity() {
         WidgetRefresher.refreshNow(applicationContext)
     }
 
+    override fun onPause() {
+        super.onPause()
+        PictureInPicture.onActivityPaused()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // 回到前台说明没有进小窗：清掉可能残留的「即将进入画中画」与上次的窗口状态
+        PictureInPicture.syncMode(this)
+    }
+
     override fun onPictureInPictureModeChanged(
         isInPictureInPictureMode: Boolean,
         newConfig: Configuration,
     ) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
         PictureInPicture.dispatchModeChanged(isInPictureInPictureMode)
+    }
+
+    /**
+     * Android 11 起：Activity 要被别的界面盖住之前系统来问一声（用户回桌面，也包括 App 自己打开的界面）。
+     * 返回 true 表示 App 自己进小窗，false 交给系统照常处理。
+     */
+    override fun onPictureInPictureRequested(): Boolean =
+        PictureInPicture.onPictureInPictureRequested(this)
+
+    /**
+     * Android 10 及以下没有上面的询问：用户按 Home 离开时由这里问播放页要不要自己发起进小窗。
+     * Android 12+ 交给系统，这里是空操作。
+     */
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        PictureInPicture.onUserLeaveHint(this)
+    }
+
+    /**
+     * App 自己发起的跳转（分享面板、外部链接、权限申请、文件选择器）都会经过这两个入口：先登记一笔，
+     * 紧跟着的 onPictureInPictureRequested / onUserLeaveHint 才不会把它当成用户回桌面而进小窗。
+     */
+    @Suppress("OVERRIDE_DEPRECATION", "DEPRECATION")
+    override fun startActivityForResult(intent: Intent, requestCode: Int, options: Bundle?) {
+        PictureInPicture.noteAppActivityLaunch()
+        super.startActivityForResult(intent, requestCode, options)
+    }
+
+    @Suppress("OVERRIDE_DEPRECATION", "DEPRECATION")
+    @Throws(IntentSender.SendIntentException::class)
+    override fun startIntentSenderForResult(
+        intent: IntentSender,
+        requestCode: Int,
+        fillInIntent: Intent?,
+        flagsMask: Int,
+        flagsValues: Int,
+        extraFlags: Int,
+        options: Bundle?,
+    ) {
+        PictureInPicture.noteAppActivityLaunch()
+        super.startIntentSenderForResult(
+            intent,
+            requestCode,
+            fillInIntent,
+            flagsMask,
+            flagsValues,
+            extraFlags,
+            options,
+        )
     }
 
     override fun onNewIntent(intent: Intent) {

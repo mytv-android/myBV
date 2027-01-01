@@ -46,52 +46,77 @@ fun BvVideoPlayer(
     DisposableEffect(videoPlayer, releasePlayerOnDispose) {
         onDispose { if (releasePlayerOnDispose) videoPlayer.release() }
     }
-    // 切换渲染方式 / 换播放内核 / 离开播放页：先把播放器当前持有的输出面摘掉，
-    // 新的画面 View 拿到自己的 Surface 之后再设。不能「每次重组都重设一次」——
-    // 同尺寸的新 Surface 会让解码器销毁并重建输出，同时泄漏图形缓冲。
-    // SurfaceView 模式下 PlayerView 自己管这块 Surface，这里兜底清一次没有副作用。
-    DisposableEffect(renderMode, videoPlayer) {
-        onDispose { videoPlayer.setVideoSurface(null) }
-    }
     SideEffect {
         videoPlayer.setPlayerEventListener(playerListener)
     }
 
+    // 每种画面 View 都带自己的归属标记去挂 / 摘输出面（[AbstractVideoPlayer.setVideoSurface] 的双参重载）：
+    // 换渲染方式、进出画中画时新 View 先挂、旧 View 的 onDispose 后执行，
+    // 旧 View 收尾时不能把新 View 的面一起摘掉。也不能「每次重组都重设一次」——
+    // 同尺寸的新 Surface 会让解码器销毁并重建输出，同时泄漏图形缓冲。
     when (videoPlayer) {
         is ExoMediaPlayer -> when (renderMode) {
             // 默认：SurfaceView 直出，Surface 生命周期完全由 media3 的 PlayerView 管
-            VideoRenderMode.SurfaceView -> AndroidView(
-                modifier = modifier.fillMaxSize(),
-                factory = { ctx ->
-                    PlayerView(ctx).apply {
-                        player = videoPlayer.mPlayer
-                        resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FILL
-                        useController = false
-                        // movableContentOf 跨容器搬移时，AndroidViewHolder 会将子 View 先移除再重新 addView，
-                        // 但 AndroidViewsHandler.requestLayout() 不会向上触发 AndroidComposeView 的 View 级布局遍历，
-                        // 导致 ViewRootImpl 跳过 performMeasure/performLayout、在 onPreDraw 中按旧尺寸创建 Surface。
-                        // 重新挂载到窗口时向宿主请求一次 View 布局遍历，确保在 onPreDraw 前按新容器尺寸完成测量与布局。
-                        addOnAttachStateChangeListener(
-                            object : View.OnAttachStateChangeListener {
-                                override fun onViewAttachedToWindow(v: View) {
-                                    v.requestLayout()
-                                    (v.parent?.parent?.parent as? View)?.requestLayout()
-                                }
-
-                                override fun onViewDetachedFromWindow(v: View) = Unit
-                            }
-                        )
-                    }
-                },
-                update = { view ->
-                    if (view.player !== videoPlayer.mPlayer) view.player = videoPlayer.mPlayer
-                },
-            )
-
+            VideoRenderMode.SurfaceView -> SurfaceViewVideoSurface(modifier.fillMaxSize(), videoPlayer)
             VideoRenderMode.TextureView -> TextureViewVideoSurface(modifier.fillMaxSize(), videoPlayer)
             VideoRenderMode.GLSurfaceView -> GlVideoSurface(modifier.fillMaxSize(), videoPlayer)
         }
     }
+}
+
+/**
+ * 「SurfaceView」渲染方式：解码器直出到 media3 PlayerView 自带的 SurfaceView。
+ *
+ * Surface 生命周期完全由 PlayerView 管：`setPlayer` 时它自己把 SurfaceView 交给内核，
+ * 之后 Surface 重建也由它登记在内核里的回调直接换面，这里不经手。
+ * 正因为摘面走的是内核的 `clearVideoSurface`（会连 PlayerView 登记的回调一起撤掉），
+ * 离开组合时必须带上自己的归属标记，见 [AbstractVideoPlayer.setVideoSurface]。
+ */
+@Composable
+private fun SurfaceViewVideoSurface(
+    modifier: Modifier,
+    videoPlayer: ExoMediaPlayer,
+) {
+    // 换了播放内核就换一个新标记：旧内核的面由旧 effect 收尾时摘掉
+    val owner = remember(videoPlayer) { Any() }
+    DisposableEffect(videoPlayer, owner) {
+        onDispose { videoPlayer.setVideoSurface(null, owner) }
+    }
+
+    AndroidView(
+        modifier = modifier,
+        factory = { ctx ->
+            PlayerView(ctx).apply {
+                player = videoPlayer.mPlayer
+                // PlayerView 已经把自己的 SurfaceView 交给了内核，登记成它的面
+                videoPlayer.setVideoSurfaceOwner(owner)
+                resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FILL
+                useController = false
+                // movableContentOf 跨容器搬移时，AndroidViewHolder 会将子 View 先移除再重新 addView，
+                // 但 AndroidViewsHandler.requestLayout() 不会向上触发 AndroidComposeView 的 View 级布局遍历，
+                // 导致 ViewRootImpl 跳过 performMeasure/performLayout、在 onPreDraw 中按旧尺寸创建 Surface。
+                // 重新挂载到窗口时向宿主请求一次 View 级布局遍历，确保在 onPreDraw 前按新容器尺寸完成测量与布局。
+                addOnAttachStateChangeListener(
+                    object : View.OnAttachStateChangeListener {
+                        override fun onViewAttachedToWindow(v: View) {
+                            v.requestLayout()
+                            (v.parent?.parent?.parent as? View)?.requestLayout()
+                        }
+
+                        override fun onViewDetachedFromWindow(v: View) = Unit
+                    }
+                )
+            }
+        },
+        update = { view ->
+            val player = videoPlayer.mPlayer
+            if (view.player !== player) {
+                view.player = player
+                // PlayerView 对新内核重新 setVideoSurfaceView，归属也要跟着换
+                if (player != null) videoPlayer.setVideoSurfaceOwner(owner)
+            }
+        },
+    )
 }
 
 /**
@@ -110,12 +135,14 @@ private fun TextureViewVideoSurface(
     val view = remember(context) { TextureView(context) }
 
     DisposableEffect(videoPlayer, view) {
+        // 这块面的归属标记：只有内核上挂的还是自己的面时才允许摘
+        val owner = Any()
         var surface: Surface? = null
         val listener = object : TextureView.SurfaceTextureListener {
             override fun onSurfaceTextureAvailable(st: SurfaceTexture, w: Int, h: Int) {
                 // 先摘旧的再设新的：同尺寸的新 Surface 会让解码器销毁并重建输出，同时泄漏图形缓冲
-                videoPlayer.setVideoSurface(null)
-                surface = Surface(st).also { videoPlayer.setVideoSurface(it) }
+                videoPlayer.setVideoSurface(null, owner)
+                surface = Surface(st).also { videoPlayer.setVideoSurface(it, owner) }
             }
 
             override fun onSurfaceTextureSizeChanged(
@@ -126,7 +153,7 @@ private fun TextureViewVideoSurface(
 
             override fun onSurfaceTextureDestroyed(st: SurfaceTexture): Boolean {
                 // SurfaceTexture 即将被销毁：先把播放器的输出面摘掉，再释放包装它的 Surface
-                videoPlayer.setVideoSurface(null)
+                videoPlayer.setVideoSurface(null, owner)
                 surface?.release()
                 surface = null
                 // SurfaceTexture 交给 TextureView 释放
@@ -142,7 +169,7 @@ private fun TextureViewVideoSurface(
         }
         onDispose {
             view.surfaceTextureListener = null
-            videoPlayer.setVideoSurface(null)
+            videoPlayer.setVideoSurface(null, owner)
             surface?.release()
             surface = null
         }
@@ -181,19 +208,21 @@ private fun GlVideoSurface(
     }
 
     DisposableEffect(videoPlayer, view) {
+        // 这块面的归属标记：只有内核上挂的还是自己的面时才允许摘
+        val owner = Any()
         // onSurfaceCreated 会重建 Surface（View 被移除再加回时），创建后必须把新 Surface
         // 重新交给播放器；View 只回调仍然有效的那一块，所以这里直接设即可
         view.onVideoSurfaceAvailable = { surface ->
             // 先摘旧的再设新的：同尺寸的新 Surface 会让解码器销毁并重建输出，同时泄漏图形缓冲
-            videoPlayer.setVideoSurface(null)
-            videoPlayer.setVideoSurface(surface)
+            videoPlayer.setVideoSurface(null, owner)
+            videoPlayer.setVideoSurface(surface, owner)
         }
-        view.onVideoSurfaceInvalidated = { videoPlayer.setVideoSurface(null) }
+        view.onVideoSurfaceInvalidated = { videoPlayer.setVideoSurface(null, owner) }
         onDispose {
             view.onVideoSurfaceAvailable = null
             view.onVideoSurfaceInvalidated = null
             // 先把播放器的输出面摘掉，View 自己在 onDetachedFromWindow 里释放 Surface
-            videoPlayer.setVideoSurface(null)
+            videoPlayer.setVideoSurface(null, owner)
         }
     }
 

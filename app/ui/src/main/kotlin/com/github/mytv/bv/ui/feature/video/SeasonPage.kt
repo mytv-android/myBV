@@ -64,6 +64,7 @@ import com.github.mytv.bv.ui.designsystem.theme.CoverTheme
 import com.github.mytv.bv.ui.feature.favorite.FavoritePickSheet
 import com.github.mytv.bv.ui.feature.pgc.SeasonFollowController
 import com.github.mytv.bv.ui.feature.pgc.SeasonFollowDialogs
+import com.github.mytv.bv.ui.feature.player.PictureInPicture
 import com.github.mytv.bv.ui.feature.player.PlayRequest
 import com.github.mytv.bv.ui.feature.player.SendDanmakuSheet
 import com.github.mytv.bv.ui.feature.player.VideoDownloadDialog
@@ -293,6 +294,7 @@ internal fun SeasonPage(
                         onShare = onShare,
                         onDownload = onDownload,
                         onDismiss = { dialogs.more = false },
+                        onEnterPictureInPicture = PictureInPicture.enterAction,
                     )
                 }
             }

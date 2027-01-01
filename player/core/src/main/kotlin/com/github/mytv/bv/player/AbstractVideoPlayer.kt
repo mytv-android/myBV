@@ -63,6 +63,13 @@ abstract class AbstractVideoPlayer {
     /** 是否正在播放 */
     abstract val isPlaying: Boolean
 
+    /**
+     * 是否想播（用户没有主动暂停）。起播等待、缓冲时 [isPlaying] 为 false，这里是 true。
+     * 判断「离开前台之前本来要不要播」用它；默认实现按 [isPlaying]。
+     */
+    open val playWhenReady: Boolean
+        get() = isPlaying
+
     /** 跳转播放位置 */
     abstract fun seekTo(time: Long)
 
@@ -103,6 +110,37 @@ abstract class AbstractVideoPlayer {
      * 默认实现忽略（没有自建 Surface 能力的内核）。
      */
     open fun setVideoSurface(surface: Surface?) {}
+
+    /** 最近一次把输出面交给内核的归属标记，见 [setVideoSurface]（带 owner）与 [setVideoSurfaceOwner]。 */
+    private var videoSurfaceOwner: Any? = null
+
+    /**
+     * 把一块 Surface 设为视频输出面并登记归属 [owner]；传 null 表示摘掉当前输出面，
+     * 但**只有当前输出面仍归 [owner] 持有时**才真的摘。
+     *
+     * 同一个内核先后挂到不同画面 View 上时（进出画中画、切换渲染方式），新 View 在组合阶段就先把自己的面
+     * 交给内核，旧 View 的收尾清理却排在后面执行。旧 View 不带归属地摘面，会把新 View 的输出面——连同
+     * PlayerView 登记在内核里的 Surface 回调——一起摘掉，内核从此不再往新面上画（退出画中画后画面一直黑）。
+     * 所以画面 View 一律走这个带归属的入口：设面后来者生效，摘面只允许当前持有者。
+     */
+    fun setVideoSurface(surface: Surface?, owner: Any) {
+        if (surface != null) {
+            videoSurfaceOwner = owner
+            setVideoSurface(surface)
+        } else if (videoSurfaceOwner === owner) {
+            videoSurfaceOwner = null
+            setVideoSurface(null)
+        }
+    }
+
+    /**
+     * 登记输出面的归属：画面 View 已经通过别的途径把自己的面交给了内核
+     * （SurfaceView 渲染方式下 PlayerView 在 `setPlayer` 里自己 `setVideoSurfaceView`，
+     * 之后 Surface 重建也由它登记在内核里的回调直接换面）。
+     */
+    fun setVideoSurfaceOwner(owner: Any) {
+        videoSurfaceOwner = owner
+    }
 
     /** 播放速度 */
     abstract var speed: Float

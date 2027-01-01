@@ -17,6 +17,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.github.mytv.bv.appui.R
 import com.github.mytv.bv.entity.ThemeSource
@@ -65,6 +66,7 @@ import com.github.mytv.bv.util.SleepTimer
 import com.github.mytv.bv.ui.PreferenceWrites
 import com.github.mytv.bv.viewmodel.VideoPlayerV3ViewModel
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -101,12 +103,11 @@ internal fun BvPlayerHost(
     showRemoteControlHint: Boolean = false,
     onRemoteControlHintDismiss: () -> Unit = {},
     onLoadNewVideo: ((VideoListItemData) -> Unit)? = null,
-    /** 画中画窗口里只保留画面，收起控制层与浮层 */
-    isInPictureInPictureMode: Boolean = false,
-    /** 「画中画」入口；为 null 时不显示（设备不支持 / 内嵌播放器） */
-    onEnterPictureInPicture: (() -> Unit)? = null,
-    /** 播放状态变化，供调用方更新画中画小窗参数 */
-    onPlaybackStateChange: ((Boolean) -> Unit)? = null,
+    /**
+     * 画中画：全屏播放页和详情页内嵌播放器都打开。设备不支持时没有入口；与「后台听」互斥，
+     * 开着后台听时不自动进入、不显示入口。小窗参数、进小窗前后的暂停衔接都由这里统一处理。
+     */
+    enablePictureInPicture: Boolean = false,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -151,12 +152,42 @@ internal fun BvPlayerHost(
     val ruleStore: DanmakuRuleStore = koinInject()
     val danmakuRules by ruleStore.state.collectAsState()
 
-    val pipEnabled = onEnterPictureInPicture != null
     // 后台听：仅触屏端设置里提供；开启时切后台 / 熄屏不暂停，交由前台媒体服务维持音频输出
     val backgroundAudioEnabled = remember { !isTv && Prefs.backgroundAudio }
-    // 进画中画前系统也会先发 onPause：这时不能暂停，否则小窗里是静止画面。
-    // 更常见的是 onPause 早于 onPictureInPictureModeChanged，先记下「本来在播」，进小窗后再补一次播放。
-    var pausedForPipEnter by remember { mutableStateOf(false) }
+    val activity = remember(context) { context.findActivity() }
+    // 画中画：设备不支持时没有入口；与后台听互斥（开着后台听时不自动进入、不登记小窗）
+    val pipSupported = remember(context) { PictureInPicture.isSupported(context) }
+    val pipEnabled = enablePictureInPicture && pipSupported && !backgroundAudioEnabled
+    // 设置里的「自动进入画中画」：关闭后按 Home 只暂停，仍可从「更多」里手动进入小窗
+    val autoPipEnabled = remember { Prefs.autoPictureInPicture }
+    // 播放状态只用来维护画中画小窗参数（比例、播放 / 暂停动作、要不要自动进入），不参与播放器内部逻辑
+    var playerIsPlaying by remember { mutableStateOf(false) }
+    // 正在缓冲。触摸端起播前的缓冲里 onReady 之后会自动起播，但这时 playWhenReady 还是 false
+    var playerIsBuffering by remember { mutableStateOf(false) }
+    // 进画中画前后的暂停衔接，见下面的生命周期处理
+    val pipEnter = remember(videoPlayer) { PipEnterTracker() }
+
+    // 立即暂停视频。小窗随后真的来了的话，由 onModeChanged 接着播
+    val pauseNow: () -> Unit = remember(videoPlayer, pipEnabled) {
+        {
+            pipEnter.pauseJob?.cancel()
+            pipEnter.resumeOnEnter = pipEnabled && videoPlayer.playWhenReady
+            videoPlayer.pause()
+        }
+    }
+    // 「本来要播」：正在播，或者缓冲完会接着播（触摸端起播前的缓冲也算）
+    val wantsToPlay: () -> Boolean = remember(videoPlayer, isTv) {
+        { videoPlayer.playWhenReady || (!isTv && playerIsBuffering) }
+    }
+    // 不在前台时是否还该继续播：开着后台听、已经在小窗里、或者正等着进小窗
+    val backgroundPlaybackWanted: () -> Boolean = remember(videoPlayer, pipEnabled, backgroundAudioEnabled) {
+        {
+            backgroundAudioEnabled ||
+                PictureInPicture.isInPictureInPictureMode ||
+                PictureInPicture.isEnterRequested ||
+                pipEnter.pauseJob?.isActive == true
+        }
+    }
 
     DisposableEffect(backgroundAudioEnabled, videoPlayer) {
         if (backgroundAudioEnabled) BackgroundAudio.attach(context, videoPlayer)
@@ -183,8 +214,24 @@ internal fun BvPlayerHost(
         }
     }
 
-    // 旧播放页 onPause：暂停视频（弹幕引擎通过 isPlayingProvider 跟随，无需单独暂停）
-    DisposableEffect(lifecycleOwner, videoPlayer) {
+    // 离开前台时暂停视频（弹幕引擎通过 isPlayingProvider 跟随，无需单独暂停）。
+    //
+    // 进画中画是个例外：onPause 在前、onPictureInPictureModeChanged 在后（Android 12+ 要等小窗动画走完），
+    // 这一下就暂停的话小窗里先是静止画面。所以能确定要进小窗时先不暂停：
+    //   - App 已经把进入请求交给了系统（手动点了「画中画」，或用户按 Home 时由 onUserLeaving 发起，
+    //     即 isEnterRequested）；
+    //   - Android 12+ 的自动进入没有预告：开着「自动进入画中画」就先等一小会儿，等不到回调再补暂停。
+    // 小窗被关掉 / 整个界面退到后台（onStop）时一定要暂停，不能只看 onPause 时的小窗状态。
+    DisposableEffect(lifecycleOwner, videoPlayer, pauseNow) {
+        val keepPlaying: (waitMs: Long) -> Unit = { waitMs ->
+            pipEnter.resumeOnEnter = false
+            pipEnter.pauseJob?.cancel()
+            pipEnter.pauseJob = scope.launch {
+                delay(waitMs)
+                // 等不到小窗：只是普通地离开了前台，照常暂停
+                if (!PictureInPicture.isInPictureInPictureMode) pauseNow()
+            }
+        }
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_PAUSE -> {
@@ -193,24 +240,36 @@ internal fun BvPlayerHost(
                             // 后台听：熄屏 / 切后台继续输出音频
                         }
 
-                        pipEnabled && PictureInPicture.isInPictureInPictureMode -> {
+                        PictureInPicture.isInPictureInPictureMode -> {
                             // 已经在画中画小窗里：保持播放
                         }
 
-                        else -> {
-                            pausedForPipEnter = pipEnabled && videoPlayer.isPlaying
-                            videoPlayer.pause()
-                        }
+                        // 只是这个页面退到了后面（跳去了别的页面），Activity 还在前台：不会进小窗
+                        (activity as? LifecycleOwner)?.lifecycle?.currentState
+                            ?.isAtLeast(Lifecycle.State.RESUMED) == true -> pauseNow()
+
+                        pipEnabled && wantsToPlay() && PictureInPicture.isEnterRequested ->
+                            keepPlaying(PIP_ENTER_REQUEST_TIMEOUT_MS)
+
+                        pipEnabled && wantsToPlay() && autoPipEnabled && !isTv && playerIsPlaying &&
+                                PictureInPicture.autoEnterBySystem ->
+                            keepPlaying(PIP_ENTER_WAIT_MS)
+
+                        else -> pauseNow()
                     }
                 }
 
-                // 小窗被关掉 / 整个界面退到后台：一定要暂停，不能只看 onPause 时的画中画状态
-                Lifecycle.Event.ON_STOP -> if (pipEnabled && !backgroundAudioEnabled) {
-                    videoPlayer.pause()
-                    pausedForPipEnter = false
-                }
+                Lifecycle.Event.ON_STOP -> if (pipEnabled && !backgroundAudioEnabled) pauseNow()
 
-                Lifecycle.Event.ON_RESUME -> pausedForPipEnter = false
+                Lifecycle.Event.ON_RESUME -> {
+                    pipEnter.pauseJob?.cancel()
+                    pipEnter.resumeOnEnter = false
+                    // 加载途中离开前台、自动播放被打断过的：回到前台接着播（用户没说要停）
+                    if (pipEnter.resumeOnReturn) {
+                        pipEnter.resumeOnReturn = false
+                        videoPlayer.start()
+                    }
+                }
 
                 else -> Unit
             }
@@ -219,18 +278,66 @@ internal fun BvPlayerHost(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    // 进入画中画后，把「onPause 时提前暂停」的那一次接上继续播放
-    DisposableEffect(videoPlayer, pipEnabled) {
-        if (pipEnabled) {
-            PictureInPicture.onModeChanged = { isInPictureInPictureMode ->
-                if (isInPictureInPictureMode && pausedForPipEnter) {
-                    pausedForPipEnter = false
-                    videoPlayer.start()
-                }
-            }
+    // 画中画：登记小窗回调，随播放状态更新小窗比例与播放 / 暂停动作；开着「自动进入画中画」时，
+    // 播放中按 Home 直接进小窗（Android 12+ 交给系统，更早的系统或起播等待 / 缓冲中由下面的
+    // onUserLeaving 自己发起；电视端不自动进，只提供控制栏里的显式入口）。
+    // 只有最新登记的播放页说了算：页面切换动画期间新旧两个播放页同时在组合里，旧的那个晚退出，
+    // 不能把新页面刚设好的小窗参数清掉。
+    if (pipEnabled) {
+        // 「画中画」入口（播放器「更多」面板、详情页「更多」）和自动进入共用：小窗比例按视频尺寸，
+        // 带着播放 / 暂停动作；返回系统是否收下了请求
+        val enterPictureInPicture: () -> Boolean = {
+            activity?.let {
+                PictureInPicture.enter(
+                    activity = it,
+                    width = videoPlayer.videoWidth,
+                    height = videoPlayer.videoHeight,
+                    isPlaying = videoPlayer.isPlaying,
+                )
+            } == true
         }
-        onDispose {
-            if (pipEnabled) PictureInPicture.onModeChanged = null
+
+        DisposableEffect(videoPlayer) {
+            PictureInPicture.attach(
+                owner = videoPlayer,
+                enter = { enterPictureInPicture() },
+                // 系统没接管「按 Home 进小窗」时来问（Android 11 及以下的 onUserLeaveHint；Android 12+ 里
+                // 起播等待 / 缓冲中按了 Home，自动进入没生效时的 onPictureInPictureRequested）：
+                // 开着「自动进入画中画」且本来要播，就由 App 自己发起
+                onUserLeaving = { autoPipEnabled && !isTv && wantsToPlay() && enterPictureInPicture() },
+                onModeChanged = { isInPictureInPictureMode ->
+                    pipEnter.pauseJob?.cancel()
+                    // 之前已经被 onPause 暂停过的（比如小窗回调来得比宽限期还晚），进了小窗接着播
+                    if (isInPictureInPictureMode && pipEnter.resumeOnEnter) videoPlayer.start()
+                    pipEnter.resumeOnEnter = false
+                },
+                // 小窗里的播放 / 暂停按钮：只控制画面，界面状态由播放器监听器回传
+                onTogglePlayback = {
+                    if (videoPlayer.isPlaying) videoPlayer.pause() else videoPlayer.start()
+                },
+            )
+            onDispose { PictureInPicture.detach(videoPlayer, activity) }
+        }
+
+        LaunchedEffect(
+            videoPlayer,
+            playerIsPlaying,
+            playerVm.currentVideoWidth,
+            playerVm.currentVideoHeight,
+            PictureInPicture.isInPictureInPictureMode,
+        ) {
+            val act = activity ?: return@LaunchedEffect
+            PictureInPicture.syncParams(
+                owner = videoPlayer,
+                activity = act,
+                width = videoPlayer.videoWidth,
+                height = videoPlayer.videoHeight,
+                isPlaying = playerIsPlaying,
+                autoEnter = playerIsPlaying &&
+                        autoPipEnabled &&
+                        !PictureInPicture.isInPictureInPictureMode &&
+                        !isTv,
+            )
         }
     }
 
@@ -481,9 +588,22 @@ internal fun BvPlayerHost(
                         showDebugInfo = show
                         PreferenceWrites.enqueue { Prefs.showDebugInfo = show }
                     },
-                    isInPictureInPictureMode = isInPictureInPictureMode,
-                    onEnterPictureInPicture = onEnterPictureInPicture,
-                    onPlaybackStateChange = onPlaybackStateChange,
+                    isInPictureInPictureMode = pipEnabled && PictureInPicture.isInPictureInPictureMode,
+                    onEnterPictureInPicture = if (pipEnabled) PictureInPicture.enterAction else null,
+                    onPlaybackStateChange = { isPlaying, isBuffering ->
+                        playerIsPlaying = isPlaying
+                        playerIsBuffering = isBuffering
+                        // 加载途中用户已经离开了前台（比如点开视频马上按 Home）：加载完的自动播放不能在后台出声。
+                        // 回到页面时接着播，见 ON_RESUME
+                        if (isPlaying &&
+                            !backgroundPlaybackWanted() &&
+                            (activity as? LifecycleOwner)?.lifecycle?.currentState
+                                ?.isAtLeast(Lifecycle.State.RESUMED) != true
+                        ) {
+                            pipEnter.resumeOnReturn = true
+                            pauseNow()
+                        }
+                    },
                     modifier = modifier,
                     isFullScreen = isFullScreen,
                     onEnterFullScreen = onEnterFullScreen,
@@ -579,3 +699,24 @@ private data class SponsorSubmissionRequest(
     val durationMs: Long,
     val currentPositionMs: () -> Long,
 )
+
+/** 进画中画前后的暂停衔接（不参与组合）。 */
+private class PipEnterTracker {
+    /** 这次 onPause 被暂停了、而小窗随后到来时要接着播 */
+    var resumeOnEnter = false
+
+    /** 等小窗回调的定时器；回调到了 / 回到前台就作废 */
+    var pauseJob: Job? = null
+
+    /** 不在前台时把「加载完自动播放」按下了：回到页面时接着播 */
+    var resumeOnReturn = false
+}
+
+/**
+ * Android 12+ 开着「自动进入画中画」时，onPause 之后等小窗回调的宽限期：
+ * 小窗动画走完才回调，慢的机器要 1 秒多；等不到就当普通地离开了前台，补一次暂停。
+ */
+private const val PIP_ENTER_WAIT_MS = 2_500L
+
+/** 已经确定要进小窗（isEnterRequested）后的兜底：等这么久还没进小窗就照常暂停。 */
+private const val PIP_ENTER_REQUEST_TIMEOUT_MS = 5_000L

@@ -36,6 +36,7 @@ import com.github.mytv.bv.ui.designsystem.adaptive.DeviceLayout
 import com.github.mytv.bv.ui.designsystem.adaptive.FoldPanes
 import com.github.mytv.bv.ui.designsystem.theme.SystemBarIcons
 import com.github.mytv.bv.ui.feature.player.BvPlayerHost
+import com.github.mytv.bv.ui.feature.player.PictureInPicture
 import com.github.mytv.bv.ui.feature.player.PlayRequest
 import com.github.mytv.bv.ui.feature.player.createVideoPlayer
 import com.github.mytv.bv.ui.feature.player.findActivity
@@ -59,6 +60,7 @@ internal data class EmbeddedPlayerArgs(
  * 手机 / 平板详情页的外壳（第 9.3 节行为）：
  * - 内嵌播放器只有一个实例（movableContentOf），进入全屏（按钮，或手机横过来）时原地切换为全屏控制层，
  *   播放不中断；返回键 / 竖回来退出全屏；平板 ↔ 手机布局切换时播放器同样原地移动；
+ * - 画中画小窗里同样把这个播放器铺满窗口，只留画面；展开后回到原位；
  * - 手机全屏横屏 + 隐藏系统栏；退出全屏后先锁竖屏，等手机真正竖回来再恢复自动旋转；
  * - 手机布局顶部是黑色状态栏区域，状态栏图标改为浅色。
  */
@@ -243,9 +245,13 @@ internal fun TouchDetailHost(
         }
     }
 
+    // 画中画小窗里只放画面：播放器铺满窗口盖住整页，内嵌位置留空（同一个 movableContentOf 只能调用一处）。
+    // 底下的详情布局照常组合着不拆，展开小窗后滚动位置这些界面状态都还在。
+    val stageOnly = holder.fullscreen || PictureInPicture.isInPictureInPictureMode
+
     Box(Modifier.fillMaxSize()) {
         val slot: @Composable (Modifier) -> Unit = { slotModifier ->
-            if (holder.fullscreen) {
+            if (stageOnly) {
                 Box(slotModifier.background(Color.Black))
             } else {
                 player(slotModifier, false)
@@ -256,7 +262,7 @@ internal fun TouchDetailHost(
             layout == DeviceLayout.Tablet -> tablet(slot)
             else -> phone(slot)
         }
-        if (holder.fullscreen) {
+        if (stageOnly) {
             player(Modifier.fillMaxSize(), true)
         }
     }
@@ -365,5 +371,7 @@ private fun DetailEmbeddedPlayer(
         onShare = onShare,
         onDownload = onDownload,
         onLoadNewVideo = onLoadNewVideo,
+        // 画中画：播放中按 Home 直接进小窗，也可以从详情页右上角「更多」里手动进
+        enablePictureInPicture = true,
     )
 }
