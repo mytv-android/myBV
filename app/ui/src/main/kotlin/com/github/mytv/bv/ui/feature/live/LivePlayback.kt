@@ -39,10 +39,13 @@ import com.github.mytv.bv.player.BvVideoPlayer
 import com.github.mytv.bv.player.VideoPlayerListener
 import com.github.mytv.bv.player.VideoPlayerOptions
 import com.github.mytv.bv.player.danmaku.DanmakuConfig
+import com.github.mytv.bv.player.danmaku.DanmakuFilter
+import com.github.mytv.bv.player.danmaku.DanmakuLaneDensity
 import com.github.mytv.bv.player.danmaku.DanmakuView
 import com.github.mytv.bv.player.danmaku.model.Danmaku
 import com.github.mytv.bv.player.entity.SleepTimerAction
 import com.github.mytv.bv.player.impl.exo.ExoPlayerFactory
+import com.github.mytv.bv.repository.DanmakuRuleStore
 import com.github.mytv.bv.ui.designsystem.component.BvAvatar
 import com.github.mytv.bv.ui.designsystem.theme.BvType
 import com.github.mytv.bv.ui.feature.player.BackgroundAudio
@@ -51,6 +54,7 @@ import com.github.mytv.bv.util.Prefs
 import com.github.mytv.bv.util.SleepTimer
 import dev.aaa1115910.biliapi.http.entity.live.DanmakuEvent
 import kotlinx.coroutines.delay
+import org.koin.compose.koinInject
 import com.github.mytv.bv.R as BvR
 
 /** 出错后自动重新取一次地址，两次之间至少隔这么久 */
@@ -73,8 +77,13 @@ internal class LivePlayback(context: Context) {
         ),
     )
     val renderMode = Prefs.videoRenderMode
-    private val danmakuScale = (Prefs.defaultDanmakuScale * 100).toInt()
-    private val danmakuOpacity = Prefs.defaultDanmakuOpacity
+    private val danmakuSettings = LiveDanmakuSettings.fromGlobal(
+        scale = Prefs.defaultDanmakuScale,
+        opacity = Prefs.defaultDanmakuOpacity,
+        area = Prefs.defaultDanmakuArea,
+        laneDensity = Prefs.defaultDanmakuLaneDensity,
+        durationMultiplier = Prefs.defaultDanmakuRollingDurationFactor,
+    )
     val danmakuView = DanmakuView(context).apply {
         setPositionProvider { player.currentPosition.coerceAtLeast(0L) }
         setIsPlayingProvider { player.isPlaying }
@@ -129,6 +138,7 @@ internal class LivePlayback(context: Context) {
         override fun onPlay() {
             playing = true
             buffering = false
+            danmakuView.play()
         }
 
         override fun onPause() {
@@ -170,8 +180,8 @@ internal class LivePlayback(context: Context) {
         player.pause()
     }
 
-    fun showDanmaku(enabled: Boolean) = danmakuView.setConfig(
-        DanmakuConfig(enabled = enabled, textSizeScale = danmakuScale, opacity = danmakuOpacity)
+    fun showDanmaku(enabled: Boolean, filter: DanmakuFilter = DanmakuFilter()) = danmakuView.setConfig(
+        danmakuSettings.toConfig(enabled = enabled, filter = filter)
     )
 
     /** 位置取当前播放位置稍后一点，下一帧就上屏，也不会被当成迟到的丢掉。在主线程调用。 */
@@ -200,12 +210,47 @@ internal class LivePlayback(context: Context) {
     }
 }
 
+internal data class LiveDanmakuSettings(
+    val textSizeScale: Int,
+    val opacity: Float,
+    val area: Float,
+    val laneDensity: DanmakuLaneDensity,
+    val durationMultiplier: Float,
+) {
+    fun toConfig(enabled: Boolean, filter: DanmakuFilter = DanmakuFilter()): DanmakuConfig = DanmakuConfig(
+        enabled = enabled,
+        opacity = opacity,
+        textSizeScale = textSizeScale,
+        durationMultiplier = durationMultiplier,
+        area = area,
+        laneDensity = laneDensity,
+        filter = filter,
+    )
+
+    companion object {
+        fun fromGlobal(
+            scale: Float,
+            opacity: Float,
+            area: Float,
+            laneDensity: DanmakuLaneDensity,
+            durationMultiplier: Float,
+        ): LiveDanmakuSettings = LiveDanmakuSettings(
+            textSizeScale = (scale * 100).toInt().coerceAtLeast(1),
+            opacity = opacity.coerceIn(0f, 1f),
+            area = area.coerceIn(0.05f, 1f),
+            laneDensity = laneDensity,
+            durationMultiplier = durationMultiplier.coerceIn(0.2f, 2f),
+        )
+    }
+}
+
 /** 建播放内核，接上播放地址、弹幕、常亮、后台播放和定时停止。 */
 @Composable
 internal fun rememberLivePlayback(ui: LiveRoomUi, isTv: Boolean): LivePlayback {
     val context = LocalContext.current
     val view = LocalView.current
     val vm = ui.vm
+    val rules = koinInject<DanmakuRuleStore>().state.collectAsState()
     val playback = remember { LivePlayback(context) }
     DisposableEffect(playback) {
         playback.onAutoRetry = {
@@ -221,7 +266,9 @@ internal fun rememberLivePlayback(ui: LiveRoomUi, isTv: Boolean): LivePlayback {
     val stopped = vm.playInfo == null || !vm.living
     LaunchedEffect(playback, stopped) { if (stopped) playback.stop() }
 
-    LaunchedEffect(playback, ui.danmakuOn) { playback.showDanmaku(ui.danmakuOn) }
+    LaunchedEffect(playback, ui.danmakuOn, rules.value.filter) {
+        playback.showDanmaku(ui.danmakuOn, rules.value.filter)
+    }
     LaunchedEffect(playback, ui) {
         vm.danmaku.collect { event ->
             val mine = event.sentByMe || (event.mid > 0L && event.mid == ui.myMid)

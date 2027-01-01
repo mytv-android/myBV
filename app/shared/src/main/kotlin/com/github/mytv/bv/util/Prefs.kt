@@ -166,6 +166,13 @@ object Prefs {
         }
         set(value) = runBlocking { dsm.editPreference(PrefKeys.prefDefaultDanmakuAreaKey, value) }
 
+    /** 用户是否显式设置过全局弹幕区域；未设置过时返回 null，供刷刷区分「继承全局」与「按设备兜底」。 */
+    val configuredDefaultDanmakuArea: Float?
+        get() = runBlocking {
+            dsm.getPreferenceFlow(PrefKeys.prefDefaultDanmakuAreaRawRequest).first()
+                .takeIf { it >= 0f }
+        }
+
     var defaultDanmakuLaneDensity: DanmakuLaneDensity
         get() = runBlocking {
             val name = dsm.getPreferenceFlow(PrefKeys.prefDefaultDanmakuLaneDensityRequest).first()
@@ -640,7 +647,7 @@ object Prefs {
             dsm.editPreference(PrefKeys.prefShortsDanmakuEnabledKey, if (value) 1 else 0)
         }
 
-    /** 刷刷弹幕区域；没设置过时返回 null，由界面按设备取默认值（手机「少」，其余半屏） */
+    /** 刷刷弹幕区域；没设置过时返回 null，由界面优先继承全局弹幕区域，未设全局时再按设备兜底 */
     var shortsDanmakuArea: ShortsDanmakuArea?
         get() = runBlocking {
             ShortsDanmakuArea.entries.getOrNull(
@@ -981,6 +988,7 @@ object PrefKeys {
     val prefDefaultDanmakuTypesRequest =
         PreferenceRequest(prefDefaultDanmakuTypesKey, "0,1,2,3")
     val prefDefaultDanmakuAreaRequest = PreferenceRequest(prefDefaultDanmakuAreaKey, 1f)
+    val prefDefaultDanmakuAreaRawRequest = PreferenceRequest(prefDefaultDanmakuAreaKey, -1f)
     val prefDefaultDanmakuLaneDensityRequest =
         PreferenceRequest(prefDefaultDanmakuLaneDensityKey, DanmakuLaneDensity.Standard.name)
     val prefDefaultDanmakuRollingDurationFactorRequest =

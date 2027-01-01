@@ -47,13 +47,17 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import org.koin.compose.koinInject
 
 /**
  * 刷刷弹幕（设计稿「弹幕」一节）。
  *
- * - 开关和区域刷刷单独记（[Prefs.shortsDanmakuEnabled] / [Prefs.shortsDanmakuArea]），竖屏画面构图和主播放器不同；
- *   样式（不透明度、字号、密度、类型）和主播放器共用 Prefs.defaultDanmaku*。
+ * - 开关和区域刷刷单独记（[Prefs.shortsDanmakuEnabled] / [Prefs.shortsDanmakuArea]），未单独设置时继承全局设置
+ *   （全局区域也未显式设置时按设备兜底：手机「少」，平板/电视「半屏」）；
+ *   样式（不透明度、字号、密度、速度、类型、等级过滤）与主播放器共用 Prefs.defaultDanmaku*。
  * - 数据按 cid 缓存最近 3 条：当前条停稳后拉取，当前条缓冲完成后预取下一条。
  *   拉取失败（多半是快速翻条触发的 -412 风控）记 30 秒：这段时间不重拉这一条，也不预取，免得越拉越被限。
  * - 渲染用 [ShortsDanmakuLayer]：每个弹幕层自己持有一个 [DanmakuView]（它离开窗口就会释放，不能在两个父容器之间搬），
@@ -64,7 +68,7 @@ internal class ShortsDanmaku(
     private val repository: VideoPlayRepository,
     private val scope: CoroutineScope,
     private val rules: State<DanmakuRulesState>,
-    defaultArea: ShortsDanmakuArea,
+    private val defaultArea: ShortsDanmakuArea,
 ) {
     companion object {
         private val logger = KotlinLogging.logger { }
@@ -75,7 +79,7 @@ internal class ShortsDanmaku(
 
     var enabled by mutableStateOf(runCatching { Prefs.shortsDanmakuEnabled }.getOrDefault(true))
         private set
-    var area by mutableStateOf(runCatching { Prefs.shortsDanmakuArea }.getOrNull() ?: defaultArea)
+    var area by mutableStateOf(resolveArea())
         private set
 
     // 样式与主播放器共用
@@ -91,8 +95,31 @@ internal class ShortsDanmaku(
         runCatching { Prefs.defaultDanmakuTypes }.getOrDefault(listOf(DanmakuType.All)).toSet()
     )
         private set
-    private val durationFactor = runCatching { Prefs.defaultDanmakuRollingDurationFactor }.getOrDefault(1f)
-    private val filterLevel = runCatching { Prefs.defaultDanmakuFilterLevel }.getOrDefault(0)
+    private var durationFactor by mutableFloatStateOf(
+        runCatching { Prefs.defaultDanmakuRollingDurationFactor }.getOrDefault(1f)
+    )
+    private var filterLevel by mutableIntStateOf(
+        runCatching { Prefs.defaultDanmakuFilterLevel }.getOrDefault(0)
+    )
+
+    private fun resolveArea(): ShortsDanmakuArea =
+        runCatching { Prefs.shortsDanmakuArea }.getOrNull()
+            ?: ShortsDanmakuArea.fromGlobalArea(
+                runCatching { Prefs.configuredDefaultDanmakuArea }.getOrNull(),
+                fallback = defaultArea,
+            )
+
+    /** 从设置页返回时同步最新全局/刷刷弹幕偏好。 */
+    fun refreshFromPrefs() {
+        enabled = runCatching { Prefs.shortsDanmakuEnabled }.getOrDefault(true)
+        area = resolveArea()
+        opacity = runCatching { Prefs.defaultDanmakuOpacity }.getOrDefault(1f)
+        scale = runCatching { Prefs.defaultDanmakuScale }.getOrDefault(1f)
+        laneDensity = runCatching { Prefs.defaultDanmakuLaneDensity }.getOrDefault(DanmakuLaneDensity.Standard)
+        types = runCatching { Prefs.defaultDanmakuTypes }.getOrDefault(listOf(DanmakuType.All)).toSet()
+        durationFactor = runCatching { Prefs.defaultDanmakuRollingDurationFactor }.getOrDefault(1f)
+        filterLevel = runCatching { Prefs.defaultDanmakuFilterLevel }.getOrDefault(0)
+    }
 
     /** 缓存有变化时加一，弹幕层据此重新装数据 */
     var version by mutableIntStateOf(0)
@@ -209,15 +236,25 @@ internal class ShortsDanmaku(
     }
 }
 
-/** 手机默认「少」，平板、电视默认半屏 */
+/** 未单独设置且未设全局区域时，手机默认「少」，平板、电视默认半屏 */
 @Composable
 internal fun rememberShortsDanmaku(isPhone: Boolean): ShortsDanmaku {
     val repository: VideoPlayRepository = koinInject()
     val rules = koinInject<DanmakuRuleStore>().state.collectAsState()
     val scope = rememberCoroutineScope()
-    return remember(repository, scope, rules) {
-        ShortsDanmaku(repository, scope, rules, if (isPhone) ShortsDanmakuArea.Few else ShortsDanmakuArea.Half)
+    val defaultArea = if (isPhone) ShortsDanmakuArea.Few else ShortsDanmakuArea.Half
+    val danmaku = remember(repository, scope, rules, defaultArea) {
+        ShortsDanmaku(repository, scope, rules, defaultArea)
     }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle, danmaku) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) danmaku.refreshFromPrefs()
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+    return danmaku
 }
 
 /**
@@ -270,8 +307,13 @@ internal fun ShortsDanmakuLayer(
     }
 
     val isCurrent = item != null && pool.currentAid == item.aid
+    val isPlaying = isCurrent && pool.currentSlot?.isPlaying == true
     val config = danmaku.config(areaFraction)
     LaunchedEffect(view, config) { view.setConfig(config) }
+    // 暂停或缓冲后恢复播放：重新唤醒 DanmakuView 帧循环，否则暂停期间停止的调度不会自己恢复
+    LaunchedEffect(view, isPlaying) {
+        if (isPlaying) view.play()
+    }
 
     // 换条 / 数据到达：装入当前条的弹幕，从当前位置开始
     val cid = item?.cid ?: 0L
